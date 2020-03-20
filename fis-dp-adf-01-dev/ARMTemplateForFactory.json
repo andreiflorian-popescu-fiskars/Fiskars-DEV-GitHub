@@ -15,6 +15,10 @@
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_ADLS_STAGE_01'"
 		},
+		"LS_SQLDB_REPORTING_01_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'LS_SQLDB_REPORTING_01'"
+		},
 		"LS_SQL_DATAWAREHOUSE_01_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_DATAWAREHOUSE_01'"
@@ -31,6 +35,14 @@
 			"type": "string",
 			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
 		},
+		"LS_SQL_DATAWAREHOUSE_01_properties_typeProperties_servicePrincipalId": {
+			"type": "string",
+			"defaultValue": "ae5d8dc2-0de0-4e29-ab94-4df1bc8bb64d"
+		},
+		"LS_SQL_DATAWAREHOUSE_01_properties_typeProperties_tenant": {
+			"type": "string",
+			"defaultValue": "54cc0dd4-1f08-454f-8055-66227c421fb6"
+		},
 		"IR-Capgemini-Linked-NE-BIDATA-DF-Prod_properties_typeProperties_linkedInfo_resourceId": {
 			"type": "string",
 			"defaultValue": "/subscriptions/5c2c3249-06b5-4a04-8a4f-ca61fb3910db/resourcegroups/RG-SE-IN-NE-Application02-BIDATA/providers/Microsoft.DataFactory/factories/NE-BIDATA-DF-Prod/integrationruntimes/SelfHostedIR-Capgemini"
@@ -44,6 +56,168 @@
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT101_Infor_Oracle_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "chan_prods",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT101_Infor_Oracle_chan_prods",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "channels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "chan_prods",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT101_Infor_Oracle_channels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "fcast_tpw_cp",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "channels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT101_Infor_Oracle_fcast_tpw_cp",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "products",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "fcast_tpw_cp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT101_Infor_Oracle_products",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "wwrd_net_fcast",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "products",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT101_Infor_Oracle_wwrd_net_fcast",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "create cube",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "wwrd_net_fcast",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT103_Infor_Cube_create",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "move to reporting db",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "create cube",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT103_Infor_Cube_to_RDB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "INT101"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT101_Infor_Oracle_chan_prods')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT101_Infor_Oracle_channels')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT101_Infor_Oracle_fcast_tpw_cp')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT101_Infor_Oracle_products')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT101_Infor_Oracle_wwrd_net_fcast')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT103_Infor_Cube_create')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT103_Infor_Cube_to_RDB')]"
+			]
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_DAT101_Infor_Oracle_chan_prods')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -5792,6 +5966,33 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SRC to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_infor].[sp_load_DAT101_Infor_Oracle_products_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"folder": {
@@ -5802,6 +6003,7 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT101_Infor_Oracle_products_SQL')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT101_Infor_Oracle_products_SQL')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
@@ -7889,6 +8091,434 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT103_Infor_Cube_create')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Create the data for endusers",
+				"activities": [
+					{
+						"name": "sp_DAT101_Infor_Oracle_fcast_tpw_cp_unpivot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[infor].[sp_DAT101_Infor_Oracle_fcast_tpw_cp_unpivot]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "sp_DAT103_Infor_cube_create",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "sp_DAT101_Infor_Oracle_wwrd_net_fcast_unpivot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[infor].[sp_DAT103_Infor_Cube_create]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "sp_DAT101_Infor_Oracle_wwrd_net_fcast_unpivot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "sp_DAT101_Infor_Oracle_fcast_tpw_cp_unpivot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[infor].[sp_DAT101_Infor_Oracle_wwrd_net_fcast_unpivot]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT101"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT103_Infor_Cube_to_RDB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "DW to RDB",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "AzureSqlSink"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Market",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Market",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Src",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Src",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CHAN_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CHAN_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD_CD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROD_CD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PROD_DESCRP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROD_DESCRP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BAR_CD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BAR_CD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Qty",
+											"type": "Single"
+										},
+										"sink": {
+											"name": "Qty",
+											"type": "Double"
+										}
+									},
+									{
+										"source": {
+											"name": "Value",
+											"type": "Single"
+										},
+										"sink": {
+											"name": "Value",
+											"type": "Double"
+										}
+									},
+									{
+										"source": {
+											"name": "Cost",
+											"type": "Single"
+										},
+										"sink": {
+											"name": "Cost",
+											"type": "Double"
+										}
+									},
+									{
+										"source": {
+											"name": "Yr",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Yr",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Pd",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Pd",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "RTM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RTM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sub_Brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sub_Brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Collection_Group",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Collection_Group",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Line",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Line",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ABC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ABC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XPlant_Status",
+											"type": "String"
+										},
+										"sink": {
+											"name": "XPlant_Status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "USERSTRING_13",
+											"type": "String"
+										},
+										"sink": {
+											"name": "USERSTRING_13",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "USERSTRING_14",
+											"type": "String"
+										},
+										"sink": {
+											"name": "USERSTRING_14",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "USERSTRING_15",
+											"type": "String"
+										},
+										"sink": {
+											"name": "USERSTRING_15",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "USERSTRING_16",
+											"type": "String"
+										},
+										"sink": {
+											"name": "USERSTRING_16",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "USERSTRING_17",
+											"type": "String"
+										},
+										"sink": {
+											"name": "USERSTRING_17",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "USERSTRING_18",
+											"type": "String"
+										},
+										"sink": {
+											"name": "USERSTRING_18",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "USERSTRING_19",
+											"type": "String"
+										},
+										"sink": {
+											"name": "USERSTRING_19",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT103_Infor_Cube_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT103_Infor_Cube_new_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Swap new cube with old",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DW to RDB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[sp_DAT103_Infor_Cube_swap]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQLDB_REPORTING_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT101"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT103_Infor_Cube_SQL')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT103_Infor_Cube_new_SQL')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/cube to blob')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -7926,7 +8556,7 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "SRC_infor_cube",
+								"referenceName": "SRC_DAT103_Infor_Cube_SQL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -7943,7 +8573,7 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/SRC_infor_cube')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT103_Infor_Cube_SQL')]",
 				"[concat(variables('factoryId'), '/datasets/DST_infor_cube')]"
 			]
 		},
@@ -7957,7 +8587,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -9006,7 +9636,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -9267,7 +9897,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -9612,7 +10242,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -9945,7 +10575,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -10294,7 +10924,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "DelimitedText",
@@ -10324,7 +10954,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT102"
+					"name": "Infor/DAT102"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -10385,7 +11015,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT102"
+					"name": "Infor/DAT102"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -10414,6 +11044,136 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT103_Infor_Cube_new_SQL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQLDB_REPORTING_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Infor/DAT103"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [
+					{
+						"name": "Market",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Src",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CHAN_ID",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PROD_CD",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PROD_DESCRP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BAR_CD",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Qty",
+						"type": "float",
+						"precision": 15
+					},
+					{
+						"name": "Value",
+						"type": "float",
+						"precision": 15
+					},
+					{
+						"name": "Cost",
+						"type": "float",
+						"precision": 15
+					},
+					{
+						"name": "Yr",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Pd",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "RTM",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Brand",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sub_Brand",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Collection_Group",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_Line",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ABC",
+						"type": "nvarchar"
+					},
+					{
+						"name": "XPlant_Status",
+						"type": "nvarchar"
+					},
+					{
+						"name": "USERSTRING_13",
+						"type": "nvarchar"
+					},
+					{
+						"name": "USERSTRING_14",
+						"type": "nvarchar"
+					},
+					{
+						"name": "USERSTRING_15",
+						"type": "nvarchar"
+					},
+					{
+						"name": "USERSTRING_16",
+						"type": "nvarchar"
+					},
+					{
+						"name": "USERSTRING_17",
+						"type": "nvarchar"
+					},
+					{
+						"name": "USERSTRING_18",
+						"type": "nvarchar"
+					},
+					{
+						"name": "USERSTRING_19",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "DAT103_Infor_Cube_new"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]"
 			]
 		},
 		{
@@ -10454,7 +11214,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT102"
+					"name": "Infor/DAT102"
 				},
 				"annotations": [],
 				"type": "DelimitedText",
@@ -10523,7 +11283,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT102"
+					"name": "Infor/DAT102"
 				},
 				"annotations": [],
 				"type": "DelimitedText",
@@ -10572,7 +11332,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "OracleTable",
@@ -10596,7 +11356,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "OracleTable",
@@ -10620,7 +11380,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "OracleTable",
@@ -10644,7 +11404,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "OracleTable",
@@ -10668,7 +11428,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "OracleTable",
@@ -10683,13 +11443,16 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/SRC_infor_cube')]",
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT103_Infor_Cube_SQL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"linkedServiceName": {
 					"referenceName": "LS_SQL_DATAWAREHOUSE_01",
 					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "Infor/DAT103"
 				},
 				"annotations": [],
 				"type": "AzureSqlDWTable",
@@ -10802,7 +11565,7 @@
 				],
 				"typeProperties": {
 					"schema": "supply_chain",
-					"table": "Infor_Cube"
+					"table": "DAT103_Infor_Cube"
 				}
 			},
 			"dependsOn": [
@@ -10819,7 +11582,7 @@
 					"type": "LinkedServiceReference"
 				},
 				"folder": {
-					"name": "JDE/DAT101"
+					"name": "Infor/DAT101"
 				},
 				"annotations": [],
 				"type": "DelimitedText",
@@ -11121,6 +11884,29 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/LS_SQLDB_REPORTING_01')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureSqlDatabase",
+				"typeProperties": {
+					"connectionString": "[parameters('LS_SQLDB_REPORTING_01_connectionString')]",
+					"password": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "SQLAdmin-FIS-DP-SQLSRV-INTERNAL-01"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/LS_SQL_DATAWAREHOUSE_01')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -11128,10 +11914,22 @@
 				"annotations": [],
 				"type": "AzureSqlDW",
 				"typeProperties": {
-					"connectionString": "[parameters('LS_SQL_DATAWAREHOUSE_01_connectionString')]"
+					"connectionString": "[parameters('LS_SQL_DATAWAREHOUSE_01_connectionString')]",
+					"servicePrincipalId": "[parameters('LS_SQL_DATAWAREHOUSE_01_properties_typeProperties_servicePrincipalId')]",
+					"servicePrincipalKey": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "SPN-FIS-DP-ADF-01-Key"
+					},
+					"tenant": "[parameters('LS_SQL_DATAWAREHOUSE_01_properties_typeProperties_tenant')]"
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/LS_SQL_INFOR_TEMP')]",
@@ -11193,6 +11991,36 @@
 				}
 			},
 			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_PIPE_INT101_Infor_Master')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_DAT101_Infor_Oracle_Master",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Hour",
+						"interval": 2,
+						"startTime": "2020-03-20T11:20:00.000Z",
+						"timeZone": "UTC"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT101_Infor_Oracle_Master')]"
+			]
 		}
 	]
 }
