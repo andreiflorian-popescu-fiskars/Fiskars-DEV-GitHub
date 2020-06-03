@@ -31,6 +31,10 @@
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_INFOR'"
 		},
+		"LS_SQL_madbistg01_BI_STAGING_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'LS_SQL_madbistg01_BI_STAGING'"
+		},
 		"LS_ADLS_01_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://fisdpadls01dev.dfs.core.windows.net"
@@ -16421,6 +16425,184 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT118_Cross_BomWF')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "source to STG",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "201"
+									}
+								],
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFolderPath": "CIM/prod/inbound/cross",
+									"wildcardFileName": "BOM*.TXT",
+									"useBinaryTransfer": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_cross].[DAT118_Cross_BomWF];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "DivisionCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "SupplierProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "ComponentProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "Prop_3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "DateStamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT118_Cross_BomWF_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT118_Cross_BomWF_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "source to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[usp_load_DAT118_Cross_BomWF_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT108/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT118_Cross_BomWF_CSV')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT118_Cross_BomWF_CSV')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_DAT118_Cross_MasterWF')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -31347,6 +31529,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "PIPE_DAT118_Cross_BomWF",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -31464,6 +31652,27 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "PIPE_DAT118_Cross_BomWF",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT118_Cross_BomWF",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"folder": {
@@ -31477,7 +31686,8 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT118_Cross_MasterWF')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT121_Cross_RetsohWF')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT121_Cross_StockWF')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT120_Cross_SlsordWF')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT120_Cross_SlsordWF')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT118_Cross_BomWF')]"
 			]
 		},
 		{
@@ -40430,6 +40640,55 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT118_Cross_BomWF_CSV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT108/DAT118"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "DivisionCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SupplierProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ComponentProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Prop_3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "DateStamp",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceSystemCode",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_cross",
+					"table": "DAT118_Cross_BomWF"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT118_Cross_MasterWF_CSV')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -48337,6 +48596,34 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT118_Cross_BomWF_CSV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP02",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT108/DAT118"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation"
+					},
+					"columnDelimiter": "^",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT118_Cross_MasterWF_CSV')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -49074,6 +49361,34 @@
 							"type": "LinkedServiceReference"
 						},
 						"secretName": "LS-SQL-INFOR-Password"
+					}
+				},
+				"connectVia": {
+					"referenceName": "IR-Fujitsu-Linked-NE-BIDATA-DF-Prod",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/integrationRuntimes/IR-Fujitsu-Linked-NE-BIDATA-DF-Prod')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_SQL_madbistg01_BI_STAGING')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "SqlServer",
+				"typeProperties": {
+					"connectionString": "[parameters('LS_SQL_madbistg01_BI_STAGING_connectionString')]",
+					"password": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "LS-SQL-madbistg01-BI-STAGING-Password"
 					}
 				},
 				"connectVia": {
