@@ -1,0 +1,1033 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "fis-dp-adf-01-dev"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT103_Load_From_FileShare_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_DAT114_HFM_FXRates",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT114_HFM_FXRates",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT169_HFM_BUD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT122_HFM_ACT",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT114_HFM_FXRates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT122_HFM_ACT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT141_HFM_EST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT122_HFM_ACT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT141_HFM_EST",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT169_HFM_BUD",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT141_HFM_EST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT169_HFM_BUD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "INT103/Master pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT110_DAT131_Inventory_VW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "source to STG",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "6"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_jde].[DAT131_Inventory_VW];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Plant",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Plant",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer_Consignment",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_Consignment",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Material_Type",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material_Type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GL_Class_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GL_Class_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Storage_Location",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Storage_Location",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Closing_Quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Closing_Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Closing_Value",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Closing_Value",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM_Entity_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFM_Entity_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Scenario_Leaf_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Scenario_Leaf_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Audit_Trail_Leaf_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Audit_Trail_Leaf_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Source_System_Code",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Source_System_Code",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Calendar_Month",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Calendar_Month",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Latest_Extract_Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Latest_Extract_Date",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT131_Inventory_VW_SQL",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT131_Inventory_VW_SQL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "source to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_jde].[usp_load_DAT131_Inventory_VW_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT110/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT110_Load_from_JDE_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT139_JDE_Item_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT130_JDE_GL_Amount",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT130_JDE_GL_Amount",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT131_Inventory_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT130_JDE_GL_Amount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT131_Inventory_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT132_Customer_Master_F03012_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT131_Inventory_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT132_Customer_Master_F03012_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT133_Account_F0901_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT132_Customer_Master_F03012_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT133_Account_F0901_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT134_Address_Book_F0101_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT133_Account_F0901_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT134_Address_Book_F0101_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT135_Address_By_Date_F0116_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT134_Address_Book_F0101_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT135_Address_By_Date_F0116_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT136_Item_Branch_F4102_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT135_Address_By_Date_F0116_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT136_Item_Branch_F4102_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT137_Item_Master_F4101_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT136_Item_Branch_F4102_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT137_Item_Master_F4101_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT138_JDE_Customer_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT137_Item_Master_F4101_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT138_JDE_Customer_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT110_DAT139_JDE_Item_VW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT110_DAT138_JDE_Customer_VW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT110_DAT139_JDE_Item_VW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					}
+				],
+				"folder": {
+					"name": "INT110/Master pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT110_DAT131_Inventory_VW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT114_DAT150_Dematra_Forecasts')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Source_to_Staging",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.10:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "OracleSource",
+								"partitionOption": "None",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table \n[stg_demantra].[DAT150_Demantra_BIEO_FSK_COGNOS_EXPORT]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "SDATE",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "SDATE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LEVEL1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LEVEL1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LEVEL2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LEVEL2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LEVEL3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LEVEL3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "LEVEL4",
+											"type": "String"
+										},
+										"sink": {
+											"name": "LEVEL4",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "C_PRED",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "C_PRED",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FCST_CONSENSUS",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "FCST_CONSENSUS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BUDGET",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "BUDGET",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SALES_FCST",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "SALES_FCST",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MKTG_FCST",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "MKTG_FCST",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XXX_FCST_PUB_STAT",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "XXX_FCST_PUB_STAT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XXX_FCST_PUP_ADJ",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "XXX_FCST_PUP_ADJ",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XXX_FCST_PUB_MKTG",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "XXX_FCST_PUB_MKTG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XXX_FCST_PUB_CONS",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "XXX_FCST_PUB_CONS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XXX_FCST_PUB_DM",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "XXX_FCST_PUB_DM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "XXX_FSK_ASP_FNL",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "XXX_FSK_ASP_FNL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RECORD_TYPE",
+											"type": "Double"
+										},
+										"sink": {
+											"name": "RECORD_TYPE",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT150_Demantra_BIEO_FSK_COGNOS_EXPORT",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT150_Demantra_BIEO_FSK_COGNOS_EXTRACT_DW",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "StageToRaw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Source_to_Staging",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:59:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_demantra].[usp_load_DAT150_Demantra_BIEO_FSK_COGNOS_EXTRACT_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT114"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		}
+	]
+}
