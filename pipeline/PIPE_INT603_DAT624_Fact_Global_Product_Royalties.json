@@ -49,7 +49,7 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "Product_Royalties_Fact_insert",
+						"activity": "Cleanup inbound after copy",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -84,6 +84,116 @@
 			{
 				"name": "Product_Royalties_Fact_insert",
 				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": []
+			},
+			{
+				"name": "Filter Global Product Royalties Filenames",
+				"description": "Filter \"Get Global Product Royalties file names\" result set to include only filenames ",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get Global Product Royalties file names",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get Global Product Royalties file names').output.childItems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@startswith(item().name,'Royalties per Global Product Code')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "usp_load_Global_Product_Royalties_import_to_stage",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "ForEach Global Product Royalties file date",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": "@pipeline().Pipeline",
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": "@pipeline().RunId",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "ForEach Global Product Royalties file date",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Filter Global Product Royalties Filenames",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": []
+			},
+			{
+				"name": "Cleanup inbound after copy",
+				"type": "Delete",
+				"dependsOn": [
+					{
+						"activity": "usp_load_Global_Product_Royalties_import_to_stage",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"enableLogging": true
+				}
+			},
+			{
+				"name": "Get Global Product Royalties file names",
+				"type": "GetMetadata",
 				"dependsOn": [
 					{
 						"activity": "usp_StartAudit",
@@ -99,7 +209,20 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
-				"userProperties": []
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DAT624_ROCE_Royalties_DL_CSV",
+						"type": "DatasetReference"
+					},
+					"fieldList": [],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings"
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
 			}
 		],
 		"folder": {
