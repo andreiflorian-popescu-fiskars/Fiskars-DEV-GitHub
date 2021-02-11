@@ -13,6 +13,1981 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT101_DAT102_Infor_GDW_channels')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SRC to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "TRUNCATE table [stg_infor].[DAT102_Infor_GDW_actuals]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Srce",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Srce",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "GMS_INFOR_Channel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GMS_INFOR_Channel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Item_Reporting_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Item_Reporting_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "volume",
+											"type": "String"
+										},
+										"sink": {
+											"name": "volume",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "val_eur",
+											"type": "String"
+										},
+										"sink": {
+											"name": "val_eur",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "cost_eur",
+											"type": "String"
+										},
+										"sink": {
+											"name": "cost_eur",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Infor_Period",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Infor_Period",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Yr",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Yr",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Period",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Period",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SCR_DAT102_Infor_GDW_actuals_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT102_Infor_GDW_actuals_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SRC to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_infor].[usp_load_DAT102_Infor_GDW_Actuals_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "currencies",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG to RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT102_Infor_channel_currency",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "infor.DAT101_Infor_GDW_channels",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "currencies",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT101"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT102_Load_From_MDS_Master1')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_DAT104_MDS_GlobalAccount_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT104_MDS_GlobalAccount_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT104_MDS_GlobalAccountHierarchy_Levels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT104_MDS_GlobalAccount_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT104_MDS_GlobalAccountHierarchy_Levels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT104_MDS_LocalAccount_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT104_MDS_GlobalAccountHierarchy_Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT104_MDS_LocalAccount_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_BusinessUnit_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT104_MDS_LocalAccount_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_BusinessUnit_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_BusinessUnitHierarchy_Levels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_BusinessUnit_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_BusinessUnitHierarchy_Levels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_CIM_Country_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_BusinessUnitHierarchy_Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_CIM_Country_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_CIM_Region_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_CIM_Region_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_CIM_Segment_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_CIM_Region_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_CIM_Segment_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_CIM_Subregion_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_CIM_Segment_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_CIM_Subregion_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_SourceSystem_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_CIM_Subregion_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_SourceSystem_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel1_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_SourceSystem_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel1_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel2_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel1_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel2_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel3_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel3_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel1_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel3_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel1_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel2_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel1_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel2_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel3_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel2_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel3_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_LocalCustomer_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel3_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_LocalCustomer_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_CIM_Store_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_LocalCustomer_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_CIM_Store_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_GlobalCustomer_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_CIM_Country_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_GlobalCustomer_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_GlobalCustomerChannelHierarchyLevels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel2_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_GlobalCustomerChannelHierarchyLevels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT107_MDS_LocalCustomer_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_CIM_Store_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT107_MDS_LocalCustomer_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT107_MDS_GlobalCustomer_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT107_MDS_GlobalCustomerChannelHierarchyLevels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT107_MDS_LocalCustomer_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT102/Master pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT102_Load_From_MDS_Master2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_DAT108_MDS_CIM_HFMEntityCategoryHierarchy_Levels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_CIM_GlobalProductHierarchy2020Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT108_MDS_CIM_HFMEntityCategoryHierarchy_Levels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT108_MDS_CIM_HFMEntityCountryHierarchy_Levels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT108_MDS_CIM_HFMEntityCountryHierarchy_Levels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT108_MDS_CIM_HFMEntityHierarchy_Levels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT106_MDS_CIM_BusinessArea_Leaf_",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT108_MDS_CIM_HFMEntityHierarchy_Levels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT108_MDS_HFMEntity_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT108_MDS_CIM_HFMEntityCategoryHierarchy_Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT108_MDS_CIM_HFMEntity_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT109_MDS_MAP_Fiskars_Americas_GLCode_Account_Le",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT108_MDS_CIM_HFMEntityCountryHierarchy_Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT109_MDS_MAP_Fiskars_Americas_GLCode_Account_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT109_MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT108_MDS_CIM_HFMEntityHierarchy_Levels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT109_MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_CIM_Actual_Colour",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT108_MDS_HFMEntity_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_CIM_Actual_Colour",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_CIM_ColourGroup",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT109_MDS_MAP_Fiskars_Americas_GLCode_Account_Le",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_CIM_ColourGroup",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_CIM_GlobalProductLine",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT109_MDS_MAP_FiskarsERP_HFMEntity_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_CIM_GlobalProductLine",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_CIM_LocalProduct_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_CIM_Actual_Colour",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_CIM_LocalProduct_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_GlobalBrand_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_CIM_ColourGroup",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_GlobalBrand_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_GlobalBrandGroup",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_CIM_GlobalProductLine",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_GlobalBrandGroup",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_GlobalProduct_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_GlobalBrand_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_CIM_GlobalProduct_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_GlobalProductHierarchyLevels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_CIM_LocalProduct_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_GlobalProductHierarchyLevels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_GlobalSubBrand_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_GlobalBrandGroup",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_GlobalSubBrand_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_PROD_Product_Source_L2",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_GlobalProductHierarchyLevels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_PROD_Product_Source_L2",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_PROD_Product_Source_L3",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_GlobalProduct_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_PROD_Product_Source_L3",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT112_MDS_SECU_BU_Person_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_GlobalSubBrand_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT112_MDS_SECU_BU_Person_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT112_MDS_SECU_HFMEntity_Person_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_PROD_Product_Source_L3",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT112_MDS_SECU_HFMEntity_Person_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_PROD_Product_Source_L2",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT112_MDS_SECU_HFMEntity_Person_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT112_MDS_SECU_BA_Person_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_CIM_GlobalProductHierarchy2020Levels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT111_MDS_CIM_GlobalPricing_Leafs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_CIM_GlobalProductHierarchy2020Levels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT106_MDS_CIM_BusinessArea_Leaf_",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT106_MDS_CIM_BusinessArea_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT112_MDS_SECU_BA_Person_Leaf",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT112_MDS_SECU_BU_Person_Leaf",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT112_MDS_SECU_BA_Person_Leaf",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_CIM_GlobalPricing_Leafs",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_CIM_GlobalPricing_Leafs",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "INT102/Master pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT103_Load_From_FileShare_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_DAT114_HFM_FXRates",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT114_HFM_FXRates",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT626_Fact_Other_COGS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT122_HFM_ACT",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT114_HFM_FXRates",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT122_HFM_ACT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT141_HFM_EST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT122_HFM_ACT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT141_HFM_EST",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT169_HFM_BUD",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT141_HFM_EST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT169_HFM_BUD",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT180_HFM_OTHER_COGS",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT169_HFM_BUD",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT180_HFM_OTHER_COGS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT103_DAT626_Fact_Other_COGS",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT180_HFM_OTHER_COGS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT626_Fact_Other_COGS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "INT103/Master pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT104_Load_From_FTP_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT104_DAT168_Taiwan_Warehouse",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_INT104_DAT115_Taiwan_Sales",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT104_DAT115_Taiwan_Sales",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT104_DAT159_Taiwan_Customer",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT104_DAT115_Taiwan_Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT104_DAT159_Taiwan_Customer",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT104_DAT161_Taiwan_Product",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT104_DAT159_Taiwan_Customer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT104_DAT161_Taiwan_Product",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT104_DAT162_Taiwan_Inventory",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT104_DAT161_Taiwan_Product",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT104_DAT162_Taiwan_Inventory",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT104_DAT168_Taiwan_Warehouse",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT104_DAT162_Taiwan_Inventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT104_DAT168_Taiwan_Warehouse",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"folder": {
+					"name": "INT104/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_Load_From_FTP_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3124,1027 +5099,6 @@
 				],
 				"folder": {
 					"name": "INT123"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_Master_pipeline')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT123_DAT165_AX_POS_Inventory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT123_DAT165_AX_POS_Inventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT123_DAT165_AX_POS_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT123"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT124_DAT178_BIDATA_Load_for_POS')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT124_DAT178_BIDATA_ALL_TIME",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT124_DAT178_BIDATA_ALL_TIME",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT124_DAT178_BIDATA_CUSTOMER",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT124_DAT178_BIDATA_ALL_TIME",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT124_DAT178_BIDATA_CUSTOMER",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT124_DAT178_BIDATA_MATERIAL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT124_DAT178_BIDATA_CUSTOMER",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT124_DAT178_BIDATA_MATERIAL",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT124_DAT178_BIDATA_MATERIAL_AgileGlobalHierarchy",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT124_DAT178_BIDATA_MATERIAL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT124_DAT178_BIDATA_MATERIAL_AgileGlobalHierarchy",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "INT124/Master Pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_IG_GraphAPI_AccountInsightMaster')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Instagram_GraphAPI_Insight_RC_Datalake",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT184_Instagram_GraphAPI_Insight_RC_Datalake",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightRC_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Instagram_GraphAPI_Insight_RC_Datalake",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT184_IG_GraphAPI_AccountInsightRC_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightRC_STG_TO_RAW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IG_GraphAPI_AccountInsightRC_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT184_IG_GraphAPI_AccountInsightRC_STG_TO_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Instagram_GraphAPI_Insight_Wedgwood_Datalake",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT187_Instagram_GraphAPI_Insight_Wedgwood_Datalake",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightWedgwood_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Instagram_GraphAPI_Insight_Wedgwood_Datalake",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT187_IG_GraphAPI_AccountInsightWedgwood_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightWedgwood_STG_TO_RAW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IG_GraphAPI_AccountInsightWedgwood_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT187_IG_GraphAPI_AccountInsightWedgwood_STG_TO_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightWaterfordC_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Instagram_GraphAPI_Insight_WaterfordC_Datalake",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT193_IG_GraphAPI_AccountInsightWaterfordC_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightWaterfordC_STG_TO_RAW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IG_GraphAPI_AccountInsightWaterfordC_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT193_IG_GraphAPI_AccountInsightWaterfordC_STG_TO_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Instagram_GraphAPI_Insight_WaterfordC_Datalake",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT193_Instagram_GraphAPI_Insight_WaterfordC_Datalake",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightRoyalAlbert_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Instagram_GraphAPI_Insight_RoyalAlbert_Datalake",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT194_IG_GraphAPI_AccountInsightRoyalAlbert_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightRoyalAlbert_STG_TO_RAW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IG_GraphAPI_AccountInsightRoyalAlbert_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT194_IG_GraphAPI_AccountInsightRoyalAlbert_STG_TO_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Instagram_GraphAPI_Insight_RoyalAlbert_Datalake",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT194_Instagram_GraphAPI_Insight_RoyalAlbert_Datalake",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightRoyalDoulton_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Instagram_GraphAPI_Insight_RoyalDoulton_Datalake",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT195_IG_GraphAPI_AccountInsightRoyalDoulton_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightRoyalDoulton_STG_TO_RAW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IG_GraphAPI_AccountInsightRoyalDoulton_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT195_IG_GraphAPI_AccountInsightRoyalDoulton_STG_TO_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Instagram_GraphAPI_Insight_RoyalDoulton_Datalake",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT195_Instagram_GraphAPI_Insight_RoyalDoulton_Datalake",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Instagram_GraphAPI_Insight_Iittala_Datalake",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT196_Instagram_GraphAPI_Insight_Iittala_Datalake",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightIittala_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Instagram_GraphAPI_Insight_Iittala_Datalake",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT196_IG_GraphAPI_AccountInsightIittala_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "IG_GraphAPI_AccountInsightIittala_STG_TO_RAW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "IG_GraphAPI_AccountInsightIittala_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT127_DAT196_IG_GraphAPI_AccountInsightIittala_STG_TO_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "INT127"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT129_DAT153_GammaUKStores')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT129_DAT153_Branch",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_Branch",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_Product",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_Branch",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_Product",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_ProductUDF",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_ProductUDF",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_ProductUDFValue",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_ProductUDF",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_ProductUDFValue",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_Sale",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_ProductUDFValue",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_Sale",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_SaleDiscountLine",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_Sale",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_SaleDiscountLine",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_SaleLine",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_SaleDiscountLine",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_SaleLine",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_StockCategory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_SaleLine",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_StockCategory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_StockItem",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_StockCategory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_StockItem",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_StockSubCategory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_StockItem",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_StockSubCategory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT129_DAT153_Voucher",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT129_DAT153_StockSubCategory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT129_DAT153_Voucher",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "INT129/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT603_Master_pipeline')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": "",
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT603_DAT609_DimStorageLocation",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT603_DAT609_DimStorageLocation",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT603_DAT620_Fact_Inventory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT603_DAT609_DimStorageLocation",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT603_DAT620_Fact_Inventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT603_DAT624_Fact_Global Product Royalties",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT125_DAT179_ROCE_STG_DL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT603_DAT625_Fact_Inventory_and_Sales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT125_DAT179_ROCE_STG_DL",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT603_DAT624_Fact_Global Product Royalties",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT125_DAT179_ROCE_STG_DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT603_DAT624_Fact_Global Product Royalties",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT603_DAT625_Fact_Inventory_and_Sales",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT603_DAT620_Fact_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT603_DAT625_Fact_Inventory_and_Sales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "INT603"
 				},
 				"annotations": []
 			},
