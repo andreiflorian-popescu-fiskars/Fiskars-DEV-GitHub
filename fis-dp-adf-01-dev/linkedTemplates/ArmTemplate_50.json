@@ -13,6 +13,278 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/DF_DAT165_Date_Conversion')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"folder": {
+					"name": "INT123"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT165_Ax_POS_SQL",
+								"type": "DatasetReference"
+							},
+							"name": "source1"
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT165_Ax_POS_SQL_v",
+								"type": "DatasetReference"
+							},
+							"name": "sink1"
+						}
+					],
+					"transformations": [
+						{
+							"name": "DerivedColumn1"
+						}
+					],
+					"script": "source(output(\n\t\tDate as timestamp,\n\t\t{Store number} as string,\n\t\tVisitors as double,\n\t\tContacts as double,\n\t\t{Net amount} as double,\n\t\t{Receipts Pcs} as double,\n\t\tReceipts as double,\n\t\t{Basketsize Amount} as double,\n\t\t{Basketsize Pcs} as double,\n\t\t{Hit Rate} as double,\n\t\tContact as double,\n\t\tCountry as string\n\t),\n\tallowSchemaDrift: true,\n\tvalidateSchema: false,\n\tignoreNoFilesFound: false,\n\tisolationLevel: 'READ_UNCOMMITTED',\n\tformat: 'table') ~> source1\nsource1 derive(Date = toDate(toString(Date), 'yyyy-MM-dd')) ~> DerivedColumn1\nDerivedColumn1 sink(allowSchemaDrift: true,\n\tvalidateSchema: false,\n\tdeletable:false,\n\tinsertable:true,\n\tupdateable:false,\n\tupsertable:false,\n\tformat: 'table',\n\tskipDuplicateMapInputs: true,\n\tskipDuplicateMapOutputs: true,\n\terrorHandlingOption: 'stopOnFirstError') ~> sink1"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT101_DAT101_Infor_Oracle_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "chan_prods",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_chan_prods",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "channels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "chan_prods",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_channels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "fcast_tpw_cp",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "channels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_fcast_tpw_cp",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "products",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "fcast_tpw_cp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_products",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "wwrd_net_fcast",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "products",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_wwrd_net_fcast",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "create cube",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "wwrd_net_fcast",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT601_DAT601_Infor_Cube_create",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "create cube",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT101"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT101_DAT102_Infor_GDW_channels')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -4835,333 +5107,6 @@
 				],
 				"folder": {
 					"name": "INT118/Master Pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT122_DAT164_Forecast_Files_to_DW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT122_DAT164_Forecast_OtherSources",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT122_DAT164_Forecast_OtherSources",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT122_DAT164_Forecast_Costs_OtherSources",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT122_DAT164_Forecast_OtherSources",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT122_DAT164_Forecast_Costs_OtherSources",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT122_DAT164_Fiskars_SOP_Frc_Adj",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT122_DAT164_Forecast_Costs_OtherSources",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT122_DAT164_Fiskars_SOP_Frc_Adj",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"folder": {
-					"name": "INT122/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_DAT165_CSV_SQL')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "SRC TO STG",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "inbound/DAT165/fulltable.csv"
-							},
-							{
-								"name": "Destination",
-								"value": "consumer.DAT165_Ax_POS"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings",
-									"skipLineCount": 0
-								}
-							},
-							"sink": {
-								"type": "AzureSqlSink",
-								"tableOption": "autoCreate",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedcopytempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Date",
-											"type": "DateTime",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Date",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Store number",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Store number",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Visitors",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Visitors",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Contacts",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Contacts",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Net amount",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Net amount",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Receipts Pcs",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Receipts Pcs",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Receipts",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Receipts",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Basketsize Amount",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Basketsize Amount",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Basketsize Pcs",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Basketsize Pcs",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Hit Rate",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Hit Rate",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Contact",
-											"type": "Double",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Contact",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Country",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Country",
-											"type": "String"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false,
-									"dateTimeFormat": "yyyy-MM-dd",
-									"culture": "en-us"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT165_Ax_POS_CSV",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT165_Ax_POS_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "DF_DAT165_Date_Conversion",
-						"type": "ExecuteDataFlow",
-						"dependsOn": [
-							{
-								"activity": "SRC TO STG",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataflow": {
-								"referenceName": "DF_DAT165_Date_Conversion",
-								"type": "DataFlowReference",
-								"parameters": {},
-								"datasetParameters": {
-									"source1": {},
-									"sink1": {}
-								}
-							},
-							"staging": {},
-							"compute": {
-								"coreCount": 8,
-								"computeType": "General"
-							},
-							"traceLevel": "Fine"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT123"
 				},
 				"annotations": []
 			},
