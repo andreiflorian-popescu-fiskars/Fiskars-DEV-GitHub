@@ -13,6 +13,3073 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT125_DAT179_ROCE_STG_DL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "STG to RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DL to STG",
+						"description": "Royalties per Global Product Code",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceFileName",
+										"value": "$$FILEPATH"
+									}
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"wildcardFileName": "Royalties per Global Product Code*.csv"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_roce].[DAT179_Global_Product_Royalties];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcopytempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "SourceFileName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceFileName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Global Product Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "GlobalProductName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Average royalty per pc",
+											"type": "String"
+										},
+										"sink": {
+											"name": "AverageRoyaltyPerPC",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT179_ROCE_Royalties_DL_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT179_ROCE_Royalties_DL_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_roce].[usp_load_DAT179_Global_Product_Royalties_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT125"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT184_IG_GraphAPI_AccountInsightRC_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT127_DAT184_Instagram_GraphAPI_Insight_DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "inbound/DAT184/accountInsightRC.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "stg_facebook.DAT184_IG_GraphAPI_AccountInsightRC"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 0
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_facebook].[DAT184_IG_GraphAPI_AccountInsightRC];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "timestamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "timestamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "email_contacts",
+											"type": "String"
+										},
+										"sink": {
+											"name": "email_contacts",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "follower_count",
+											"type": "String"
+										},
+										"sink": {
+											"name": "follower_count",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "impressions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "profile_views",
+											"type": "String"
+										},
+										"sink": {
+											"name": "profile_views",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "reach",
+											"type": "String"
+										},
+										"sink": {
+											"name": "reach",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "text_message_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "text_message_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "website_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "website_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT184_IG_GraphAPI_Account_RC_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT184_IG_GraphAPI_AccountInsightRC_DW_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "INT127"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT187_IG_GraphAPI_AccountInsightWedgwood_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT127_DAT187_Instagram_GraphAPI_Insight_DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "inbound/DAT184/accountInsightRC.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "stg_facebook.DAT184_IG_GraphAPI_AccountInsightRC"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 0
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_facebook].[DAT187_IG_GraphAPI_AccountInsightWedgwood];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "timestamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "timestamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "email_contacts",
+											"type": "String"
+										},
+										"sink": {
+											"name": "email_contacts",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "follower_count",
+											"type": "String"
+										},
+										"sink": {
+											"name": "follower_count",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "impressions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "profile_views",
+											"type": "String"
+										},
+										"sink": {
+											"name": "profile_views",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "reach",
+											"type": "String"
+										},
+										"sink": {
+											"name": "reach",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "text_message_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "text_message_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "website_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "website_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT187_IG_GraphAPI_Account_Wedgwood",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT187_IG_GraphAPI_AccountInsightWedgwood_DW_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "INT127"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT193_IG_GraphAPI_AccountInsightWaterfordC_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT127_DAT193_Instagram_GraphAPI_Insight_DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "inbound/DAT184/accountInsightRC.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "stg_facebook.DAT184_IG_GraphAPI_AccountInsightRC"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 0
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_facebook].[DAT193_IG_GraphAPI_AccountInsightWaterfordC];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "timestamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "timestamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "email_contacts",
+											"type": "String"
+										},
+										"sink": {
+											"name": "email_contacts",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "follower_count",
+											"type": "String"
+										},
+										"sink": {
+											"name": "follower_count",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "impressions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "profile_views",
+											"type": "String"
+										},
+										"sink": {
+											"name": "profile_views",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "reach",
+											"type": "String"
+										},
+										"sink": {
+											"name": "reach",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "text_message_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "text_message_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "website_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "website_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT193_IG_GraphAPI_Account_WaterfordC_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT193_IG_GraphAPI_AccountInsightWaterfordC_DW_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "INT127"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT194_IG_GraphAPI_AccountInsightRoyalAlbert_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT127_DAT194_Instagram_GraphAPI_Insight_DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "inbound/DAT184/accountInsightRC.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "stg_facebook.DAT184_IG_GraphAPI_AccountInsightRC"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 0
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_facebook].[DAT194_IG_GraphAPI_AccountInsightRoyalAlbert];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "timestamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "timestamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "email_contacts",
+											"type": "String"
+										},
+										"sink": {
+											"name": "email_contacts",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "follower_count",
+											"type": "String"
+										},
+										"sink": {
+											"name": "follower_count",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "impressions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "profile_views",
+											"type": "String"
+										},
+										"sink": {
+											"name": "profile_views",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "reach",
+											"type": "String"
+										},
+										"sink": {
+											"name": "reach",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "text_message_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "text_message_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "website_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "website_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT194_IG_GraphAPI_Account_RoyalAlbert_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT194_IG_GraphAPI_AccountInsightRoyalAlbert_DW_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "INT127"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT195_IG_GraphAPI_AccountInsightRoyalDoulton_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT127_DAT195_Instagram_GraphAPI_Insight_DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "inbound/DAT184/accountInsightRC.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "stg_facebook.DAT184_IG_GraphAPI_AccountInsightRC"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 0
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_facebook].[DAT195_IG_GraphAPI_AccountInsightRoyalDoulton];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "timestamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "timestamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "email_contacts",
+											"type": "String"
+										},
+										"sink": {
+											"name": "email_contacts",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "follower_count",
+											"type": "String"
+										},
+										"sink": {
+											"name": "follower_count",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "impressions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "profile_views",
+											"type": "String"
+										},
+										"sink": {
+											"name": "profile_views",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "reach",
+											"type": "String"
+										},
+										"sink": {
+											"name": "reach",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "text_message_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "text_message_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "website_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "website_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT195_IG_GraphAPI_Account_RoyalDoulton_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT195_IG_GraphAPI_AccountInsightRoyalDoulton_DW_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "INT127"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT196_IG_GraphAPI_AccountInsightIittala_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT127_DAT196_Instagram_GraphAPI_Insight_DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "inbound/DAT184/accountInsightRC.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "stg_facebook.DAT184_IG_GraphAPI_AccountInsightRC"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 0
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_facebook].[DAT196_IG_GraphAPI_AccountInsightIittala];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "timestamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "timestamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "email_contacts",
+											"type": "String"
+										},
+										"sink": {
+											"name": "email_contacts",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "follower_count",
+											"type": "String"
+										},
+										"sink": {
+											"name": "follower_count",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "impressions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "profile_views",
+											"type": "String"
+										},
+										"sink": {
+											"name": "profile_views",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "reach",
+											"type": "String"
+										},
+										"sink": {
+											"name": "reach",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "text_message_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "text_message_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "website_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "website_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT196_IG_GraphAPI_Account_Iittala_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT196_IG_GraphAPI_AccountInsightIittala_DW_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "INT127"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT197_IG_GraphAPI_AccountInsightGerber_DW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT127_DAT197_Instagram_GraphAPI_Insight_DW",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [
+							{
+								"name": "Source",
+								"value": "inbound/DAT184/accountInsightRC.csv"
+							},
+							{
+								"name": "Destination",
+								"value": "stg_facebook.DAT184_IG_GraphAPI_AccountInsightRC"
+							}
+						],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 0
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_facebook].[DAT197_IG_GraphAPI_AccountInsightGerber];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "timestamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "timestamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "email_contacts",
+											"type": "String"
+										},
+										"sink": {
+											"name": "email_contacts",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "follower_count",
+											"type": "String"
+										},
+										"sink": {
+											"name": "follower_count",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "get_directions_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "impressions",
+											"type": "String"
+										},
+										"sink": {
+											"name": "impressions",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "phone_call_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "profile_views",
+											"type": "String"
+										},
+										"sink": {
+											"name": "profile_views",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "reach",
+											"type": "String"
+										},
+										"sink": {
+											"name": "reach",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "text_message_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "text_message_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "website_clicks",
+											"type": "String"
+										},
+										"sink": {
+											"name": "website_clicks",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "account_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "account_name",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT197_IG_GraphAPI_Account_Gerber_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT197_IG_GraphAPI_AccountInsightGerber_DW_STG",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"folder": {
+					"name": "INT127"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_Address')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "13"
+									}
+								],
+								"sqlReaderQuery": "SELECT  [idno]\n      ,[addLinesID]\n      ,[startdate]\n      ,[enddate]\n      ,[valid]\n      ,[AddressLabel]\n      ,[contactName]\n      ,[CategoryID]\n      ,[contactinfoID]\n      ,[importRef]\n  FROM [dbo].[Address]",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_Address]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "idno",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "idno",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "addLinesID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "addLinesID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "startdate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "startdate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "enddate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "enddate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "valid",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "valid",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "AddressLabel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "AddressLabel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "contactName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "contactName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CategoryID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "CategoryID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "contactinfoID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "contactinfoID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "importRef",
+											"type": "String"
+										},
+										"sink": {
+											"name": "importRef",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT152_Address_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT152_Address_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy data1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_Address_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT128"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_AddressLines')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "13"
+									}
+								],
+								"sqlReaderQuery": "SELECT  [idno]\n      ,[add1]\n      ,[add2]\n      ,[add3]\n      ,[city]\n      ,[county]\n      ,[country]\n      ,[pcode]\n      ,[insertOrder]\n      ,[CountryID]\n      ,[houseNo]\n      ,[importRef]\n  FROM [dbo].[AddressLines]",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_AddressLines]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "idno",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "idno",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "add1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "add1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "add2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "add2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "add3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "add3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "city",
+											"type": "String"
+										},
+										"sink": {
+											"name": "city",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "county",
+											"type": "String"
+										},
+										"sink": {
+											"name": "county",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "country",
+											"type": "String"
+										},
+										"sink": {
+											"name": "country",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "pcode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "pcode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "insertOrder",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "insertOrder",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "CountryID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "CountryID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "houseNo",
+											"type": "String"
+										},
+										"sink": {
+											"name": "houseNo",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "importRef",
+											"type": "String"
+										},
+										"sink": {
+											"name": "importRef",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT152_AddressLines_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT152_AddressLines_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy data1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_AddressLines_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT128"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_BookSaleItem')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "13"
+									}
+								],
+								"sqlReaderQuery": "SELECT  [idno]\n      ,[stockItemID]\n      ,[description]\n      ,[DateCreated]\n      ,[qtyBooked]\n      ,[qtyActual]\n      ,[price]\n      ,[hiddenTill]\n      ,[hiddenBill]\n      ,[bookID]\n      ,[logID]\n      ,[salelineID]\n      ,[confirmedSale]\n      ,[confirmedActual]\n      ,[insertedAtEPOS]\n      ,[qtyConfirmed]\n      ,[finalised]\n      ,[invoiceRaised]\n      ,[invoiceBookingContactID]\nFROM [dbo].[BookSaleItem];",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_BookSaleItem];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "idno",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "idno",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "stockItemID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "stockItemID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DateCreated",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "DateCreated",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "qtyBooked",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "qtyBooked",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "qtyActual",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "qtyActual",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "price",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "price",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "hiddenTill",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "hiddenTill",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "hiddenBill",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "hiddenBill",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "bookID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "bookID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "logID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "logID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "salelineID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "salelineID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "confirmedSale",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "confirmedSale",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "confirmedActual",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "confirmedActual",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "insertedAtEPOS",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "insertedAtEPOS",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "qtyConfirmed",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "qtyConfirmed",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "finalised",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "finalised",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "invoiceRaised",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "invoiceRaised",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "invoiceBookingContactID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "invoiceBookingContactID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT152_BookSaleItem_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT152_BookSaleItem_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy data1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_BookSaleItem_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT128"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_Booking')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "13"
+									}
+								],
+								"sqlReaderQuery": "SELECT [idno]\n      ,[resID]\n      ,[personID]\n      ,[bookedOn]\n      ,[visitDate]\n      ,[enddate]\n      ,[eta]\n      ,[leader]\n      ,[leadertel]\n      ,[payTypeID]\n      ,[statusID]\n      ,[logID]\n      ,[categoryID]\n      ,[sourceID]\n      ,[masterBookID]\n      ,LEFT([notes], 100) as notes\n      ,[importRef]\n      ,[Adults]\n      ,[Children]\n      ,[OverrideAttendees]\n      ,LEFT([ConfNotes], 100) as ConfNotes\n      ,[blockSeriesRef]\n      ,[bookingTitle]\n      ,[functionRef]\n      ,[decisionDue]\n      ,[waitingListPosition]\n      ,[agentPersonID]\n      ,[signage]\n      ,[eventCoordinator]\n      ,[contactOnDay]\n      ,[DriverID]\n      ,[CourierID]\n      ,[useActualQty]\n      ,[useBookedQty]\n      ,LEFT([AdditionalNotes], 100) as AdditionalNotes\n      ,[VolunteerID]\n  FROM [dbo].[Booking]",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_Booking];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "idno",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "idno",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "resID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "resID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "personID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "personID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "bookedOn",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "bookedOn",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "visitDate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "visitDate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "enddate",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "enddate",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "eta",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "eta",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "leader",
+											"type": "String"
+										},
+										"sink": {
+											"name": "leader",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "leadertel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "leadertel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "payTypeID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "payTypeID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "statusID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "statusID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "logID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "logID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "categoryID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "categoryID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "sourceID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "sourceID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "masterBookID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "masterBookID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "notes",
+											"type": "String"
+										},
+										"sink": {
+											"name": "notes",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "importRef",
+											"type": "String"
+										},
+										"sink": {
+											"name": "importRef",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Adults",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Adults",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Children",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Children",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "OverrideAttendees",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "OverrideAttendees",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "ConfNotes",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ConfNotes",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "blockSeriesRef",
+											"type": "String"
+										},
+										"sink": {
+											"name": "blockSeriesRef",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "bookingTitle",
+											"type": "String"
+										},
+										"sink": {
+											"name": "bookingTitle",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "functionRef",
+											"type": "String"
+										},
+										"sink": {
+											"name": "functionRef",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "decisionDue",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "decisionDue",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "waitingListPosition",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "waitingListPosition",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "agentPersonID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "agentPersonID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "signage",
+											"type": "String"
+										},
+										"sink": {
+											"name": "signage",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "eventCoordinator",
+											"type": "String"
+										},
+										"sink": {
+											"name": "eventCoordinator",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "contactOnDay",
+											"type": "String"
+										},
+										"sink": {
+											"name": "contactOnDay",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DriverID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DriverID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "CourierID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "CourierID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "useActualQty",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "useActualQty",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "useBookedQty",
+											"type": "Boolean"
+										},
+										"sink": {
+											"name": "useBookedQty",
+											"type": "Boolean"
+										}
+									},
+									{
+										"source": {
+											"name": "AdditionalNotes",
+											"type": "String"
+										},
+										"sink": {
+											"name": "AdditionalNotes",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "VolunteerID",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "VolunteerID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT152_Booking_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT152_Booking_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy data1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_Booking_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT128"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_BookingPayTypes')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "13"
+									}
+								],
+								"sqlReaderQuery": "SELECT [idno],\n[description]\nFROM [dbo].[BookingPayTypes];",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_BookingPayTypes];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "idno",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "idno",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT152_BookingPayTypes",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT152_BookingPayTypes_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy data1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_BookingPayTypes_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT128"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_BookingSales')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1333,3261 +4400,6 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_Contactinformation_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_ContactTypes')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT  [idno]\n      ,[typename]\n      ,[catid]\n      ,[durationid]\n      ,[memNoPrefix]\n      ,[memCardTemplate]\n      ,[jointContacts]\n      ,[globalDiscount]\n      ,[showAtTill]\n      ,[subscription]\n      ,[prodJoinID]\n      ,[prodRenewID]\n      ,[allowEPOSJoinDD]\n      ,[restrictEPOSDDPayment]\n      ,[RenewalInitiativeOffer]\n      ,[InitiativePercentage]\n      ,[InitiativeFixed]\n      ,[InitiativeValue]\n      ,[StartDaysPrior]\n      ,[EndDaysPrior]\n      ,[PeriodID]\nFROM [dbo].[ContactTypes];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_ContactTypes];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "typename",
-											"type": "String"
-										},
-										"sink": {
-											"name": "typename",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "catid",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "catid",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "durationid",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "durationid",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "memNoPrefix",
-											"type": "String"
-										},
-										"sink": {
-											"name": "memNoPrefix",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "memCardTemplate",
-											"type": "String"
-										},
-										"sink": {
-											"name": "memCardTemplate",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "jointContacts",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "jointContacts",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "globalDiscount",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "globalDiscount",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "showAtTill",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "showAtTill",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "subscription",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "subscription",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "prodJoinID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "prodJoinID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "prodRenewID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "prodRenewID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "allowEPOSJoinDD",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "allowEPOSJoinDD",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "restrictEPOSDDPayment",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "restrictEPOSDDPayment",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "RenewalInitiativeOffer",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "RenewalInitiativeOffer",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "InitiativePercentage",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "InitiativePercentage",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "InitiativeFixed",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "InitiativeFixed",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "InitiativeValue",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "InitiativeValue",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "StartDaysPrior",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "StartDaysPrior",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "EndDaysPrior",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "EndDaysPrior",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "PeriodID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "PeriodID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_ContactTypes_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_ContactTypes_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_ContactTypes_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_Department')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT  [idno],\n\t[name],\n\t[deptCode],\n\t[StockCatID]\nFROM [dbo].[Department];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_Department];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "deptCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "deptCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "StockCatID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "StockCatID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_Department_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_Department_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_Department_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_DriverCourierTrans')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT  [idno]\n      ,[DriverID]\n      ,[CourierID]\n      ,[SaleID]\n      ,[MailOrderID]\n      ,[BookID]\n      ,[TourTaken]\n      ,[WithBooking]\n      ,[saleValue]\nFROM [dbo].[DriverCourierTrans];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_DriverCourierTrans];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "DriverID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "DriverID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "CourierID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "CourierID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SaleID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "SaleID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MailOrderID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "MailOrderID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "BookID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "BookID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "TourTaken",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "TourTaken",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "WithBooking",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "WithBooking",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "saleValue",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "saleValue",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_DriverCourierTrans_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAt152_DriverCourierTrans_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_DriverCourierTrans_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_DriverCouriers')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT  [idno]\n      ,[company]\n      ,[type]\n      ,[telNo]\n      ,[commissionRate]\n      ,[previousCommissionRate]\n      ,[title]\n      ,[forename]\n      ,[middle]\n      ,[surname]\n      ,[addressLinesID]\n      ,[personID]\nFROM [dbo].[DriverCouriers];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_DriverCouriers];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "company",
-											"type": "String"
-										},
-										"sink": {
-											"name": "company",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "type",
-											"type": "String"
-										},
-										"sink": {
-											"name": "type",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "telNo",
-											"type": "String"
-										},
-										"sink": {
-											"name": "telNo",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "commissionRate",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "commissionRate",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "previousCommissionRate",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "previousCommissionRate",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "title",
-											"type": "String"
-										},
-										"sink": {
-											"name": "title",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "forename",
-											"type": "String"
-										},
-										"sink": {
-											"name": "forename",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "middle",
-											"type": "String"
-										},
-										"sink": {
-											"name": "middle",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "surname",
-											"type": "String"
-										},
-										"sink": {
-											"name": "surname",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "addressLinesID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "addressLinesID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "personID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "personID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_DriverCouriers_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_DriverCouriers_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_DriverCouriers_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_EventBookings')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT  [idno]\n      ,[eventDetailsID]\n      ,[capacity]\n      ,[productMapID]\n      ,[bookID]\n      ,[eventResID]\n      ,[seatLayoutID]\nFROM [dbo].[EventBookings];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_EventBookings];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "eventDetailsID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "eventDetailsID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "capacity",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "capacity",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "productMapID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "productMapID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "bookID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "bookID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "eventResID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "eventResID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "seatLayoutID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "seatLayoutID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_EventBookings_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_EventBookings_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_EventBookings_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_EventDetails')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT  [idno]\n      ,[eventName]\n      ,[validFrom]\n      ,[validTo]\n      ,[frequency]\n      ,[changeLogID]\n      ,[capacity]\n      ,LEFT([description], 100) as description\n      ,[bookingViewID]\n      ,[ProductMapID]\n      ,[hotKeyLayoutID]\n      ,[ProjectCode]\n      ,[CostCentre]\n      ,[EventUDFHeaderID]\n      ,[TemplateID]\nFROM [dbo].[EventDetails];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_EventDetails];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "eventName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "eventName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "validFrom",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "validFrom",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "validTo",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "validTo",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "frequency",
-											"type": "String"
-										},
-										"sink": {
-											"name": "frequency",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "changeLogID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "changeLogID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "capacity",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "capacity",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "description",
-											"type": "String"
-										},
-										"sink": {
-											"name": "description",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "bookingViewID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "bookingViewID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ProductMapID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ProductMapID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "hotKeyLayoutID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "hotKeyLayoutID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ProjectCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ProjectCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CostCentre",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CostCentre",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EventUDFHeaderID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "EventUDFHeaderID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "TemplateID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "TemplateID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_EventDetails_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_EventDetails_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_EventDetails_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_GiftAidDetails')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT  [idno]\n      ,[title]\n      ,[forename]\n      ,[middle]\n      ,[surname]\n      ,[contactInfoID]\n      ,[addressLineID]\n      ,[dateEntered]\n      ,[saleID]\n      ,[saleValue]\n      ,[vatValue]\n      ,[personID]\n      ,[insertOrder]\n      ,[batchID]\n      ,[processed]\n      ,[gaFamily]\nFROM [dbo].[GiftAidDetails];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_GiftAidDetails];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "title",
-											"type": "String"
-										},
-										"sink": {
-											"name": "title",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "forename",
-											"type": "String"
-										},
-										"sink": {
-											"name": "forename",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "middle",
-											"type": "String"
-										},
-										"sink": {
-											"name": "middle",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "surname",
-											"type": "String"
-										},
-										"sink": {
-											"name": "surname",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "contactInfoID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "contactInfoID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "addressLineID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "addressLineID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "dateEntered",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "dateEntered",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "saleID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "saleID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "saleValue",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "saleValue",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "vatValue",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "vatValue",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "personID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "personID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "insertOrder",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "insertOrder",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "batchID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "batchID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "processed",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "processed",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "gaFamily",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "gaFamily",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_GiftAidDetails_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_GiftAidDetails_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_GiftAidDetails_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_MailOrder')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT [idno]\n      ,[PersonID]\n      ,[DelAddLinesID]\n      ,[InvAddLinesID]\n      ,[DateCreated]\n      ,[UserID]\n      ,[GiftWrap]\n      ,LEFT([GiftDetails], 100) as GiftDetails\n      ,LEFT([PackingNotes], 100) as PackingNotes\n      ,LEFT([DelInstructions], 100) as DelInstructions\n      ,[BranchID]\n      ,[Postage]\n      ,[Archive]\n      ,[OrderStatus]\n      ,[Confirmed]\n      ,LEFT([PackingList], 100) as PackingList\n      ,LEFT([CourierRef], 100) as CourierRef\n      ,[DespatchDate]\n      ,[ShipDate]\n      ,[PCID]\n      ,[PayMethID]\n      ,[OrderDiscount]\n      ,[DiscountUsed]\n      ,[Cancelled]\n      ,[PostagePaid]\n      ,[PostageApplied]\n      ,[PostageVAT]\n      ,LEFT([customerName], 100) as customerName\n      ,LEFT([companyName], 100) as companyName\n      ,LEFT([telNo], 100) as telNo\n      ,LEFT([invcustomerName], 100) as invcustomerName\n      ,LEFT([invcompanyName], 100) as invcompanyName\n      ,[NonEUState]\n      ,LEFT([MemIDList], 100) as memIDList\n      ,[refundReasonID]\n      ,[requestedDeliveryDate]\nFROM [dbo].[MailOrder];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_MailOrder];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "PersonID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "PersonID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "DelAddLinesID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "DelAddLinesID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "InvAddLinesID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "InvAddLinesID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "DateCreated",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "DateCreated",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "UserID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "UserID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "GiftWrap",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "GiftWrap",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "GiftDetails",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GiftDetails",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PackingNotes",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PackingNotes",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DelInstructions",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DelInstructions",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BranchID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "BranchID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Postage",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Postage",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Archive",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "Archive",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "OrderStatus",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "OrderStatus",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Confirmed",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "Confirmed",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "PackingList",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PackingList",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CourierRef",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CourierRef",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DespatchDate",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "DespatchDate",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "ShipDate",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "ShipDate",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "PCID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PCID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PayMethID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "PayMethID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "OrderDiscount",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "OrderDiscount",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "DiscountUsed",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "DiscountUsed",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "Cancelled",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "Cancelled",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "PostagePaid",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "PostagePaid",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "PostageApplied",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "PostageApplied",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "PostageVAT",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "PostageVAT",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "customerName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "customerName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "companyName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "companyName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "telNo",
-											"type": "String"
-										},
-										"sink": {
-											"name": "telNo",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "invcustomerName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "invcustomerName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "invcompanyName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "invcompanyName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "NonEUState",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "NonEUState",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "memIDList",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MemIDList",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "refundReasonID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "refundReasonID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "requestedDeliveryDate",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "requestedDeliveryDate",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_MailOrder_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_MailOrder_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_MailOrder_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_MailOrderDiscountLines')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT [idno]\n      ,[OrderNo]\n      ,[OrderItemID]\n      ,[VoucherID]\n      ,[DiscountID]\n      ,[DiscountType]\n      ,[SaleLineID]\n      ,[Qty]\n      ,[Selling_Price]\n      ,[VatAmt]\n      ,[Nominal]\n      ,[StaffDisc]\n      ,[UserID]\n      ,[VatID]\nFROM [dbo].[MailOrderDiscountLines];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_MailOrderDiscountLines];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "OrderNo",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "OrderNo",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "OrderItemID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "OrderItemID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VoucherID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VoucherID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "DiscountID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "DiscountID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "DiscountType",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "DiscountType",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SaleLineID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "SaleLineID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Qty",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Qty",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Selling_Price",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Selling_Price",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "VatAmt",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "VatAmt",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "Nominal",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Nominal",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "StaffDisc",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "StaffDisc",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "UserID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "UserID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VatID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VatID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_MailOrderDiscountLines_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_MailOrderDiscountLines_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_MailOrderDiscountLines_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_MailOrderLines')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT [idno]\n      ,[StockItemID]\n      ,[Qty]\n      ,[AddLinesID]\n      ,[LogID]\n      ,[OrderNo]\n      ,[StatusID]\n      ,[DateCreated]\n      ,LEFT([Notes], 100) as Notes\n      ,LEFT([PackingList], 100) as PackingList\n      ,LEFT([CourierRef], 100) as CourierRef\n      ,[DespatchDate]\n      ,[ShipDate]\n      ,[Despatched]\n      ,[LinePostage]\n      ,[LineVat]\n      ,[LineDiscount]\n      ,[PackingListPrinted]\n      ,[LabelPrinted]\n      ,[FutureDespatch]\n      ,[FutureDate]\n      ,[PricePaid]\n      ,[PriceSet]\n      ,[MemCardPrinted]\n      ,[GiftCardPrinted]\n      ,[InvoicePrinted]\n      ,[VATUsed]\n      ,[WebOrder]\n      ,[NonEUState]\n      ,[origSellingPrice]\n      ,[VATSet]\n      ,[gam_ShipNote]\n      ,[orderLineSeq]\nFROM [dbo].[MailOrderLines];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_MailOrderLines];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "StockItemID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "StockItemID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Qty",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Qty",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "AddLinesID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "AddLinesID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LogID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "LogID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "OrderNo",
-											"type": "String"
-										},
-										"sink": {
-											"name": "OrderNo",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "StatusID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "StatusID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "DateCreated",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "DateCreated",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "Notes",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Notes",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PackingList",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PackingList",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CourierRef",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CourierRef",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DespatchDate",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "DespatchDate",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "ShipDate",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "ShipDate",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "Despatched",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Despatched",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LinePostage",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "LinePostage",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "LineVat",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "LineVat",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "LineDiscount",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "LineDiscount",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "PackingListPrinted",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "PackingListPrinted",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "LabelPrinted",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "LabelPrinted",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "FutureDespatch",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "FutureDespatch",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "FutureDate",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "FutureDate",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "PricePaid",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "PricePaid",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "PriceSet",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "PriceSet",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "MemCardPrinted",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "MemCardPrinted",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "GiftCardPrinted",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "GiftCardPrinted",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "InvoicePrinted",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "InvoicePrinted",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "VATUsed",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VATUsed",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "WebOrder",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "WebOrder",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "NonEUState",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "NonEUState",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "origSellingPrice",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "origSellingPrice",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "VATSet",
-											"type": "Boolean"
-										},
-										"sink": {
-											"name": "VATSet",
-											"type": "Boolean"
-										}
-									},
-									{
-										"source": {
-											"name": "gam_ShipNote",
-											"type": "String"
-										},
-										"sink": {
-											"name": "gam_ShipNote",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "orderLineSeq",
-											"type": "String"
-										},
-										"sink": {
-											"name": "orderLineSeq",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_MailORderLines_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_MailOrderLines_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_MailOrderLines_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_MailOrderSales')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT [idno]\n      ,[MailOrderID]\n      ,[MailOrderItemID]\n      ,[SaleID]\n      ,[SaleLineID]\nFROM [dbo].[MailOrderSales];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_MailOrderSales];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MailOrderID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "MailOrderID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MailOrderItemID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "MailOrderItemID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SaleID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "SaleID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SaleLineID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "SaleLineID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_MailOrderSales_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_MailOrderSales_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_MailOrderSales_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_MailOrderStatus')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT [idno]\n      ,[StatusName]\nFROM [dbo].[MailOrderStatus];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_MailOrderStatus];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "StatusName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "StatusName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_MailOrderStatus_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_MailOrderStatus_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_MailOrderStatus_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"folder": {
-					"name": "INT128"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT128_DAT152_MailingStatus')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "13"
-									}
-								],
-								"sqlReaderQuery": "SELECT [idno]\n      ,[StatusDescription]\nFROM [dbo].[MailingStatus];",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_gamma_how].[DAT152_MailingStatus];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": false
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "idno",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "idno",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "StatusDescription",
-											"type": "String"
-										},
-										"sink": {
-											"name": "StatusDescription",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT152_MailingStatus_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT152_MailingStatus_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gamma_how].[usp_load_DAT152_MailingStatus_stg_to_raw]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
