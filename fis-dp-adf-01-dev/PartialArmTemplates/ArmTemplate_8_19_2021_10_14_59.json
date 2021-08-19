@@ -1,0 +1,196 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "fis-dp-adf-01-dev"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT602_Master_pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT602_DAT613_FactNS_NIS_SCost_QTY",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT602_DAT613_FactNS_NIS_SCost_QTY",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT602_DAT174_MissingCustomers",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT602_DAT613_FactNS_NIS_SCost_QTY",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT602_DAT174_MissingCustomers",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT602_DAT614_SOP_Forecast",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT602_DAT613_FactNS_NIS_SCost_QTY",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT602_DAT614_SOP_Forecast",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT602_DAT616_FactHFM_BUD_EST",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT602_DAT174_MissingCustomers",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_INT602_DAT614_SOP_Forecast",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT602_DAT616_FactHFM_BUD_EST",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT602_DAT606_Fact_Global_Pricing",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT602_DAT613_FactNS_NIS_SCost_QTY",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT602_DAT606_Fact_Global_Pricing",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "PIPE_INT602_DAT623_Fact_BPM_Model_excl_SecuUser",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT602_DAT616_FactHFM_BUD_EST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT602_DAT623_Fact_BPM_Model_excl_SecuUser",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true
+						}
+					},
+					{
+						"name": "TriggerTableauOnlineRefresh",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT602_DAT623_Fact_BPM_Model_excl_SecuUser",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+							"baseParameters": {
+								"name": {
+									"value": "@pipeline().parameters.name",
+									"type": "Expression"
+								},
+								"project_name": {
+									"value": "@pipeline().parameters.project_name",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"parameters": {
+					"name": {
+						"type": "string",
+						"defaultValue": "BPM Data Source PROD 2.1 "
+					},
+					"project_name": {
+						"type": "string",
+						"defaultValue": "Certified Data Sources"
+					}
+				},
+				"folder": {
+					"name": "INT602"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		}
+	]
+}
