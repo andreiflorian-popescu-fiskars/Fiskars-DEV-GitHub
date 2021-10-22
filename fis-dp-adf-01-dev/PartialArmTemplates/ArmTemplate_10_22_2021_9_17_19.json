@@ -1,0 +1,1638 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "fis-dp-adf-01-dev"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT142_DAT246_Customer_Data_Share_Out')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Metadata",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT246_Folder",
+								"type": "DatasetReference"
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"modifiedDatetimeStart": {
+									"value": "@adddays(utcnow(),-1)",
+									"type": "Expression"
+								},
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Filter1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Filter1').output.Value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Get filesize",
+									"type": "GetMetadata",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataset": {
+											"referenceName": "SRC_DAT246_Folder_items_Metadata",
+											"type": "DatasetReference"
+										},
+										"fieldList": [
+											"size"
+										],
+										"storeSettings": {
+											"type": "AzureBlobFSReadSettings",
+											"recursive": true,
+											"enablePartitionDiscovery": false
+										},
+										"formatSettings": {
+											"type": "DelimitedTextReadSettings"
+										}
+									}
+								},
+								{
+									"name": "If Condition1",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Get filesize",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@less(activity('Get filesize').output.size,1024)",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Copy data1",
+												"type": "Copy",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "7.00:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"source": {
+														"type": "DelimitedTextSource",
+														"storeSettings": {
+															"type": "AzureBlobFSReadSettings",
+															"recursive": true,
+															"enablePartitionDiscovery": false
+														},
+														"formatSettings": {
+															"type": "DelimitedTextReadSettings"
+														}
+													},
+													"sink": {
+														"type": "DelimitedTextSink",
+														"storeSettings": {
+															"type": "AzureBlobFSWriteSettings"
+														},
+														"formatSettings": {
+															"type": "DelimitedTextWriteSettings",
+															"quoteAllText": true,
+															"fileExtension": ".txt"
+														}
+													},
+													"enableStaging": false,
+													"translator": {
+														"type": "TabularTranslator",
+														"typeConversion": true,
+														"typeConversionSettings": {
+															"allowDataTruncation": true,
+															"treatBooleanAsNumber": false
+														}
+													}
+												},
+												"inputs": [
+													{
+														"referenceName": "SRC_DAT246_Folder_items",
+														"type": "DatasetReference",
+														"parameters": {
+															"Filename": {
+																"value": "@item().name",
+																"type": "Expression"
+															}
+														}
+													}
+												],
+												"outputs": [
+													{
+														"referenceName": "SRC_DAT246_ErrorFiles_Folder_items",
+														"type": "DatasetReference",
+														"parameters": {
+															"Filename": {
+																"value": "@item().name",
+																"type": "Expression"
+															}
+														}
+													}
+												]
+											},
+											{
+												"name": "Delete1",
+												"type": "Delete",
+												"dependsOn": [
+													{
+														"activity": "Copy data1",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "7.00:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"dataset": {
+														"referenceName": "SRC_DAT246_Folder_items",
+														"type": "DatasetReference",
+														"parameters": {
+															"Filename": {
+																"value": "@item().name",
+																"type": "Expression"
+															}
+														}
+													},
+													"enableLogging": false,
+													"storeSettings": {
+														"type": "AzureBlobFSReadSettings",
+														"recursive": false,
+														"enablePartitionDiscovery": false
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Filter1",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "Metadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Metadata').output.childItems",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@and(startswith(item().type,'File'),endswith(item().name,'.txt'))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "ForEach1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "FileName",
+										"value": "$$FILEPATH"
+									}
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"wildcardFolderPath": "DAT246",
+									"wildcardFileName": "*.txt",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_consumer].[DAT246_Customer_Data_Share_Out]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Partner Number of Receiver",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Partner Number of Receiver",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Document #",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Document #",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Creation Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Creation Date",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "Creation Time",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Creation Time",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Line#",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Line#",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Vendor's Item",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Vendor's Item",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer's Material Number",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer's Material Number",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Discontinued Status",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Discontinued Status",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material's Description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material's Description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Expiration Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Expiration Date",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "UPC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "UPC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "QTY Ordered",
+											"type": "String"
+										},
+										"sink": {
+											"name": "QTY Ordered",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"name": "UOM forQTY Ordered",
+											"type": "String"
+										},
+										"sink": {
+											"name": "UOM forQTY Ordered",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Future Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Future Date",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "Future Quantity",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Future Quantity",
+											"type": "Int64"
+										}
+									},
+									{
+										"source": {
+											"name": "FileName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FileName",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT246_Folder",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT246_Customer_Data_Share_Out_SQL",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Copy to Archive",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFolderPath": "DAT246",
+									"wildcardFileName": "*txt",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT246_Folder",
+								"type": "DatasetReference"
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SRC_DAT246_Archive_Folder",
+								"type": "DatasetReference"
+							}
+						]
+					},
+					{
+						"name": "Delete processed files",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Copy to Archive",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT246_Folder",
+								"type": "DatasetReference"
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": false,
+								"wildcardFileName": "*",
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Delete processed files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_consumer].[usp_load_DAT246_Customer_Data_Share_Out_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT246_Folder')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT246_Customer_Data_Share_Out_SQL')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT246_Archive_Folder')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT246_Folder_items_Metadata')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT246_Folder_items')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT246_ErrorFiles_Folder_items')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU400c_SQLpool_Scale')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Fetch_dw_name",
+						"description": "fetch DW name to passed on to the Switch case",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select [name] from sys.databases where [name] like 'fis-dp-sqldw-01-%'",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "check_db_name",
+								"type": "DatasetReference"
+							}
+						}
+					},
+					{
+						"name": "Scale_SQLpool",
+						"description": "Determined by the outcome of the \"fetch_dw_name\" this will scale the SQLpool to selected DWU-level, which is determined at the \"web\" -> \"body\" ",
+						"type": "Switch",
+						"dependsOn": [
+							{
+								"activity": "Fetch_dw_name",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"on": {
+								"value": "@{activity('Fetch_dw_name').output.firstRow.name}",
+								"type": "Expression"
+							},
+							"cases": [
+								{
+									"value": "fis-dp-sqldw-01-dev",
+									"activities": [
+										{
+											"name": "Scale Synapse dedicated SQLpool_dev",
+											"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+											"type": "WebActivity",
+											"dependsOn": [],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev ?api-version=2014-04-01-preview",
+												"method": "PATCH",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"requestedServiceObjectiveName": "DW400c"
+													}
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ELT_STAGE_dev",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "Scale Synapse dedicated SQLpool_dev",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 32,
+														"minResourcePercentPerRequest": 6.25,
+														"maxResourcePercentPerRequest": 6.25,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE",
+													"name": "WG_ELT_STAGE",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ELT_DIM_FACT_dev",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "update workload group WG_ELT_STAGE_dev",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 50,
+														"minResourcePercentPerRequest": 12.5,
+														"maxResourcePercentPerRequest": 25,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT",
+													"name": "WG_ELT_DIM_FACT",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ONLINE_USERS_dev",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "update workload group WG_ELT_DIM_FACT_dev",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 19,
+														"minResourcePercentPerRequest": 6.25,
+														"maxResourcePercentPerRequest": 12.5,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS",
+													"name": "WG_ONLINE_USERS",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										}
+									]
+								},
+								{
+									"value": "fis-dp-sqldw-01-tst",
+									"activities": [
+										{
+											"name": "Scale Synapse dedicated SQLpool_tst",
+											"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+											"type": "WebActivity",
+											"dependsOn": [],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst ?api-version=2014-04-01-preview",
+												"method": "PATCH",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"requestedServiceObjectiveName": "DW400c"
+													}
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ELT_STAGE_tst",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "Scale Synapse dedicated SQLpool_tst",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 32,
+														"minResourcePercentPerRequest": 6.25,
+														"maxResourcePercentPerRequest": 6.25,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE",
+													"name": "WG_ELT_STAGE",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ELT_DIM_FACT_tst",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "update workload group WG_ELT_STAGE_tst",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 50,
+														"minResourcePercentPerRequest": 12.5,
+														"maxResourcePercentPerRequest": 25,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT",
+													"name": "WG_ELT_DIM_FACT",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ONLINE_USERS_tst",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "update workload group WG_ELT_DIM_FACT_tst",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 19,
+														"minResourcePercentPerRequest": 6.25,
+														"maxResourcePercentPerRequest": 12.5,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS",
+													"name": "WG_ONLINE_USERS",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										}
+									]
+								},
+								{
+									"value": "fis-dp-sqldw-01-prd",
+									"activities": [
+										{
+											"name": "Scale Synapse dedicated SQLpool_prd",
+											"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+											"type": "WebActivity",
+											"dependsOn": [],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd ?api-version=2014-04-01-preview",
+												"method": "PATCH",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"requestedServiceObjectiveName": "DW400c"
+													}
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ELT_STAGE_prd",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "Scale Synapse dedicated SQLpool_prd",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 32,
+														"minResourcePercentPerRequest": 6.25,
+														"maxResourcePercentPerRequest": 6.25,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE",
+													"name": "WG_ELT_STAGE",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ELT_DIM_FACT_prd",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "update workload group WG_ELT_STAGE_prd",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 50,
+														"minResourcePercentPerRequest": 12.5,
+														"maxResourcePercentPerRequest": 25,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT",
+													"name": "WG_ELT_DIM_FACT",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										},
+										{
+											"name": "update workload group WG_ONLINE_USERS_tst_copy1",
+											"description": "update workload group",
+											"type": "WebActivity",
+											"dependsOn": [
+												{
+													"activity": "update workload group WG_ELT_DIM_FACT_prd",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "7.00:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+												"method": "PUT",
+												"headers": {
+													"Content-Type": "application/json"
+												},
+												"body": {
+													"properties": {
+														"minResourcePercent": 0,
+														"maxResourcePercent": 19,
+														"minResourcePercentPerRequest": 6.25,
+														"maxResourcePercentPerRequest": 6.25,
+														"importance": "normal",
+														"queryExecutionTimeout": 0
+													},
+													"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS",
+													"name": "WG_ONLINE_USERS",
+													"type": "Microsoft.Sql/servers/databases/workloadGroups"
+												},
+												"authentication": {
+													"type": "MSI",
+													"resource": "https://management.azure.com/"
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					}
+				],
+				"folder": {
+					"name": "INT999"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT219_Interviewperson_SQL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT119"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "answerid",
+						"type": "nvarchar"
+					},
+					{
+						"name": "answerlabel",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_brand_tracking",
+					"table": "DAT219_interviewperson"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT246_Customer_Data_Share_Out_SQL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Partner Number of Receiver",
+						"type": "varchar"
+					},
+					{
+						"name": "Document #",
+						"type": "varchar"
+					},
+					{
+						"name": "Creation Date",
+						"type": "date"
+					},
+					{
+						"name": "Creation Time",
+						"type": "varchar"
+					},
+					{
+						"name": "Line#",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Vendor's Item",
+						"type": "varchar"
+					},
+					{
+						"name": "Customer's Material Number",
+						"type": "varchar"
+					},
+					{
+						"name": "Discontinued Status",
+						"type": "varchar"
+					},
+					{
+						"name": "Material's Description",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Expiration Date",
+						"type": "date"
+					},
+					{
+						"name": "UPC",
+						"type": "varchar"
+					},
+					{
+						"name": "QTY Ordered",
+						"type": "bigint",
+						"precision": 19
+					},
+					{
+						"name": "UOM forQTY Ordered",
+						"type": "varchar"
+					},
+					{
+						"name": "Future Date",
+						"type": "date"
+					},
+					{
+						"name": "Future Quantity",
+						"type": "bigint",
+						"precision": 19
+					},
+					{
+						"name": "Sales_Organisation",
+						"type": "varchar"
+					},
+					{
+						"name": "Distribution_Channel",
+						"type": "varchar"
+					},
+					{
+						"name": "Plant",
+						"type": "nvarchar"
+					},
+					{
+						"name": "FileName",
+						"type": "varchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_consumer",
+					"table": "DAT246_Customer_Data_Share_Out"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT246_Archive_Folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT246/Archive",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT246_ErrorFiles_Folder_items')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"Filename": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@{item().name}",
+							"type": "Expression"
+						},
+						"folderPath": "DAT246/Error files",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT246_Folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT246",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT246_Folder_items')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"Filename": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@{item().name}",
+							"type": "Expression"
+						},
+						"folderPath": "DAT246",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT246_Folder_items_Metadata')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@{item().name}",
+							"type": "Expression"
+						},
+						"folderPath": "DAT246",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT246_TXT')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT142"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT246",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": []
+		}
+	]
+}
