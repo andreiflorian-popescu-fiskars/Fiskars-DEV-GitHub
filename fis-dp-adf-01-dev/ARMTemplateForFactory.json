@@ -128820,6 +128820,110 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT121_DAT181_Contact')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "DL_to_STG",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ParquetSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT181_Contact_PQT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT181_Contact_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "DAT181_Stg_to_Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DL_to_STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_salesforce].[usp_load_DAT181_Contact_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT121/Source to Stage to Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT181_Contact_PQT')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT181_Contact_SQL')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT121_DAT181_Email')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -130833,7 +130937,14 @@
 					{
 						"name": "PIPE_INT121_DAT181_Basket",
 						"type": "ExecutePipeline",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT121_DAT181_Contact",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -131004,6 +131115,20 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "PIPE_INT121_DAT181_Contact",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT121_DAT181_Contact",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -131024,7 +131149,8 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT121_DAT181_Gift_Card')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT121_DAT181_Product')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT121_DAT181_Registration')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT121_DAT181_Voucher')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT121_DAT181_Voucher')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT121_DAT181_Contact')]"
 			]
 		},
 		{
@@ -211082,6 +211208,14 @@
 								"num_days": {
 									"value": "@pipeline().parameters.num_days_back",
 									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@pipeline().parameters.num_api_req_tries",
+									"type": "Expression"
+								},
+								"max_seconds_between_api_req_tries": {
+									"value": "@pipeline().parameters.max_seconds_between_api_req_tries",
+									"type": "Expression"
 								}
 							}
 						}
@@ -211099,6 +211233,14 @@
 					"num_days_back": {
 						"type": "int",
 						"defaultValue": 3
+					},
+					"num_api_req_tries": {
+						"type": "int",
+						"defaultValue": 5
+					},
+					"max_seconds_between_api_req_tries": {
+						"type": "string",
+						"defaultValue": "60.0"
 					}
 				},
 				"folder": {
@@ -211156,6 +211298,14 @@
 											"end_date": {
 												"value": "@item()",
 												"type": "Expression"
+											},
+											"num_api_req_tries": {
+												"value": "@pipeline().parameters.num_api_req_tries",
+												"type": "Expression"
+											},
+											"max_seconds_between_api_req_tries": {
+												"value": "@pipeline().parameters.max_seconds_between_api_req_tries",
+												"type": "Expression"
 											}
 										}
 									}
@@ -211178,6 +211328,14 @@
 											},
 											"end_date": {
 												"value": "@item()",
+												"type": "Expression"
+											},
+											"num_api_req_tries": {
+												"value": "@pipeline().parameters.num_api_req_tries",
+												"type": "Expression"
+											},
+											"max_seconds_between_api_req_tries": {
+												"value": "@pipeline().parameters.max_seconds_between_api_req_tries",
 												"type": "Expression"
 											}
 										}
@@ -211224,6 +211382,12 @@
 					},
 					"num_days": {
 						"type": "int"
+					},
+					"num_api_req_tries": {
+						"type": "int"
+					},
+					"max_seconds_between_api_req_tries": {
+						"type": "float"
 					}
 				},
 				"variables": {
@@ -211277,6 +211441,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211317,6 +211489,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211359,6 +211539,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211400,6 +211588,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211433,6 +211629,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211475,6 +211679,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211515,6 +211727,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211557,6 +211777,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211590,6 +211818,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211632,6 +211868,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211672,6 +211916,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211714,6 +211966,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211747,6 +212007,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211789,6 +212057,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211829,6 +212105,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211871,6 +212155,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211904,6 +212196,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -211946,6 +212246,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -211987,6 +212295,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212020,6 +212336,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212062,6 +212386,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212103,6 +212435,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212136,6 +212476,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212178,6 +212526,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212211,6 +212567,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212253,6 +212617,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212286,6 +212658,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212328,6 +212708,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212361,6 +212749,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212403,6 +212799,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212436,6 +212840,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212478,6 +212890,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212511,6 +212931,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212553,6 +212981,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212586,6 +213022,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212621,6 +213065,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212654,6 +213106,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212689,6 +213149,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212708,6 +213176,12 @@
 					},
 					"end_date": {
 						"type": "string"
+					},
+					"num_api_req_tries": {
+						"type": "int"
+					},
+					"max_seconds_between_api_req_tries": {
+						"type": "float"
 					}
 				},
 				"folder": {
@@ -212751,6 +213225,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212791,6 +213273,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212833,6 +213323,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212874,6 +213372,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212907,6 +213413,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -212949,6 +213463,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -212989,6 +213511,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -213031,6 +213561,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -213064,6 +213602,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -213106,6 +213652,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -213147,6 +213701,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -213180,6 +213742,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -213222,6 +213792,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -213255,6 +213833,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -213297,6 +213883,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -213330,6 +213924,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -213365,6 +213967,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -213398,6 +214008,14 @@
 								},
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
+									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
 									"type": "Expression"
 								}
 							}
@@ -213440,6 +214058,14 @@
 								"end_date": {
 									"value": "@pipeline().parameters.end_date",
 									"type": "Expression"
+								},
+								"max_time_between_api_req_tries": {
+									"value": "@string(pipeline().parameters.max_seconds_between_api_req_tries)",
+									"type": "Expression"
+								},
+								"num_api_req_tries": {
+									"value": "@string(pipeline().parameters.num_api_req_tries)",
+									"type": "Expression"
 								}
 							}
 						},
@@ -213459,6 +214085,12 @@
 					},
 					"end_date": {
 						"type": "string"
+					},
+					"num_api_req_tries": {
+						"type": "int"
+					},
+					"max_seconds_between_api_req_tries": {
+						"type": "float"
 					}
 				},
 				"folder": {
@@ -304091,6 +304723,614 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT181_Contact_SQL')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT121"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Salutation",
+						"type": "nvarchar"
+					},
+					{
+						"name": "RecordTypeId",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OtherCity",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OtherState",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OtherPostalCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OtherCountry",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OtherStateCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OtherCountryCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OtherLatitude",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "OtherLongitude",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "OtherGeocodeAccuracy",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MailingCity",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MailingState",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MailingPostalCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MailingCountry",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MailingStateCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MailingCountryCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MailingLatitude",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "MailingLongitude",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "MailingGeocodeAccuracy",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ReportsToId",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Title",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Department",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AssistantName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LeadSource",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Description",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CurrencyIsoCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OwnerId",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HasOptedOutOfEmail",
+						"type": "bit"
+					},
+					{
+						"name": "HasOptedOutOfFax",
+						"type": "bit"
+					},
+					{
+						"name": "DoNotCall",
+						"type": "bit"
+					},
+					{
+						"name": "CanAllowPortalSelfReg",
+						"type": "bit"
+					},
+					{
+						"name": "CreatedDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "CreatedById",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastModifiedDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastModifiedById",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SystemModstamp",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastActivityDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastCURequestDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastCUUpdateDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastViewedDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "LastReferencedDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "EmailBouncedReason",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EmailBouncedDate",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "IsEmailBounced",
+						"type": "bit"
+					},
+					{
+						"name": "PhotoUrl",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Jigsaw",
+						"type": "nvarchar"
+					},
+					{
+						"name": "JigsawContactId",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Language__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "et4ae5__HasOptedOutOfMobile__c",
+						"type": "bit"
+					},
+					{
+						"name": "et4ae5__Mobile_Country_Code__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Marketing_Program_Metadata__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Combo_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Hybris_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Loyalty_Number__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Username__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Voucher_Balance__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Contactibility__c",
+						"type": "bit"
+					},
+					{
+						"name": "Control_Group__c",
+						"type": "bit"
+					},
+					{
+						"name": "Registration_Channel_Currency__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Favorite_Shopping_Place_Type__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Gender__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Integration_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Customer_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Mailing_Street_2__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Non_Disclosure_To_Third_Parties__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Registration_Channel__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Signed_Date__c",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Email_Contactible_Channels__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Registration_Channel_Type__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Other_Marketing_Channel__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Type__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Favorite_Shopping_Place__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Registration_channel_name__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Case_safe_ID__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Email_validity_no__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Edited_in_Combo__c",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Favourite_Shopping_Place_Name__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Marketing_Program__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Currency_by_Country__c",
+						"type": "bit"
+					},
+					{
+						"name": "Mailing_Country_Currency__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Context__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Source_Text__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Source__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Warranty_Email_Validity__c",
+						"type": "bit"
+					},
+					{
+						"name": "Azure_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Azure_Tenant_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Score__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Primary_Brand__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Country__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Registration_Channel_Type_new__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Registration_Channel_new__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Subscription_Type__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "User_Group__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Number_of_Addresses__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Baskets__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Interests__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Marketing_Channels__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Terms_and_Conditions__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Vouchers__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Last_Activity_Date__c",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Status__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CDC_Credentials_Status__c",
+						"type": "bit"
+					},
+					{
+						"name": "CDC_Error_Description__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Consumer_Credential__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Import_Batch__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Language_Code__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Last_Affiliation_Change__c",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Membership__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Import_Priority__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Original_Created_Date__c",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Email_Preference__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Service__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Lifetime_Brand__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Delivery_Mode_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Delivery_Mode_Name__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CDC_Account_Deactivated__c",
+						"type": "bit"
+					},
+					{
+						"name": "Send_Webstore_Register_Email__c",
+						"type": "bit"
+					},
+					{
+						"name": "Last_Email_Verification__c",
+						"type": "datetime2",
+						"scale": 7
+					},
+					{
+						"name": "Email_Verification_Needed__c",
+						"type": "bit"
+					},
+					{
+						"name": "Registration_Source_Type__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Webstore_Registration_URL__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Marketing_Program_Name_Checks__c",
+						"type": "bit"
+					},
+					{
+						"name": "Number_of_Purchases__c",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Latest_Delivery_Method__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Latest_Delivery_Type__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Latest_Pickup_Point_ID__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Latest_Shipping_Zip_Code__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Retail_Id__c",
+						"type": "nvarchar"
+					},
+					{
+						"name": "dp_deleted",
+						"type": "nvarchar"
+					},
+					{
+						"name": "dp_deleted_date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "age_group",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Analytic_Id",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Consumer_key",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_salesforce",
+					"table": "DAT181_Contact"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT181_Email_SQL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -365923,6 +367163,604 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT181_Contact_PQT')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT121"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "Contact",
+						"folderPath": "DAT181/Contact/Interim",
+						"fileSystem": "inbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": [
+					{
+						"name": "Salutation",
+						"type": "UTF8"
+					},
+					{
+						"name": "RecordTypeId",
+						"type": "UTF8"
+					},
+					{
+						"name": "OtherCity",
+						"type": "UTF8"
+					},
+					{
+						"name": "OtherState",
+						"type": "UTF8"
+					},
+					{
+						"name": "OtherPostalCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "OtherCountry",
+						"type": "UTF8"
+					},
+					{
+						"name": "OtherStateCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "OtherCountryCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "OtherLatitude",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "OtherLongitude",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "OtherGeocodeAccuracy",
+						"type": "UTF8"
+					},
+					{
+						"name": "MailingCity",
+						"type": "UTF8"
+					},
+					{
+						"name": "MailingState",
+						"type": "UTF8"
+					},
+					{
+						"name": "MailingPostalCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "MailingCountry",
+						"type": "UTF8"
+					},
+					{
+						"name": "MailingStateCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "MailingCountryCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "MailingLatitude",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "MailingLongitude",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "MailingGeocodeAccuracy",
+						"type": "UTF8"
+					},
+					{
+						"name": "ReportsToId",
+						"type": "UTF8"
+					},
+					{
+						"name": "Title",
+						"type": "UTF8"
+					},
+					{
+						"name": "Department",
+						"type": "UTF8"
+					},
+					{
+						"name": "AssistantName",
+						"type": "UTF8"
+					},
+					{
+						"name": "LeadSource",
+						"type": "UTF8"
+					},
+					{
+						"name": "Description",
+						"type": "UTF8"
+					},
+					{
+						"name": "CurrencyIsoCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "OwnerId",
+						"type": "UTF8"
+					},
+					{
+						"name": "HasOptedOutOfEmail",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "HasOptedOutOfFax",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "DoNotCall",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "CanAllowPortalSelfReg",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "CreatedDate",
+						"type": "INT96"
+					},
+					{
+						"name": "CreatedById",
+						"type": "UTF8"
+					},
+					{
+						"name": "LastModifiedDate",
+						"type": "INT96"
+					},
+					{
+						"name": "LastModifiedById",
+						"type": "UTF8"
+					},
+					{
+						"name": "SystemModstamp",
+						"type": "INT96"
+					},
+					{
+						"name": "LastActivityDate",
+						"type": "INT96"
+					},
+					{
+						"name": "LastCURequestDate",
+						"type": "INT96"
+					},
+					{
+						"name": "LastCUUpdateDate",
+						"type": "INT96"
+					},
+					{
+						"name": "LastViewedDate",
+						"type": "INT96"
+					},
+					{
+						"name": "LastReferencedDate",
+						"type": "INT96"
+					},
+					{
+						"name": "EmailBouncedReason",
+						"type": "UTF8"
+					},
+					{
+						"name": "EmailBouncedDate",
+						"type": "INT96"
+					},
+					{
+						"name": "IsEmailBounced",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "PhotoUrl",
+						"type": "UTF8"
+					},
+					{
+						"name": "Jigsaw",
+						"type": "UTF8"
+					},
+					{
+						"name": "JigsawContactId",
+						"type": "UTF8"
+					},
+					{
+						"name": "Language__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "et4ae5__HasOptedOutOfMobile__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "et4ae5__Mobile_Country_Code__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Marketing_Program_Metadata__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Combo_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Hybris_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Loyalty_Number__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Username__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Voucher_Balance__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Contactibility__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Control_Group__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Registration_Channel_Currency__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Favorite_Shopping_Place_Type__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Gender__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Integration_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Customer_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Mailing_Street_2__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Non_Disclosure_To_Third_Parties__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Registration_Channel__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Signed_Date__c",
+						"type": "INT96"
+					},
+					{
+						"name": "Email_Contactible_Channels__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Registration_Channel_Type__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Other_Marketing_Channel__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Type__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Favorite_Shopping_Place__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Registration_channel_name__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Case_safe_ID__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Email_validity_no__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Edited_in_Combo__c",
+						"type": "INT96"
+					},
+					{
+						"name": "Favourite_Shopping_Place_Name__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Marketing_Program__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Currency_by_Country__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Mailing_Country_Currency__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Context__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Source_Text__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Source__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Warranty_Email_Validity__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Azure_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Azure_Tenant_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Score__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Primary_Brand__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Country__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Registration_Channel_Type_new__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Registration_Channel_new__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Subscription_Type__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "User_Group__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Number_of_Addresses__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Baskets__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Interests__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Marketing_Channels__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Terms_and_Conditions__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Number_of_Vouchers__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Last_Activity_Date__c",
+						"type": "INT96"
+					},
+					{
+						"name": "Status__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "CDC_Credentials_Status__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "CDC_Error_Description__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Consumer_Credential__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Import_Batch__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Language_Code__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Last_Affiliation_Change__c",
+						"type": "INT96"
+					},
+					{
+						"name": "Membership__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Import_Priority__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Original_Created_Date__c",
+						"type": "INT96"
+					},
+					{
+						"name": "Email_Preference__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Service__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Lifetime_Brand__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Delivery_Mode_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Delivery_Mode_Name__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "CDC_Account_Deactivated__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Send_Webstore_Register_Email__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Last_Email_Verification__c",
+						"type": "INT96"
+					},
+					{
+						"name": "Email_Verification_Needed__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Registration_Source_Type__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Webstore_Registration_URL__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Marketing_Program_Name_Checks__c",
+						"type": "BOOLEAN"
+					},
+					{
+						"name": "Number_of_Purchases__c",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 18
+					},
+					{
+						"name": "Latest_Delivery_Method__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Latest_Delivery_Type__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Latest_Pickup_Point_ID__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Latest_Shipping_Zip_Code__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "Retail_Id__c",
+						"type": "UTF8"
+					},
+					{
+						"name": "dp_deleted",
+						"type": "UTF8"
+					},
+					{
+						"name": "dp_deleted_date",
+						"type": "UTF8"
+					},
+					{
+						"name": "age_group",
+						"type": "UTF8"
+					},
+					{
+						"name": "Analytic_Id",
+						"type": "UTF8"
+					},
+					{
+						"name": "Consumer_key",
+						"type": "UTF8"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT181_Email_PQT')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -414151,7 +415989,7 @@
 				"typeProperties": {
 					"recurrence": {
 						"frequency": "Week",
-						"interval": 11,
+						"interval": 1,
 						"startTime": "2021-10-18T15:46:00",
 						"timeZone": "Central Standard Time",
 						"schedule": {
@@ -414304,44 +416142,6 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT142_DAT246_Customer_Data_Share_Out')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0007_INT109_DAT218_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT109_DAT218_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-11-20T13:01:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								7
-							],
-							"hours": [
-								0
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_DAT218_Master')]"
 			]
 		},
 		{
@@ -414671,6 +416471,44 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0617_INT109_DAT218_Daily')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT109_DAT218_Master",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2021-11-21T01:20:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								17
+							],
+							"hours": [
+								6
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_DAT218_Master')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0815_INT110_DAT158_JDE_Finance')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -414698,44 +416536,6 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT110_JDE_Finance_Master')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0817_INT109_DAT218_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT109_DAT218_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-11-21T01:20:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								17
-							],
-							"hours": [
-								8
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_DAT218_Master')]"
 			]
 		},
 		{
@@ -414897,7 +416697,7 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1407_INT109_DAT218_Daily')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1207_INT109_DAT218_Daily')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -414924,7 +416724,7 @@
 								7
 							],
 							"hours": [
-								14
+								12
 							]
 						}
 					}
@@ -415281,6 +417081,44 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_MASTER')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2207_INT109_DAT218_Daily')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT109_DAT218_Master",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2021-11-20T13:01:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								7
+							],
+							"hours": [
+								22
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_DAT218_Master')]"
 			]
 		},
 		{
