@@ -3,11 +3,11 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Get Files List",
+				"name": "Get Files List Parsed",
 				"type": "GetMetadata",
 				"dependsOn": [
 					{
-						"activity": "Parse RPT file",
+						"activity": "Run Parsing Notebook",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -48,7 +48,7 @@
 				"type": "IfCondition",
 				"dependsOn": [
 					{
-						"activity": "Get Files List",
+						"activity": "Get Files List Parsed",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -57,14 +57,21 @@
 				"userProperties": [],
 				"typeProperties": {
 					"expression": {
-						"value": "@if(greater(length(activity('Get Files List').output.childItems), 0), true, false)",
+						"value": "@if(greater(length(activity('Get Files List Parsed').output.childItems), 0), true, false)",
 						"type": "Expression"
 					},
 					"ifTrueActivities": [
 						{
 							"name": "DL to STG Parsed",
 							"type": "Copy",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "Truncate table",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "7.00:00:00",
 								"retry": 0,
@@ -105,7 +112,6 @@
 										"rejectType": "value",
 										"useTypeDefault": true
 									},
-									"tableOption": "autoCreate",
 									"disableMetricsCollection": false
 								},
 								"enableStaging": true,
@@ -2722,8 +2728,8 @@
 				}
 			},
 			{
-				"name": "Parse RPT file",
-				"type": "DatabricksNotebook",
+				"name": "Get Files List Unparsed",
+				"type": "GetMetadata",
 				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
@@ -2734,17 +2740,75 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"notebookPath": "/Notebooks/INT123/RBOTransactionSalesTrans RPT parser",
-					"baseParameters": {
-						"csv_replace_char": "Ͱ",
-						"file_name": "RBOTRANSACTIONSALESTRANS_01012018_31102021_short.rpt",
-						"output_format": "csv",
-						"number_of_output_files": "20"
+					"dataset": {
+						"referenceName": "SRC_DAT166_AXPOS_RBOTransactionSalesTrans_FolderUnparsed",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
+						"modifiedDatetimeStart": {
+							"value": "@adddays(utcnow(),mul(-1,int(pipeline().parameters.num_days_back)))",
+							"type": "Expression"
+						},
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
 					}
-				},
-				"linkedServiceName": {
-					"referenceName": "LS_DATABRICKS_01",
-					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Run Parsing Notebook",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Get Files List Unparsed",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get Files List Unparsed').output.childItems",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Parse RBOTransactionSalesTrans RPT file",
+							"type": "DatabricksNotebook",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"notebookPath": "/Notebooks/INT123/RBOTransactionSalesTrans RPT parser",
+								"baseParameters": {
+									"csv_replace_char": "Ͱ",
+									"file_name": {
+										"value": "@item().name",
+										"type": "Expression"
+									},
+									"output_format": "csv",
+									"number_of_output_files": "20"
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_DATABRICKS_01",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
 				}
 			}
 		],
