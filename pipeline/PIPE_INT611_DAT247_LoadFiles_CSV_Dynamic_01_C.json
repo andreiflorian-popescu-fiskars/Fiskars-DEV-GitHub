@@ -1,0 +1,983 @@
+{
+	"name": "PIPE_INT611_DAT247_LoadFiles_CSV_Dynamic_01_C",
+	"properties": {
+		"description": "one row in control table",
+		"activities": [
+			{
+				"name": "BB Copy-in files-CSV to DataLake",
+				"description": "Copies CSV files to Data Lake (BIN)\n",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Lookup BB",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "FileServerReadSettings",
+							"recursive": false,
+							"wildcardFileName": "*.csv",
+							"deleteFilesAfterCompletion": false
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings"
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false,
+					"enableSkipIncompatibleRow": false,
+					"skipErrorFile": {
+						"fileMissing": false,
+						"dataInconsistency": false
+					},
+					"validateDataConsistency": true
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolderPath": {
+								"value": "@activity('Lookup BB').output.firstRow.SrcStr01",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolder": {
+								"value": "@activity('Lookup BB').output.firstRow.SinkStr01",
+								"type": "Expression"
+							}
+						}
+					}
+				]
+			},
+			{
+				"name": "AA Delete CSV files",
+				"description": "Delete old files from CSV folder.",
+				"type": "Delete",
+				"dependsOn": [
+					{
+						"activity": "Lookup AA",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolder": {
+								"value": "@activity('Lookup AA').output.firstRow.SrcStr01",
+								"type": "Expression"
+							}
+						}
+					},
+					"enableLogging": false,
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": false,
+						"wildcardFileName": "*.csv",
+						"enablePartitionDiscovery": false
+					}
+				}
+			},
+			{
+				"name": "CC Get FileNames CSV",
+				"type": "GetMetadata",
+				"dependsOn": [
+					{
+						"activity": "CC Truncate CSV File List table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DAT247_Dynamic_DataLake_CSV",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolderPath": {
+								"value": "@activity('Lookup CC').output.firstRow.SrcStr01",
+								"type": "Expression"
+							},
+							"pEscapeCharacter": {
+								"value": "@activity('Lookup CC').output.firstRow.SrcStr02",
+								"type": "Expression"
+							}
+						}
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "ForEachCSVFile Insert to CSV File List",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "File Filter CSV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('File Filter CSV').output.Value\n",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "CC Populate CSV File List table",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.01:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": {
+									"value": "@activity('Lookup CC').output.firstRow.SinkStr01",
+									"type": "Expression"
+								},
+								"storedProcedureParameters": {
+									"Function": {
+										"value": "Insert",
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@item().name",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"Table": {
+										"value": "CSV",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "File Filter CSV",
+				"description": "make sure they are CSV files",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "CC Get FileNames CSV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('CC Get FileNames CSV').output.childitems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@and(\nequals( item().type , 'File' )\n,\nendswith(   item().name  , '.csv' )\n)",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "CC Truncate CSV File List table",
+				"description": "Truncates CSV File list table",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Lookup CC",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": {
+						"value": "@activity('Lookup CC').output.firstRow.SinkStr01",
+						"type": "Expression"
+					},
+					"storedProcedureParameters": {
+						"Function": {
+							"value": "Truncate",
+							"type": "String"
+						},
+						"FileName": {
+							"value": " ",
+							"type": "String"
+						},
+						"Table": {
+							"value": "CSV",
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "ForEach CSV File in List do copy data",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "DD Lookup CSV Files in Table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('DD Lookup CSV Files in Table').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "DD Copy file to Synapse Table CSV",
+							"description": "Copy file contents to generic table",
+							"type": "Copy",
+							"dependsOn": [
+								{
+									"activity": "DD Lookup into SP",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.01:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "DelimitedTextSource",
+									"additionalColumns": [
+										{
+											"name": "FileName",
+											"value": {
+												"value": "@activity('DD Lookup into SP').output.FirstRow.Rtn_FileName",
+												"type": "Expression"
+											}
+										},
+										{
+											"name": "Type",
+											"value": {
+												"value": "@activity('DD Lookup into SP').output.FirstRow.Rtn_Type",
+												"type": "Expression"
+											}
+										},
+										{
+											"name": "RetailerExtractKey",
+											"value": {
+												"value": "@activity('DD Lookup into SP').output.FirstRow.Rtn_RetailerExtractKey",
+												"type": "Expression"
+											}
+										}
+									],
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": false,
+										"wildcardFileName": {
+											"value": "@activity('DD Lookup into SP').output.firstRow.Rtn_FileName",
+											"type": "Expression"
+										},
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "DelimitedTextReadSettings",
+										"skipLineCount": {
+											"value": "@activity('DD Lookup into SP').output.firstRow.Rtn_SkipRows",
+											"type": "Expression"
+										}
+									}
+								},
+								"sink": {
+									"type": "SqlDWSink",
+									"allowPolyBase": true,
+									"polyBaseSettings": {
+										"rejectValue": 1,
+										"rejectType": "value",
+										"useTypeDefault": true
+									}
+								},
+								"enableStaging": true,
+								"stagingSettings": {
+									"linkedServiceName": {
+										"referenceName": "LS_ADLS_01",
+										"type": "LinkedServiceReference"
+									},
+									"path": ""
+								},
+								"translator": {
+									"value": "@json(activity('DD Lookup into SP').output.firstRow.Rtn_json_mapping)\n",
+									"type": "Expression"
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT247_CSV_Staged_Files_EscDQ",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT247_Landing_Generic_SQL",
+									"type": "DatasetReference",
+									"parameters": {
+										"theSchema": {
+											"value": "@activity('DD Lookup into SP').output.firstRow.Rtn_Schema",
+											"type": "Expression"
+										},
+										"theFileName": {
+											"value": "@activity('DD Lookup into SP').output.firstRow.Rtn_TableName",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "DD Lookup into SP",
+							"description": "use SP to generate parameters used in the following Copt data.",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.01:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderStoredProcedureName": {
+										"value": "@activity('Lookup DD').output.firstRow.SinkStr01",
+										"type": "Expression"
+									},
+									"storedProcedureParameters": {
+										"Function": {
+											"type": "String",
+											"value": "copyData"
+										},
+										"FileName": {
+											"type": "String",
+											"value": {
+												"value": "@item().FileName",
+												"type": "Expression"
+											}
+										},
+										"Type": {
+											"type": "String",
+											"value": {
+												"value": "@activity('DD Lookup - Truncate CSV Generic Landing Table').output.firstRow.Rtn_Type",
+												"type": "Expression"
+											}
+										}
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+									"type": "DatasetReference",
+									"parameters": {
+										"pSchema": " ",
+										"pTableName": " "
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "DD Lookup CSV Files in Table",
+				"description": "Gets list of source filenames for the following \"ForEach\" loop.",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "DD Lookup - Truncate CSV Generic Landing Table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+						"type": "DatasetReference",
+						"parameters": {
+							"pSchema": {
+								"value": "@activity('DD Lookup - Truncate CSV Generic Landing Table').output.firstrow.Rtn_SrcSchema",
+								"type": "Expression"
+							},
+							"pTableName": {
+								"value": "@activity('DD Lookup - Truncate CSV Generic Landing Table').output.firstrow.Rtn_SrcTableName",
+								"type": "Expression"
+							}
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "Copy-in Dynamic Control file",
+				"description": "copies Excel control file (Binary) to Data lake.",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "FileServerReadSettings",
+							"recursive": false,
+							"fileFilter": "Dynamic_Control.xlsx",
+							"deleteFilesAfterCompletion": false
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings"
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolderPath": "Azure"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolder": "DAT247/Control"
+						}
+					}
+				]
+			},
+			{
+				"name": "Load Dynamic Control File-CSV",
+				"description": "read control file into table:\n[stg_pos].[DAT637_Dynamic_Control_01]",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Copy-in Dynamic Control file",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "ExcelSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"wildcardFileName": "Dynamic_Control.xlsx",
+							"enablePartitionDiscovery": false
+						}
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": "truncate table\n[stg_pos].[DAT637_Dynamic_Control_01]\n",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						},
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_STAGE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "ID",
+									"type": "Int32"
+								},
+								"sink": {
+									"name": "ID"
+								}
+							},
+							{
+								"source": {
+									"name": "Reference",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Reference"
+								}
+							},
+							{
+								"source": {
+									"name": "Name",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Name"
+								}
+							},
+							{
+								"source": {
+									"name": "SrcStr01",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SrcStr01"
+								}
+							},
+							{
+								"source": {
+									"name": "SrcStr02",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SrcStr02"
+								}
+							},
+							{
+								"source": {
+									"name": "SrcStr03",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SrcStr03"
+								}
+							},
+							{
+								"source": {
+									"name": "SrcStr04",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SrcStr04"
+								}
+							},
+							{
+								"source": {
+									"name": "SrcStr05",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SrcStr05"
+								}
+							},
+							{
+								"source": {
+									"name": "SinkStr01",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SinkStr01"
+								}
+							},
+							{
+								"source": {
+									"name": "SinkStr02",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SinkStr02"
+								}
+							},
+							{
+								"source": {
+									"name": "SinkStr03",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SinkStr03"
+								}
+							},
+							{
+								"source": {
+									"name": "SinkStr04",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SinkStr04"
+								}
+							},
+							{
+								"source": {
+									"name": "SinkStr05",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SinkStr05"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT247_Dynamic_DataLake_EXCEL",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolderPath": "DAT247/Control",
+							"pTheSheetName": "Sheet"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "stg_pos",
+							"pTheTableName": "DAT637_Dynamic_Control_01"
+						}
+					}
+				]
+			},
+			{
+				"name": "Lookup BB",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "AA Delete CSV files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n[SrcStr01]\n,[SrcStr02]\n,[SrcStr03]\n,[SrcStr04]\n,[SrcStr05]\n,[SinkStr01]\n,[SinkStr02]\n,[SinkStr03]\n,[SinkStr04]\n,[SinkStr05]\nFROM [stg_pos].[DAT637_Dynamic_Control_01]\nwhere\n[Reference] = 'BB'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "stg_pos",
+							"pTheTableName": "DAT637_Dynamic_Control_01"
+						}
+					}
+				}
+			},
+			{
+				"name": "Lookup CC",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "BB Copy-in files-CSV to DataLake",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n[SrcStr01]\n,[SrcStr02]\n,[SrcStr03]\n,[SrcStr04]\n,[SrcStr05]\n,[SinkStr01]\n,[SinkStr02]\n,[SinkStr03]\n,[SinkStr04]\n,[SinkStr05]\nFROM [stg_pos].[DAT637_Dynamic_Control_01]\nwhere\n[Reference] = 'CC'",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " stg_pos",
+							"pTheTableName": " DAT637_Dynamic_Control_01"
+						}
+					}
+				}
+			},
+			{
+				"name": "Lookup AA",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "Load Dynamic Control File-CSV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n[SrcStr01]\n,[SrcStr02]\n,[SrcStr03]\n,[SrcStr04]\n,[SrcStr05]\n,[SinkStr01]\n,[SinkStr02]\n,[SinkStr03]\n,[SinkStr04]\n,[SinkStr05]\nFROM [stg_pos].[DAT637_Dynamic_Control_01]\nwhere\n[Reference] = 'AA'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " stg_pos",
+							"pTheTableName": " DAT637_Dynamic_Control_01"
+						}
+					}
+				}
+			},
+			{
+				"name": "Lookup DD",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "ForEachCSVFile Insert to CSV File List",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n[SrcStr01]\n,[SrcStr02]\n,[SrcStr03]\n,[SrcStr04]\n,[SrcStr05]\n,[SinkStr01]\n,[SinkStr02]\n,[SinkStr03]\n,[SinkStr04]\n,[SinkStr05]\nFROM [stg_pos].[DAT637_Dynamic_Control_01]\nwhere\n[Reference] = 'DD'",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "  stg_pos",
+							"pTheTableName": "  DAT637_Dynamic_Control_01"
+						}
+					}
+				}
+			},
+			{
+				"name": "DD Lookup - Truncate CSV Generic Landing Table",
+				"description": "This stored Proc takes three input parameters:\n@Function    ('Truncate', 'CopyData')\n@FileName\n@Type  ('Excel', 'TXT','CSV')\n\nmakes parameters: Rtn_Schema and Rtn_TableName available.",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "Lookup DD",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderStoredProcedureName": {
+							"value": "@activity('Lookup DD').output.firstRow.SinkStr01",
+							"type": "Expression"
+						},
+						"storedProcedureParameters": {
+							"Function": {
+								"type": "String",
+								"value": "Truncate"
+							},
+							"FileName": {
+								"type": "String",
+								"value": " "
+							},
+							"Type": {
+								"type": "String",
+								"value": "CSV"
+							}
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " ",
+							"pTheTableName": " "
+						}
+					}
+				}
+			}
+		],
+		"variables": {
+			"gTheSchemaSink": {
+				"type": "String"
+			},
+			"gTheTableNameSink": {
+				"type": "String"
+			},
+			"gFilePath1": {
+				"type": "String",
+				"defaultValue": " "
+			}
+		},
+		"folder": {
+			"name": "INT611/DAT247"
+		},
+		"annotations": []
+	}
+}
