@@ -62,139 +62,6 @@
 				}
 			},
 			{
-				"name": "CC Get FileNames CSV",
-				"type": "GetMetadata",
-				"dependsOn": [
-					{
-						"activity": "Wait2",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.01:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"dataset": {
-						"referenceName": "SRC_DAT247_Dynamic_DataLake_CSV",
-						"type": "DatasetReference",
-						"parameters": {
-							"pTheFolderPath": {
-								"value": "@activity('Lookup CC').output.firstRow.SrcStr01",
-								"type": "Expression"
-							},
-							"pEscapeCharacter": {
-								"value": "@activity('Lookup CC').output.firstRow.SrcStr02",
-								"type": "Expression"
-							}
-						}
-					},
-					"fieldList": [
-						"childItems"
-					],
-					"storeSettings": {
-						"type": "AzureBlobFSReadSettings",
-						"recursive": true,
-						"enablePartitionDiscovery": false
-					},
-					"formatSettings": {
-						"type": "DelimitedTextReadSettings"
-					}
-				}
-			},
-			{
-				"name": "ForEachCSVFile Insert to CSV File List",
-				"type": "ForEach",
-				"dependsOn": [
-					{
-						"activity": "File Filter CSV",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"items": {
-						"value": "@activity('File Filter CSV').output.Value\n",
-						"type": "Expression"
-					},
-					"isSequential": false,
-					"activities": [
-						{
-							"name": "CC Populate CSV File List table",
-							"type": "SqlServerStoredProcedure",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.01:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"storedProcedureName": {
-									"value": "@activity('Lookup CC').output.firstRow.SinkStr01",
-									"type": "Expression"
-								},
-								"storedProcedureParameters": {
-									"Function": {
-										"value": "Insert",
-										"type": "String"
-									},
-									"FileName": {
-										"value": {
-											"value": "@item().name",
-											"type": "Expression"
-										},
-										"type": "String"
-									},
-									"Table": {
-										"value": "CSV",
-										"type": "String"
-									}
-								}
-							},
-							"linkedServiceName": {
-								"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-								"type": "LinkedServiceReference"
-							}
-						}
-					]
-				}
-			},
-			{
-				"name": "File Filter CSV",
-				"description": "make sure they are CSV files",
-				"type": "Filter",
-				"dependsOn": [
-					{
-						"activity": "CC Get FileNames CSV",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"items": {
-						"value": "@activity('CC Get FileNames CSV').output.childitems",
-						"type": "Expression"
-					},
-					"condition": {
-						"value": "@and(\nequals( item().type , 'File' )\n,\nendswith(   item().name  , '.csv' )\n)",
-						"type": "Expression"
-					}
-				}
-			},
-			{
 				"name": "ForEach CSV File in List do copy data",
 				"type": "ForEach",
 				"dependsOn": [
@@ -463,7 +330,7 @@
 				"type": "Lookup",
 				"dependsOn": [
 					{
-						"activity": "ForEachCSVFile Insert to CSV File List",
+						"activity": "Wait2",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -1083,7 +950,7 @@
 						]
 					},
 					{
-						"activity": "Filter CSV files",
+						"activity": "ForEach CSV File Insert to CSV File List",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -1339,6 +1206,69 @@
 						"value": "@and(\nequals( item().type , 'File' )\n,\nendswith(   item().name  , '.csv' )\n)",
 						"type": "Expression"
 					}
+				}
+			},
+			{
+				"name": "ForEach CSV File Insert to CSV File List",
+				"description": "uses stored procedure to list the CSV files into the CSV file list table.",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Filter CSV files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Filter CSV files').output.Value\n",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "Populate CSV File List table",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.01:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": {
+									"value": "@variables('vSPName_FileListTables')",
+									"type": "Expression"
+								},
+								"storedProcedureParameters": {
+									"Function": {
+										"value": "Insert",
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@item().name",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"Table": {
+										"value": "CSV",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
 				}
 			}
 		],
