@@ -614,6 +614,186 @@
 						"type": "Expression"
 					}
 				}
+			},
+			{
+				"name": "ForEach CSV File in List do copy data",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup CSV Files in Table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup CSV Files in Table').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"activities": [
+						{
+							"name": "Copy file to Synapse Table CSV",
+							"description": "Copy file contents to generic table",
+							"type": "Copy",
+							"dependsOn": [
+								{
+									"activity": "Lookup into SP",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.01:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "DelimitedTextSource",
+									"additionalColumns": [
+										{
+											"name": "FileName",
+											"value": {
+												"value": "@activity('Lookup into SP').output.FirstRow.Rtn_FileName",
+												"type": "Expression"
+											}
+										},
+										{
+											"name": "Type",
+											"value": {
+												"value": "@activity('Lookup into SP').output.FirstRow.Rtn_Type",
+												"type": "Expression"
+											}
+										},
+										{
+											"name": "RetailerExtractKey",
+											"value": {
+												"value": "@activity('Lookup into SP').output.FirstRow.Rtn_RetailerExtractKey",
+												"type": "Expression"
+											}
+										}
+									],
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": false,
+										"wildcardFileName": {
+											"value": "@activity('Lookup into SP').output.firstRow.Rtn_FileName",
+											"type": "Expression"
+										},
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "DelimitedTextReadSettings",
+										"skipLineCount": {
+											"value": "@activity('Lookup into SP').output.firstRow.Rtn_SkipRows",
+											"type": "Expression"
+										}
+									}
+								},
+								"sink": {
+									"type": "SqlDWSink",
+									"allowPolyBase": true,
+									"polyBaseSettings": {
+										"rejectValue": 1,
+										"rejectType": "value",
+										"useTypeDefault": true
+									}
+								},
+								"enableStaging": true,
+								"stagingSettings": {
+									"linkedServiceName": {
+										"referenceName": "LS_ADLS_01",
+										"type": "LinkedServiceReference"
+									},
+									"path": ""
+								},
+								"translator": {
+									"value": "@json(activity('Lookup into SP').output.firstRow.Rtn_json_mapping)\n",
+									"type": "Expression"
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT247_CSV_Staged_Files_EscDQ",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT247_Landing_Generic_SQL",
+									"type": "DatasetReference",
+									"parameters": {
+										"theSchema": {
+											"value": "@activity('Lookup into SP').output.firstRow.Rtn_Schema",
+											"type": "Expression"
+										},
+										"theFileName": {
+											"value": "@activity('Lookup into SP').output.firstRow.Rtn_TableName",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Lookup into SP",
+							"description": "use SP to generate parameters used in the Copy data that follows.",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.01:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderStoredProcedureName": {
+										"value": "@variables('vSPName_DataToTables')",
+										"type": "Expression"
+									},
+									"storedProcedureParameters": {
+										"Function": {
+											"type": "String",
+											"value": "copyData"
+										},
+										"FileName": {
+											"type": "String",
+											"value": {
+												"value": "@item().FileName",
+												"type": "Expression"
+											}
+										},
+										"Type": {
+											"type": "String",
+											"value": "CSV"
+										}
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+									"type": "DatasetReference",
+									"parameters": {
+										"pSchema": " ",
+										"pTableName": " "
+									}
+								}
+							}
+						}
+					]
+				}
 			}
 		],
 		"variables": {
