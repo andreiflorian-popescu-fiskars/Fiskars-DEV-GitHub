@@ -1,0 +1,573 @@
+{
+	"name": "PIPE_INT141_DAT243_Redant_Delta_Load",
+	"properties": {
+		"activities": [
+			{
+				"name": "Orders Stg Copy",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "PostgreSqlSource",
+						"query": {
+							"value": "@CONCAT('SELECT * FROM public.orders WHERE \"updatedAt\" >= now() - INTERVAL ''', string(pipeline().parameters.days_stg), ' days'';')",
+							"type": "Expression"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "TRUNCATE TABLE [stg_redant].[DAT243_Redant_Orders]",
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				}
+			},
+			{
+				"name": "Customers Stg Copy",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "PostgreSqlSource",
+						"query": {
+							"value": "@CONCAT('SELECT ', pipeline().parameters.customers_col_names, ' FROM public.customers WHERE \"updatedAt\" >= now() - INTERVAL ''', string(pipeline().parameters.days_stg), ' days'';')",
+							"type": "Expression"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DROP TABLE IF EXISTS [stg_redant].[DAT243_Redant_Customers]",
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				}
+			},
+			{
+				"name": "Users Stg Copy",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DROP TABLE IF EXISTS [stg_redant].[DAT243_Redant_Users]",
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				}
+			},
+			{
+				"name": "Delta Load Orders Without Expansion",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Orders Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Delta_Load_Wo_Expansion]"
+				}
+			},
+			{
+				"name": "Delta Load Customers",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Customers Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Dimension_Delta_Load]",
+					"storedProcedureParameters": {
+						"columnNames": {
+							"value": {
+								"value": "@pipeline().parameters.customers_col_names",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"tableName": {
+							"value": {
+								"value": "@pipeline().parameters.customers_table_name",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				}
+			},
+			{
+				"name": "Delta Load Users",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Users Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Dimension_Delta_Load]",
+					"storedProcedureParameters": {
+						"columnNames": {
+							"value": {
+								"value": "@pipeline().parameters.users_col_names",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"tableName": {
+							"value": {
+								"value": "@pipeline().parameters.users_table_name",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				}
+			},
+			{
+				"name": "Delta Load Orders With Expansion",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Orders Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Delta Load Customers",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Delta Load Users",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Delta Load Visitors With Formatting_Merging",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Delta Load Stores",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Delta Load Regions",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Delta Load PaymentDevices",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Delta_Load_W_Expansion]"
+				}
+			},
+			{
+				"name": "Visitors Stg Copy",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "PostgreSqlSource",
+						"query": {
+							"value": "@CONCAT('SELECT ', pipeline().parameters.visitors_col_names, ' FROM public.\"storeVisitorConnectionCount\" WHERE \"updatedAt\" >= now() - INTERVAL ''', string(pipeline().parameters.days_stg), ' days'';')",
+							"type": "Expression"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "TRUNCATE TABLE [stg_redant].[DAT243_Redant_Visitors]",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				}
+			},
+			{
+				"name": "PaymentDevices Stg Copy",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "PostgreSqlSource",
+						"query": {
+							"value": "@CONCAT('SELECT ', pipeline().parameters.payment_devices_col_names, ' FROM public.\"paymentDevices\" WHERE \"updatedAt\" >= now() - INTERVAL ''', string(pipeline().parameters.days_stg), ' days'';')",
+							"type": "Expression"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DROP TABLE IF EXISTS [stg_redant].[DAT243_Redant_Payment_Devices]",
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				}
+			},
+			{
+				"name": "Stores Stg Copy",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "PostgreSqlSource",
+						"query": {
+							"value": "@CONCAT('SELECT ', pipeline().parameters.stores_col_names, ' FROM public.stores WHERE \"updatedAt\" >= now() - INTERVAL ''', string(pipeline().parameters.days_stg), ' days'';')",
+							"type": "Expression"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DROP TABLE IF EXISTS [stg_redant].[DAT243_Redant_Stores]",
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				}
+			},
+			{
+				"name": "Regions Stg Copy",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "PostgreSqlSource",
+						"query": {
+							"value": "@CONCAT('SELECT ', pipeline().parameters.regions_col_names, ' FROM public.regions WHERE \"updatedAt\" >= now() - INTERVAL ''', string(pipeline().parameters.days_stg), ' days'';')",
+							"type": "Expression"
+						}
+					},
+					"sink": {
+						"type": "AzureSqlSink",
+						"preCopyScript": "DROP TABLE IF EXISTS [stg_redant].[DAT243_Redant_Regions]",
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				}
+			},
+			{
+				"name": "Delta Load Visitors With Formatting_Merging",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Visitors Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Delta Load Stores",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Visitors_Delta_Load]"
+				}
+			},
+			{
+				"name": "Delta Load Stores",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Stores Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Dimension_Delta_Load]",
+					"storedProcedureParameters": {
+						"columnNames": {
+							"value": {
+								"value": "@pipeline().parameters.stores_col_names",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"tableName": {
+							"value": {
+								"value": "@pipeline().parameters.stores_table_name",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				}
+			},
+			{
+				"name": "Delta Load Regions",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Regions Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Dimension_Delta_Load]",
+					"storedProcedureParameters": {
+						"columnNames": {
+							"value": {
+								"value": "@pipeline().parameters.regions_col_names",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"tableName": {
+							"value": {
+								"value": "@pipeline().parameters.regions_table_name",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				}
+			},
+			{
+				"name": "Delta Load PaymentDevices",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "PaymentDevices Stg Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[redant].[DAT243_Redant_Dimension_Delta_Load]",
+					"storedProcedureParameters": {
+						"columnNames": {
+							"value": {
+								"value": "@pipeline().parameters.payment_devices_col_names",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"tableName": {
+							"value": {
+								"value": "@pipeline().parameters.payment_devices_table_name",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				}
+			}
+		],
+		"parameters": {
+			"days_stg": {
+				"type": "string",
+				"defaultValue": "20"
+			},
+			"users_col_names": {
+				"type": "string",
+				"defaultValue": "\"id\", \"username\", \"updatedAt\""
+			},
+			"customers_col_names": {
+				"type": "string",
+				"defaultValue": "\"id\", \"externalCustomerId\", \"updatedAt\""
+			},
+			"stores_col_names": {
+				"type": "string",
+				"defaultValue": "\"id\", \"externalStoreId\", \"regionId\", \"updatedAt\""
+			},
+			"regions_col_names": {
+				"type": "string",
+				"defaultValue": "\"id\", \"name\", \"updatedAt\""
+			},
+			"payment_devices_col_names": {
+				"type": "string",
+				"defaultValue": "\"id\", \"name\", \"deviceType\", \"updatedAt\""
+			},
+			"users_table_name": {
+				"type": "string",
+				"defaultValue": "DAT243_Redant_Users"
+			},
+			"customers_table_name": {
+				"type": "string",
+				"defaultValue": "DAT243_Redant_Customers"
+			},
+			"visitors_table_names": {
+				"type": "string",
+				"defaultValue": "DAT243_Redant_Visitors"
+			},
+			"stores_table_name": {
+				"type": "string",
+				"defaultValue": "DAT243_Redant_Stores"
+			},
+			"regions_table_name": {
+				"type": "string",
+				"defaultValue": "DAT243_Redant_Regions"
+			},
+			"payment_devices_table_name": {
+				"type": "string",
+				"defaultValue": "DAT243_Redant_Payment_Devices"
+			},
+			"visitors_col_names": {
+				"type": "string",
+				"defaultValue": "*"
+			}
+		},
+		"folder": {
+			"name": "INT141"
+		},
+		"annotations": [],
+		"lastPublishTime": "2021-11-16T11:14:20Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}
