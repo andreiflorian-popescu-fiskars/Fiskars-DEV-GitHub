@@ -1,0 +1,233 @@
+{
+	"name": "PIPE_INT131_Ecomm_UserLevel_Master",
+	"properties": {
+		"activities": [
+			{
+				"name": "Notebooks",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Set Load Year Today",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set Load Month Today",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set Load Day Today",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitOnCompletion": true,
+					"parameters": {
+						"end_date": {
+							"value": "@pipeline().parameters.end_date",
+							"type": "Expression"
+						},
+						"num_days": {
+							"value": "@pipeline().parameters.num_days_load",
+							"type": "Expression"
+						},
+						"num_api_req_tries": {
+							"value": "@pipeline().parameters.num_api_req_tries",
+							"type": "Expression"
+						},
+						"max_seconds_between_api_req_tries": {
+							"value": "@pipeline().parameters.max_seconds_between_api_req_tries",
+							"type": "Expression"
+						},
+						"csv_delimiter": {
+							"value": "@pipeline().parameters.csv_delimiter",
+							"type": "Expression"
+						},
+						"output_format": {
+							"value": "@pipeline().parameters.output_format",
+							"type": "Expression"
+						},
+						"load_year": {
+							"value": "@variables('load_year')",
+							"type": "Expression"
+						},
+						"load_month": {
+							"value": "@variables('load_month')",
+							"type": "Expression"
+						},
+						"load_day": {
+							"value": "@variables('load_day')",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "Mask And Copy",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Notebooks",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitOnCompletion": true,
+					"parameters": {
+						"output_format": {
+							"value": "@pipeline().parameters.output_format",
+							"type": "Expression"
+						},
+						"load_year": {
+							"value": "@variables('load_year')",
+							"type": "Expression"
+						},
+						"load_month": {
+							"value": "@variables('load_month')",
+							"type": "Expression"
+						},
+						"load_day": {
+							"value": "@variables('load_day')",
+							"type": "Expression"
+						}
+					}
+				}
+			},
+			{
+				"name": "Set Load Year Today",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "load_year",
+					"value": {
+						"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set Load Month Today",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "load_month",
+					"value": {
+						"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set Load Day Today",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "load_day",
+					"value": {
+						"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Copy to Delta Lake and Create Silver Table",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Mask And Copy",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT131_Ecomm_UserLevel_DeltaLoadNotebooks",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "PIPE_INT131_Ecomm_UserLevel_skuExtract",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Copy to Delta Lake and Create Silver Table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitOnCompletion": true,
+					"parameters": {
+						"bronze_folder": "DAT628/unloaded_data/productViews/productViews_bronze",
+						"bronzePriDevProd": "prod",
+						"silver_folder": "DAT628/unloaded_data/productViews/productViews_silver",
+						"silverPriDevProd": "prod"
+					}
+				}
+			}
+		],
+		"parameters": {
+			"end_date": {
+				"type": "string",
+				"defaultValue": "####-##-##"
+			},
+			"num_days_load": {
+				"type": "int",
+				"defaultValue": 1
+			},
+			"num_api_req_tries": {
+				"type": "string",
+				"defaultValue": "3"
+			},
+			"max_seconds_between_api_req_tries": {
+				"type": "string",
+				"defaultValue": "30"
+			},
+			"num_days_back_copy": {
+				"type": "string",
+				"defaultValue": "5"
+			},
+			"output_format": {
+				"type": "string",
+				"defaultValue": "parquet"
+			},
+			"csv_delimiter": {
+				"type": "string",
+				"defaultValue": "Ͱ"
+			}
+		},
+		"variables": {
+			"load_year": {
+				"type": "String"
+			},
+			"load_month": {
+				"type": "String"
+			},
+			"load_day": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT131/history_loads_HD_v2"
+		},
+		"annotations": []
+	}
+}
