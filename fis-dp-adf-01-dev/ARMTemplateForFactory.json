@@ -258847,6 +258847,26 @@
 											"name": "purchase_sum_eur",
 											"type": "Single"
 										}
+									},
+									{
+										"source": {
+											"name": "context",
+											"type": "String"
+										},
+										"sink": {
+											"name": "context",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "source",
+											"type": "String"
+										},
+										"sink": {
+											"name": "source",
+											"type": "String"
+										}
 									}
 								]
 							}
@@ -259300,6 +259320,26 @@
 										},
 										"sink": {
 											"name": "store_type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "context",
+											"type": "String"
+										},
+										"sink": {
+											"name": "context",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "source",
+											"type": "String"
+										},
+										"sink": {
+											"name": "source",
 											"type": "String"
 										}
 									}
@@ -264482,7 +264522,14 @@
 					{
 						"name": "Refresh datasets",
 						"type": "ForEach",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "NBO pipeline construction",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"userProperties": [],
 						"typeProperties": {
 							"items": {
@@ -264584,6 +264631,10 @@
 											"n_neighbours": {
 												"value": "@item().n_neighbours",
 												"type": "Expression"
+											},
+											"training_tuning_steps": {
+												"value": "@item().training_tuning_steps",
+												"type": "Expression"
 											}
 										},
 										"mlPipelineEndpointId": "e2370d8c-b354-44e6-a447-8c47b25d33b7"
@@ -264633,6 +264684,84 @@
 										"referenceName": "LS_DATABRICKS_01",
 										"type": "LinkedServiceReference"
 									}
+								},
+								{
+									"name": "Failure Notification",
+									"type": "WebActivity",
+									"dependsOn": [
+										{
+											"activity": "Persist NBOs to DL",
+											"dependencyConditions": [
+												"Failed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"url": "https://fiskars365.webhook.office.com/webhookb2/ff5ded03-aa10-47c1-ba23-ddb3a2ded76e@54cc0dd4-1f08-454f-8055-66227c421fb6/IncomingWebhook/48678d83b69740ada2d66a7e35205fdc/e8fecefc-13b3-408e-8830-eb8fa97431dd",
+										"method": "POST",
+										"headers": {},
+										"body": {
+											"value": "@concat('{\"text\": Something went wrong when running NBO pipeline for ', item().brand, '!}')\n",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Success Notification",
+									"type": "WebActivity",
+									"dependsOn": [
+										{
+											"activity": "Persist NBOs to DL",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"url": "https://fiskars365.webhook.office.com/webhookb2/ff5ded03-aa10-47c1-ba23-ddb3a2ded76e@54cc0dd4-1f08-454f-8055-66227c421fb6/IncomingWebhook/48678d83b69740ada2d66a7e35205fdc/e8fecefc-13b3-408e-8830-eb8fa97431dd",
+										"method": "POST",
+										"headers": {},
+										"body": {
+											"value": "@concat('{\"text\": \"NBO pipeline for ', item().brand, ' brand finished successfully!\"}')\n",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Append to successfully executed brands",
+									"type": "AppendVariable",
+									"dependsOn": [
+										{
+											"activity": "Success Notification",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "success_brands",
+										"value": {
+											"value": "@item().brand",
+											"type": "Expression"
+										}
+									}
 								}
 							]
 						}
@@ -264677,64 +264806,6 @@
 						}
 					},
 					{
-						"name": "Failure Notification",
-						"type": "WebActivity",
-						"dependsOn": [
-							{
-								"activity": "NBO pipeline",
-								"dependencyConditions": [
-									"Failed"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"url": "https://fiskars365.webhook.office.com/webhookb2/ff5ded03-aa10-47c1-ba23-ddb3a2ded76e@54cc0dd4-1f08-454f-8055-66227c421fb6/IncomingWebhook/48678d83b69740ada2d66a7e35205fdc/e8fecefc-13b3-408e-8830-eb8fa97431dd",
-							"method": "POST",
-							"headers": {},
-							"body": {
-								"value": "{'text': 'Something wrong happens when running NBO pipeline across brands'}\n",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Success Notification",
-						"type": "WebActivity",
-						"dependsOn": [
-							{
-								"activity": "NBO pipeline",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"url": "https://fiskars365.webhook.office.com/webhookb2/ff5ded03-aa10-47c1-ba23-ddb3a2ded76e@54cc0dd4-1f08-454f-8055-66227c421fb6/IncomingWebhook/48678d83b69740ada2d66a7e35205fdc/e8fecefc-13b3-408e-8830-eb8fa97431dd",
-							"method": "POST",
-							"headers": {},
-							"body": {
-								"value": "{'text': NBO pipeline across brands finished successfully!'}\n",
-								"type": "Expression"
-							}
-						}
-					},
-					{
 						"name": "config file preparation",
 						"type": "DatabricksNotebook",
 						"dependsOn": [
@@ -264760,6 +264831,87 @@
 							"referenceName": "LS_DATABRICKS_01",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Log brands to delivery",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "NBO pipeline",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7001/DAT7001_D2C_NBO_log_brands_to_delivery",
+							"baseParameters": {
+								"brands": {
+									"value": "@string(variables('success_brands'))",
+									"type": "Expression"
+								},
+								"n_nbo_to_deliver": "4"
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "NBO pipeline construction",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Update C360 features",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7001/DAT7001_D2C_NBO",
+							"baseParameters": {
+								"environment": {
+									"value": "@if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev'))",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Update C360 features",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT149_DAT7003_D2C_C360_features",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -264774,8 +264926,14 @@
 							"dat181_basket__c",
 							"dat181_Basket_Product__c",
 							"dat181_Product_Metadata__c",
-							"dat181_email__c"
+							"dat181_email__c",
+							"dat7003_c360_Waterford_features",
+							"dat7003_c360_Royal Doulton_features",
+							"dat7003_c360_MyIittala_features"
 						]
+					},
+					"success_brands": {
+						"type": "Array"
 					}
 				},
 				"folder": {
@@ -264787,6 +264945,7 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/nbo_config')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7003_D2C_C360_features')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_AML_01')]"
 			]
 		},
@@ -265100,7 +265259,7 @@
 								"value": "@variables('brands')",
 								"type": "Expression"
 							},
-							"isSequential": true,
+							"isSequential": false,
 							"activities": [
 								{
 									"name": "C360 users features",
@@ -265174,7 +265333,10 @@
 						"type": "Array",
 						"defaultValue": [
 							"MyIittala",
-							"Royal Copenhagen"
+							"Royal Copenhagen",
+							"Royal Doulton",
+							"Waterford",
+							"Gerber"
 						]
 					}
 				},
@@ -270585,7 +270747,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "PIPE_INT123_Master_pipeline",
+								"activity": "PIPE_INT123_DAT165_AX_POS_Inventory",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -270729,7 +270891,7 @@
 						}
 					},
 					{
-						"name": "PIPE_INT123_Master_pipeline",
+						"name": "PIPE_INT123_DAT165_AX_POS_Inventory",
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
@@ -270742,7 +270904,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
-								"referenceName": "PIPE_INT123_Master_pipeline",
+								"referenceName": "PIPE_INT123_DAT165_AX_POS_Inventory",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -270766,7 +270928,7 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT603_DAT625_Fact_Inventory_and_Sales')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT125_DAT179_ROCE_STG_DL')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT603_DAT624_Fact_Global Product Royalties')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_Master_pipeline')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT165_AX_POS_Inventory')]"
 			]
 		},
 		{
