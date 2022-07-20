@@ -43,11 +43,91 @@
 				}
 			},
 			{
+				"name": "Select VBEP files",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get the file names",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get the file names').output.value",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@startswith(item().Prop_0,'VBEP')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Create a sorted list of file names",
+				"type": "DatabricksNotebook",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"notebookPath": "/Users/ext-jarkko.kaija@fiskars.com/SAP Delta Loader",
+					"baseParameters": {
+						"dataset": {
+							"value": "@pipeline().parameters.Dataset",
+							"type": "Expression"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_DATABRICKS_01",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "If Condition1",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Select VBEP files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@greater(activity('Select VBEP files').output.FilteredItemsCount,0)",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Fail1",
+							"type": "Fail",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "No files to process",
+								"errorCode": "101"
+							}
+						}
+					]
+				}
+			},
+			{
 				"name": "Process the files",
 				"type": "ForEach",
 				"dependsOn": [
 					{
-						"activity": "Select VBEP files",
+						"activity": "If Condition1",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -228,57 +308,53 @@
 								"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 								"type": "LinkedServiceReference"
 							}
+						},
+						{
+							"name": "Delete1",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "Archive the files",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "7.00:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "SRC_DAT215_VBEP_Delta_PQT",
+									"type": "DatasetReference",
+									"parameters": {
+										"FileName": {
+											"value": "@item().Prop_0",
+											"type": "Expression"
+										}
+									}
+								},
+								"logStorageSettings": {
+									"linkedServiceName": {
+										"referenceName": "LS_ADLS_01",
+										"type": "LinkedServiceReference"
+									},
+									"path": "aecorsoftadi/DAT215/VBEP/Log"
+								},
+								"enableLogging": true,
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							}
 						}
 					]
-				}
-			},
-			{
-				"name": "Select VBEP files",
-				"type": "Filter",
-				"dependsOn": [
-					{
-						"activity": "Get the file names",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"items": {
-						"value": "@activity('Get the file names').output.value",
-						"type": "Expression"
-					},
-					"condition": {
-						"value": "@startswith(item().Prop_0,'VBEP')",
-						"type": "Expression"
-					}
-				}
-			},
-			{
-				"name": "Create a sorted list of file names",
-				"type": "DatabricksNotebook",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"notebookPath": "/Users/ext-jarkko.kaija@fiskars.com/SAP Delta Loader",
-					"baseParameters": {
-						"dataset": {
-							"value": "@pipeline().parameters.Dataset",
-							"type": "Expression"
-						}
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "LS_DATABRICKS_01",
-					"type": "LinkedServiceReference"
 				}
 			}
 		],
@@ -286,6 +362,11 @@
 			"Dataset": {
 				"type": "string",
 				"defaultValue": "DAT215"
+			}
+		},
+		"variables": {
+			"Kissa": {
+				"type": "String"
 			}
 		},
 		"folder": {
