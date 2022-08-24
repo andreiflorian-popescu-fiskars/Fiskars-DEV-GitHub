@@ -162905,14 +162905,7 @@
 					{
 						"name": "PIPE_INT123_DAT166_AXPOS_RBODiscountOfferLine_DL_STG",
 						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaym_DL_STG_CSV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -163181,34 +163174,6 @@
 								"table_name": "RBOTransactionInfoCodeTrans"
 							}
 						}
-					},
-					{
-						"name": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaym_DL_STG_CSV",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"csv_replace_char": {
-									"value": "@pipeline().parameters.csv_delimiter_eCraft",
-									"type": "Expression"
-								},
-								"output_format": {
-									"value": "@pipeline().parameters.output_format",
-									"type": "Expression"
-								},
-								"number_of_output_files": {
-									"value": "@pipeline().parameters.number_of_output_files",
-									"type": "Expression"
-								},
-								"table_name": "RBOTransactionPaymentTrans"
-							}
-						}
 					}
 				],
 				"policy": {
@@ -163242,8 +163207,7 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBODiscountOfferTable_DL_STG_CSV')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOMixAndMatchLine_DL_STG_CSV')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOMixAndMatchTable_DL_STG_CSV')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_DL_STG_CSV')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_DL_STG_CSV')]"
 			]
 		},
 		{
@@ -170587,6 +170551,770 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get Files List Parsed",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT166_AXPOS_FolderParsed",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": {
+										"value": "@pipeline().parameters.table_name",
+										"type": "Expression"
+									},
+									"delimiter": {
+										"value": "@pipeline().parameters.csv_replace_char",
+										"type": "Expression"
+									}
+								}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "If Files Available",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Get Files List Parsed",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@if(greater(length(activity('Get Files List Parsed').output.childItems), 0), true, false)",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "DL to STG Parsed",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Truncate table",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"additionalColumns": [
+												{
+													"name": "FileName",
+													"value": "$$FILEPATH"
+												}
+											],
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFolderPath": {
+													"value": "@concat('DAT166/unloaded_data/', pipeline().parameters.table_name, '/parsed')",
+													"type": "Expression"
+												},
+												"wildcardFileName": "part*",
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"writeBehavior": "Insert",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "LS_ADLS_STAGE_01",
+												"type": "LinkedServiceReference"
+											},
+											"path": "adfstagedpolybasetempdata"
+										},
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "TRANSACTIONID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TRANSACTIONID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "LINENUM",
+														"type": "String"
+													},
+													"sink": {
+														"name": "LINENUM",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "RECEIPTID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "RECEIPTID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "STATEMENTCODE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "STATEMENTCODE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CARDTYPEID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CARDTYPEID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "EXCHRATE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "EXCHRATE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TENDERTYPE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TENDERTYPE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "AMOUNTTENDERED",
+														"type": "String"
+													},
+													"sink": {
+														"name": "AMOUNTTENDERED",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CURRENCY",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CURRENCY",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "AMOUNTCUR",
+														"type": "String"
+													},
+													"sink": {
+														"name": "AMOUNTCUR",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CARDORACCOUNT",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CARDORACCOUNT",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TRANSDATE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TRANSDATE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TRANSTIME",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TRANSTIME",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SHIFT",
+														"type": "String"
+													},
+													"sink": {
+														"name": "SHIFT",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SHIFTDATE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "SHIFTDATE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "STAFF",
+														"type": "String"
+													},
+													"sink": {
+														"name": "STAFF",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "STORE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "STORE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TERMINAL",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TERMINAL",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TRANSACTIONSTATUS",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TRANSACTIONSTATUS",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "STATEMENTID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "STATEMENTID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "MANAGERKEYLIVE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "MANAGERKEYLIVE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CHANGELINE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CHANGELINE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "COUNTER",
+														"type": "String"
+													},
+													"sink": {
+														"name": "COUNTER",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "MESSAGENUM",
+														"type": "String"
+													},
+													"sink": {
+														"name": "MESSAGENUM",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "REPLICATED",
+														"type": "String"
+													},
+													"sink": {
+														"name": "REPLICATED",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "QTY",
+														"type": "String"
+													},
+													"sink": {
+														"name": "QTY",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DIMENSIONS",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DIMENSIONS",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DIMENSIONS2_",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DIMENSIONS2_",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DIMENSIONS3_",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DIMENSIONS3_",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DIMENSIONS4_",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DIMENSIONS4_",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "REPLICATIONCOUNTERFROMORIGIN",
+														"type": "String"
+													},
+													"sink": {
+														"name": "REPLICATIONCOUNTERFROMORIGIN",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "AUTHENTICATIONCODE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "AUTHENTICATIONCODE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "GIFTCARDID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "GIFTCARDID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CREDITVOUCHERID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CREDITVOUCHERID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "LOYALTYCARDID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "LOYALTYCARDID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "AMOUNTMST",
+														"type": "String"
+													},
+													"sink": {
+														"name": "AMOUNTMST",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "EXCHRATEMST",
+														"type": "String"
+													},
+													"sink": {
+														"name": "EXCHRATEMST",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "MODIFIEDDATETIME",
+														"type": "String"
+													},
+													"sink": {
+														"name": "MODIFIEDDATETIME",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DEL_MODIFIEDTIME",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DEL_MODIFIEDTIME",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "MODIFIEDBY",
+														"type": "String"
+													},
+													"sink": {
+														"name": "MODIFIEDBY",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CREATEDDATETIME",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CREATEDDATETIME",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DEL_CREATEDTIME",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DEL_CREATEDTIME",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CREATEDBY",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CREATEDBY",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DATAAREAID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DATAAREAID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "RECVERSION",
+														"type": "String"
+													},
+													"sink": {
+														"name": "RECVERSION",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "RECID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "RECID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DIMENSIONS5_",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DIMENSIONS5_",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DIMENSIONS6_",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DIMENSIONS6_",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SQTTRANSDIFFERENTIATIONID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "SQTTRANSDIFFERENTIATIONID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "FileName",
+														"type": "String"
+													},
+													"sink": {
+														"name": "FileName",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT166_AXPOS_FolderParsed",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@pipeline().parameters.table_name",
+													"type": "Expression"
+												},
+												"delimiter": {
+													"value": "@pipeline().parameters.csv_replace_char",
+													"type": "Expression"
+												}
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT166_AXPOS_Stg",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@pipeline().parameters.table_name",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Truncate table",
+									"description": "This will truncate table as ForEach would lose data when there are more than one file",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[usp_TruncateTable]",
+										"storedProcedureParameters": {
+											"SchemaName": {
+												"value": "stg_ax_pos",
+												"type": "String"
+											},
+											"TableName": {
+												"value": {
+													"value": "@concat('DAT166_AXPOS_', pipeline().parameters.table_name)",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Move loaded parsed files to archive",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "DL to STG Parsed",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT123/DL files mover",
+										"baseParameters": {
+											"source_folder": {
+												"value": "@concat('DAT166/unloaded_data/', pipeline().parameters.table_name, '/parsed/')",
+												"type": "Expression"
+											},
+											"destination_folder": {
+												"value": "@concat('DAT166/archived_data/', pipeline().parameters.table_name, '/parsed/')",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"csv_replace_char": {
+						"type": "string",
+						"defaultValue": "Ͱ"
+					},
+					"output_format": {
+						"type": "string",
+						"defaultValue": "csv"
+					},
+					"number_of_output_files": {
+						"type": "string",
+						"defaultValue": "40"
+					},
+					"table_name": {
+						"type": "string",
+						"defaultValue": "RBOTransactionPaymentTrans"
+					}
+				},
+				"folder": {
+					"name": "INT123/AX_POS_Sales/paymentsTable_v2"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT166_AXPOS_FolderParsed')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT166_AXPOS_Stg')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -170619,6 +171347,46 @@
 				},
 				"folder": {
 					"name": "INT123/AX_POS_Sales"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Stage To Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ax_pos].[usp_load_DAT166_AXPOS_RBOTransactionPaymentTrans_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT123/AX_POS_Sales/paymentsTable_v2"
 				},
 				"annotations": []
 			},
@@ -172560,20 +173328,6 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
-					},
-					{
-						"name": "Stg to Raw RBOTransactionPaymentTrans",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
 					}
 				],
 				"policy": {
@@ -172593,8 +173347,7 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_UnitConvert_STG_RAW')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionSalesTrans_STG_RAW')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_SQTRBOTransactionSalesTable_STG_RAW')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_STG_RAW')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_STG_RAW')]"
 			]
 		},
 		{
@@ -173666,6 +174419,48 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "RBOTransactionPaymentTrans_DL_STG_CSV_v2",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "RBOTransactionPaymentTrans_STG_RAW_v2",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "RBOTransactionPaymentTrans_DL_STG_CSV_v2",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -173680,7 +174475,9 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_Master')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2')]"
 			]
 		},
 		{
@@ -501114,6 +501911,48 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT601_DAT601_Infor_Cube_to_RDB')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/WeeklyTriggerOnSunday')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "This is a trigger for NBO pipeline, it should trigger around Sunday midnight.",
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 1,
+						"startTime": "2022-08-23T12:30:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								30
+							],
+							"hours": [
+								0
+							],
+							"weekDays": [
+								"Sunday"
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND')]"
 			]
 		},
 		{
