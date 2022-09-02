@@ -5,7 +5,26 @@
 			{
 				"name": "API_to_Datalake",
 				"type": "DatabricksNotebook",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "load_day",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "load_month",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "load_year",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -15,14 +34,192 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"notebookPath": "/Notebooks/INT157/INT157_Raw_to_Src_PriceShape (refactoring)"
+					"notebookPath": "/Notebooks/INT157/INT157_Raw_to_Src_PriceShape (refactoring)",
+					"baseParameters": {
+						"load_day": {
+							"value": "@variables('load_day')",
+							"type": "Expression"
+						},
+						"load_month": {
+							"value": "@variables('load_month')",
+							"type": "Expression"
+						},
+						"load_year": {
+							"value": "@variables('load_year')",
+							"type": "Expression"
+						}
+					}
 				},
 				"linkedServiceName": {
 					"referenceName": "LS_DATABRICKS_01",
 					"type": "LinkedServiceReference"
 				}
+			},
+			{
+				"name": "JSON Explode",
+				"type": "DatabricksNotebook",
+				"dependsOn": [
+					{
+						"activity": "API_to_Datalake",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"notebookPath": "/Notebooks/INT157/INT157_Src_to_Stg_PriceShape (refactoring)",
+					"baseParameters": {
+						"load_day": {
+							"value": "@variables('load_day')",
+							"type": "Expression"
+						},
+						"load_month": {
+							"value": "@variables('load_month')",
+							"type": "Expression"
+						},
+						"load_year": {
+							"value": "@variables('load_year')",
+							"type": "Expression"
+						},
+						"file_format": {
+							"value": "@pipeline().parameters.file_format",
+							"type": "Expression"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_DATABRICKS_01",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "DL to stg",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "JSON Explode",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "ParquetSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						}
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"allowCopyCommand": true,
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT267_Price_Shape",
+						"type": "DatasetReference",
+						"parameters": {
+							"load_day": {
+								"value": "@variables('load_day')",
+								"type": "Expression"
+							},
+							"load_month": {
+								"value": "@variables('load_month')",
+								"type": "Expression"
+							},
+							"load_year": {
+								"value": "@variables('load_year')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT267_Priceshape",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "load_year",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "load_year",
+					"value": {
+						"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "load_month",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "load_month",
+					"value": {
+						"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "load_day",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "load_day",
+					"value": {
+						"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+						"type": "Expression"
+					}
+				}
 			}
 		],
+		"parameters": {
+			"file_format": {
+				"type": "string",
+				"defaultValue": "parquet"
+			}
+		},
+		"variables": {
+			"load_day": {
+				"type": "String"
+			},
+			"load_month": {
+				"type": "String"
+			},
+			"load_year": {
+				"type": "String"
+			}
+		},
 		"folder": {
 			"name": "INT157"
 		},
