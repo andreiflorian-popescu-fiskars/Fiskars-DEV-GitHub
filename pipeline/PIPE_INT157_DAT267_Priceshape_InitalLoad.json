@@ -1,0 +1,168 @@
+{
+	"name": "PIPE_INT157_DAT267_Priceshape_InitalLoad",
+	"properties": {
+		"activities": [
+			{
+				"name": "Set number of days to load",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "number_of_days_to_load",
+					"value": {
+						"value": "@string(add(div(sub(ticks(pipeline().parameters.end_date),ticks(pipeline().parameters.start_date)),864000000000),1))",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Date Range Generator",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Set number of days to load",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@range(0, int(variables('number_of_days_to_load')))",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Append variable1",
+							"type": "AppendVariable",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "load_days",
+								"value": {
+									"value": "@split(adddays(pipeline().parameters.end_date,mul(-1, item())),'T')[0]",
+									"type": "Expression"
+								}
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Pipeline Executor",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Date Range Generator",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@variables('load_days')",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "PIPE_INT157_DAT267_Priceshape_DL_to_RAW",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "PIPE_INT157_DAT267_Priceshape_Explode",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PIPE_INT157_DAT267_Priceshape_DL_to_RAW",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"load_day": {
+										"value": "@split(item(),'-')[2]",
+										"type": "Expression"
+									},
+									"load_month": {
+										"value": "@split(item(),'-')[1]",
+										"type": "Expression"
+									},
+									"load_year": {
+										"value": "@split(item(),'-')[0]",
+										"type": "Expression"
+									}
+								}
+							}
+						},
+						{
+							"name": "PIPE_INT157_DAT267_Priceshape_Explode",
+							"type": "ExecutePipeline",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PIPE_INT157_DAT267_Priceshape_Explode",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"load_day": {
+										"value": "@split(item(),'-')[2]",
+										"type": "Expression"
+									},
+									"load_month": {
+										"value": "@split(item(),'-')[1]",
+										"type": "Expression"
+									},
+									"load_year": {
+										"value": "@split(item(),'-')[0]",
+										"type": "Expression"
+									},
+									"file_format": {
+										"value": "@pipeline().parameters.file_format",
+										"type": "Expression"
+									}
+								}
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"start_date": {
+				"type": "string",
+				"defaultValue": "2022-08-30"
+			},
+			"end_date": {
+				"type": "string",
+				"defaultValue": "2022-09-01"
+			},
+			"file_format": {
+				"type": "string",
+				"defaultValue": "parquet"
+			}
+		},
+		"variables": {
+			"load_days": {
+				"type": "Array"
+			},
+			"number_of_days_to_load": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT157/initial_load"
+		},
+		"annotations": []
+	}
+}
