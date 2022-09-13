@@ -6,7 +6,14 @@
 			{
 				"name": "Source to Stg",
 				"type": "Copy",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Parse and Prepare Inventory Files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -25,10 +32,10 @@
 							}
 						],
 						"storeSettings": {
-							"type": "FtpReadSettings",
-							"recursive": false,
-							"wildcardFileName": "China(SH) Global_inventory_report_*.csv",
-							"useBinaryTransfer": true
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"wildcardFileName": "China*_inventory_report_*.csv",
+							"enablePartitionDiscovery": false
 						},
 						"formatSettings": {
 							"type": "DelimitedTextReadSettings"
@@ -43,6 +50,7 @@
 							"rejectType": "value",
 							"useTypeDefault": true
 						},
+						"tableOption": "autoCreate",
 						"disableMetricsCollection": false
 					},
 					"enableStaging": true,
@@ -53,6 +61,7 @@
 						},
 						"path": "adfstagedcopytempdata"
 					},
+					"enableSkipIncompatibleRow": false,
 					"translator": {
 						"type": "TabularTranslator",
 						"mappings": [
@@ -171,7 +180,7 @@
 				},
 				"inputs": [
 					{
-						"referenceName": "SRC_DAT143_China_Inventory_CSV_FTP",
+						"referenceName": "SRC_DAT143_China_Inventory_CSV",
 						"type": "DatasetReference"
 					}
 				],
@@ -187,7 +196,7 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "Source to Stg",
+						"activity": "Delete the prepared and loaded files",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -207,6 +216,114 @@
 				"linkedServiceName": {
 					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Copy from FTP server to DL Storage",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "FtpReadSettings",
+							"recursive": false,
+							"wildcardFileName": "China(SH) Global_inventory_report_*.csv",
+							"useBinaryTransfer": true,
+							"deleteFilesAfterCompletion": false,
+							"disableChunking": false
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings"
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT143_China_Inventory_BIN_FTP",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT143_China_Inventory_BIN",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "Parse and Prepare Inventory Files",
+				"type": "DatabricksNotebook",
+				"dependsOn": [
+					{
+						"activity": "Copy from FTP server to DL Storage",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"notebookPath": "/Notebooks/INT106/DAT143/Inventory"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_DATABRICKS_01",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Delete the prepared and loaded files",
+				"type": "Delete",
+				"dependsOn": [
+					{
+						"activity": "Source to Stg",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DAT143_China_Inventory_CSV",
+						"type": "DatasetReference"
+					},
+					"enableLogging": false,
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
+						"wildcardFileName": "China*_inventory_report_*.csv",
+						"enablePartitionDiscovery": false
+					}
 				}
 			}
 		],
