@@ -52495,7 +52495,14 @@
 					{
 						"name": "Source to Stg",
 						"type": "Copy",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Parse and Prepare Inventory Files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -52514,10 +52521,10 @@
 									}
 								],
 								"storeSettings": {
-									"type": "FtpReadSettings",
-									"recursive": false,
-									"wildcardFileName": "China(SH) Global_inventory_report_*.csv",
-									"useBinaryTransfer": true
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFileName": "China*_inventory_report_*.csv",
+									"enablePartitionDiscovery": false
 								},
 								"formatSettings": {
 									"type": "DelimitedTextReadSettings"
@@ -52532,6 +52539,7 @@
 									"rejectType": "value",
 									"useTypeDefault": true
 								},
+								"tableOption": "autoCreate",
 								"disableMetricsCollection": false
 							},
 							"enableStaging": true,
@@ -52542,6 +52550,7 @@
 								},
 								"path": "adfstagedcopytempdata"
 							},
+							"enableSkipIncompatibleRow": false,
 							"translator": {
 								"type": "TabularTranslator",
 								"mappings": [
@@ -52660,7 +52669,7 @@
 						},
 						"inputs": [
 							{
-								"referenceName": "SRC_DAT143_China_Inventory_CSV_FTP",
+								"referenceName": "SRC_DAT143_China_Inventory_CSV",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
@@ -52678,7 +52687,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "Source to Stg",
+								"activity": "Delete the prepared and loaded files",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -52699,6 +52708,117 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Copy from FTP server to DL Storage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BinarySource",
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "China(SH) Global_inventory_report_*.csv",
+									"useBinaryTransfer": true,
+									"deleteFilesAfterCompletion": false,
+									"disableChunking": false
+								},
+								"formatSettings": {
+									"type": "BinaryReadSettings"
+								}
+							},
+							"sink": {
+								"type": "BinarySink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT143_China_Inventory_BIN_FTP",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT143_China_Inventory_BIN",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Parse and Prepare Inventory Files",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Copy from FTP server to DL Storage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT106/DAT143/Inventory"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Delete the prepared and loaded files",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Source to Stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT143_China_Inventory_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"wildcardFileName": "China*_inventory_report_*.csv",
+								"enablePartitionDiscovery": false
+							}
+						}
 					}
 				],
 				"policy": {
@@ -52711,9 +52831,12 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT143_China_Inventory_CSV_FTP')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT143_China_Inventory_CSV')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT143_China_Inventory_CSV')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT143_China_Inventory_BIN_FTP')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT143_China_Inventory_BIN')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
@@ -285940,47 +286063,33 @@
 							"referenceName": "LS_DATABRICKS_01",
 							"type": "LinkedServiceReference"
 						}
-					},
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT157/legacy"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_DL_to_RAW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
 					{
-						"name": "Preprocess Priceshape data",
-						"type": "DatabricksNotebook",
-						"dependsOn": [
-							{
-								"activity": "Dump Price Shape Data To ADL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"notebookPath": "/Notebooks/INT157/INT157_Src_to_Stg_PriceShape"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_DATABRICKS_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "DL to STG",
+						"name": "DL to stg",
 						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Preprocess Priceshape data",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
-							"timeout": "7.00:00:00",
+							"timeout": "0.12:00:00",
 							"retry": 0,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
@@ -285989,22 +286098,21 @@
 						"userProperties": [],
 						"typeProperties": {
 							"source": {
-								"type": "DelimitedTextSource",
+								"type": "ParquetSource",
 								"storeSettings": {
 									"type": "AzureBlobFSReadSettings",
-									"recursive": false,
+									"recursive": true,
+									"wildcardFolderPath": {
+										"value": "@concat('DAT267/raw/',pipeline().parameters.load_year,'/', pipeline().parameters.load_month,'/',pipeline().parameters.load_day)",
+										"type": "Expression"
+									},
+									"wildcardFileName": "*",
 									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
 								}
 							},
 							"sink": {
 								"type": "SqlDWSink",
-								"preCopyScript": {
-									"value": "DELETE FROM consumer.DAT267_Price_Shape WHERE created_at='@{formatDateTime(adddays(utcnow(),0),'yyyy')}-@{formatDateTime(adddays(utcnow(),0),'MM')}-@{formatDateTime(adddays(utcnow(),0),'dd')}'\n",
-									"type": "Expression"
-								},
+								"preCopyScript": "truncate table stg_consumer.DAT267_Priceshape_scrapingdata",
 								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
@@ -286019,37 +286127,345 @@
 									"referenceName": "LS_ADLS_STAGE_01",
 									"type": "LinkedServiceReference"
 								},
-								"path": "adfstagedpolybasetempdata"
+								"path": "0039e1d7-2a10-4156-9083-84e42fd46542"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "image_link",
+											"type": "String"
+										},
+										"sink": {
+											"name": "image_link",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "filename",
+											"type": "String"
+										},
+										"sink": {
+											"name": "filename",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Hierarchy_L1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Hierarchy_L1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Hierarchy_L2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Hierarchy_L2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Old_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Old_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "domain",
+											"type": "String"
+										},
+										"sink": {
+											"name": "domain",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "median",
+											"type": "String"
+										},
+										"sink": {
+											"name": "median",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SAP/JDE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SAP/JDE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "gid",
+											"type": "String"
+										},
+										"sink": {
+											"name": "gid",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "average",
+											"type": "String"
+										},
+										"sink": {
+											"name": "average",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Short_code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Short_code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "custom_label_0",
+											"type": "String"
+										},
+										"sink": {
+											"name": "custom_label_0",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "clear_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "clear_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "c_availability",
+											"type": "String"
+										},
+										"sink": {
+											"name": "c_availability",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ID_big",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID_big",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "link",
+											"type": "String"
+										},
+										"sink": {
+											"name": "link",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "last_rescrape",
+											"type": "String"
+										},
+										"sink": {
+											"name": "last_rescrape",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "item_group_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "item_group_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "c_clear_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "c_clear_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "mpn",
+											"type": "String"
+										},
+										"sink": {
+											"name": "mpn",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "gtin",
+											"type": "String"
+										},
+										"sink": {
+											"name": "gtin",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "availability",
+											"type": "String"
+										},
+										"sink": {
+											"name": "availability",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Line_1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Line_1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "title",
+											"type": "String"
+										},
+										"sink": {
+											"name": "title",
+											"type": "String"
+										}
+									}
+								]
 							}
 						},
 						"inputs": [
 							{
-								"referenceName": "SCR_DAT267_Price_Shape_Fact_CSV",
+								"referenceName": "SRC_DAT267_Price_Shape",
 								"type": "DatasetReference",
-								"parameters": {}
+								"parameters": {
+									"load_day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									},
+									"load_month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"load_year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									}
+								}
 							}
 						],
 						"outputs": [
 							{
-								"referenceName": "DST_DAT267_Price_Shape_SQL",
+								"referenceName": "DST_DAT267_Priceshape",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
 						]
 					},
 					{
-						"name": "usp_DAT267_Price_Shape_price_monitoring",
+						"name": "stg to raw",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "DL to STG",
+								"activity": "DL to stg",
 								"dependencyConditions": [
 									"Succeeded"
 								]
 							}
 						],
 						"policy": {
-							"timeout": "7.00:00:00",
+							"timeout": "0.12:00:00",
 							"retry": 0,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
@@ -286057,23 +286473,7 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"storedProcedureName": "[[consumer].[usp_DAT267_Price_Shape]",
-							"storedProcedureParameters": {
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
+							"storedProcedureName": "stg_consumer.usp_load_DAT267_Priceshape_scrapingdata_stg_to_raw"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
@@ -286085,6 +286485,471 @@
 					"elapsedTimeMetric": {},
 					"cancelAfter": {}
 				},
+				"parameters": {
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT157"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT267_Price_Shape')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT267_Priceshape')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_Explode')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "JSON Explode",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT157/INT157_PriceShape_json_explode",
+							"baseParameters": {
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"file_format": {
+									"value": "@pipeline().parameters.file_format",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					},
+					"file_format": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT157"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_InitalLoad')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Set number of days to load",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "number_of_days_to_load",
+							"value": {
+								"value": "@string(add(div(sub(ticks(pipeline().parameters.end_date),ticks(pipeline().parameters.start_date)),864000000000),1))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Date Range Generator",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Set number of days to load",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0, int(variables('number_of_days_to_load')))",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Append variable1",
+									"type": "AppendVariable",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "load_days",
+										"value": {
+											"value": "@split(adddays(pipeline().parameters.end_date,mul(-1, item())),'T')[0]",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Pipeline Executor",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Date Range Generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('load_days')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "PIPE_INT157_DAT267_Priceshape_DL_to_RAW",
+									"type": "ExecutePipeline",
+									"dependsOn": [
+										{
+											"activity": "PIPE_INT157_DAT267_Priceshape_Explode",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT157_DAT267_Priceshape_DL_to_RAW",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_day": {
+												"value": "@split(item(),'-')[2]",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@split(item(),'-')[1]",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@split(item(),'-')[0]",
+												"type": "Expression"
+											}
+										}
+									}
+								},
+								{
+									"name": "PIPE_INT157_DAT267_Priceshape_Explode",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT157_DAT267_Priceshape_Explode",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_day": {
+												"value": "@split(item(),'-')[2]",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@split(item(),'-')[1]",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@split(item(),'-')[0]",
+												"type": "Expression"
+											},
+											"file_format": {
+												"value": "@pipeline().parameters.file_format",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"start_date": {
+						"type": "string",
+						"defaultValue": "2022-08-30"
+					},
+					"end_date": {
+						"type": "string",
+						"defaultValue": "2022-09-01"
+					},
+					"file_format": {
+						"type": "string",
+						"defaultValue": "parquet"
+					}
+				},
+				"variables": {
+					"load_days": {
+						"type": "Array"
+					},
+					"number_of_days_to_load": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT157/initial_load"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT157_DAT267_Priceshape_DL_to_RAW')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT157_DAT267_Priceshape_Explode')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "API_to_Datalake",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "load_day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "load_month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "load_year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT157/INT157_PriceShape_API_to_DL",
+							"baseParameters": {
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "load_year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "load_month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "load_day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_DL_to_RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_Explode",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_DL_to_RAW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_Explode",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "API_to_Datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_Explode",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"file_format": {
+									"value": "@pipeline().parameters.file_format",
+									"type": "Expression"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"file_format": {
+						"type": "string",
+						"defaultValue": "parquet"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					}
+				},
 				"folder": {
 					"name": "INT157"
 				},
@@ -286092,10 +286957,8 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
-				"[concat(variables('factoryId'), '/datasets/SCR_DAT267_Price_Shape_Fact_CSV')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT267_Price_Shape_SQL')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT157_DAT267_Priceshape_DL_to_RAW')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT157_DAT267_Priceshape_Explode')]"
 			]
 		},
 		{
@@ -353553,6 +354416,32 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT143_China_Inventory_BIN')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT106/DAT143"
+				},
+				"annotations": [],
+				"type": "Binary",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT143/Inventory/Raw",
+						"fileSystem": "inbound"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT143_China_Inventory_CSV')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -389977,6 +390866,30 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT267_Priceshape')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT157"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_consumer",
+					"table": "DAT267_Priceshape_scrapingdata"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT268_Australia_4_Wall')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -422847,7 +423760,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/SRC_DAT143_China_Inventory_CSV_FTP')]",
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT143_China_Inventory_BIN_FTP')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -422859,12 +423772,38 @@
 					"name": "INT106/DAT143"
 				},
 				"annotations": [],
-				"type": "DelimitedText",
+				"type": "Binary",
 				"typeProperties": {
 					"location": {
 						"type": "FtpServerLocation",
-						"fileName": "China(SH) Global_inventory_report_20200722.csv",
-						"folderPath": "CIM/prod/inbound/CHINA"
+						"folderPath": "CIM/prod/inbound/CHINA/NewSalesData"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT143_China_Inventory_CSV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT106/DAT143"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "China(SH) Global_inventory_report_20220908.csv",
+						"folderPath": "DAT143/Inventory/Prepared",
+						"fileSystem": "inbound"
 					},
 					"columnDelimiter": ",",
 					"escapeChar": "\\",
@@ -422873,39 +423812,49 @@
 				},
 				"schema": [
 					{
+						"name": "Local Product",
 						"type": "String"
 					},
 					{
+						"name": "Global Product (if exists)",
 						"type": "String"
 					},
 					{
+						"name": "Date",
 						"type": "String"
 					},
 					{
+						"name": "Warehouse",
 						"type": "String"
 					},
 					{
+						"name": "Quantity",
 						"type": "String"
 					},
 					{
+						"name": "Unit of measure for quantity",
 						"type": "String"
 					},
 					{
+						"name": "Value (Local Currency)",
 						"type": "String"
 					},
 					{
+						"name": "Local currency id",
 						"type": "String"
 					},
 					{
+						"name": "Local material type",
 						"type": "String"
 					},
 					{
+						"name": "Product description",
 						"type": "String"
 					}
 				]
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
 			]
 		},
 		{
@@ -486234,6 +487183,113 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT267_Price_Shape')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT157"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": {
+							"value": "@concat('DAT267/raw/',dataset().load_year, '/',dataset().load_month, '/',dataset().load_day)",
+							"type": "Expression"
+						},
+						"fileSystem": "inbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": [
+					{
+						"name": "ID",
+						"type": "UTF8"
+					},
+					{
+						"name": "average",
+						"type": "DOUBLE"
+					},
+					{
+						"name": "brand",
+						"type": "UTF8"
+					},
+					{
+						"name": "c_clear_price",
+						"type": "DOUBLE"
+					},
+					{
+						"name": "gid",
+						"type": "UTF8"
+					},
+					{
+						"name": "gtin",
+						"type": "UTF8"
+					},
+					{
+						"name": "link",
+						"type": "UTF8"
+					},
+					{
+						"name": "median",
+						"type": "DOUBLE"
+					},
+					{
+						"name": "price",
+						"type": "UTF8"
+					},
+					{
+						"name": "title",
+						"type": "UTF8"
+					},
+					{
+						"name": "filename",
+						"type": "UTF8"
+					},
+					{
+						"name": "availability",
+						"type": "UTF8"
+					},
+					{
+						"name": "clear_price",
+						"type": "DOUBLE"
+					},
+					{
+						"name": "currency",
+						"type": "UTF8"
+					},
+					{
+						"name": "domain",
+						"type": "UTF8"
+					},
+					{
+						"name": "last_rescrape",
+						"type": "UTF8"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT268_Australia_4_Wall')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -503292,6 +504348,45 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT142_DAT246_Customer_Data_Share_Out')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC0500_INT157_PriceShape_Daily_v2')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "new price shape pipeline",
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT157_DAT267_Priceshape_Master",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2022-09-14T06:38:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								5
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT157_DAT267_Priceshape_Master')]"
 			]
 		},
 		{
