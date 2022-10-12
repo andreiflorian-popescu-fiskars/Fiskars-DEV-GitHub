@@ -2199,6 +2199,462 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/INT173_DAT276_Korea_Smart_Spending')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Datalake to Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_bpm].[usp_load_DAT276_Korea_Smart_Spending_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobname": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Get the excel sheet",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Truncate STG table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							},
+							"dataset": {
+								"referenceName": "CTL_DAT276_Korea_SmartSpending",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "Datalake to Stage",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get the excel sheet",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get the excel sheet').output.value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "DL to Stage",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ExcelSource",
+											"additionalColumns": [
+												{
+													"name": "filename",
+													"value": "$$FILEPATH"
+												},
+												{
+													"name": "fileDate",
+													"value": {
+														"value": "@item().sheetName",
+														"type": "Expression"
+													}
+												}
+											],
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFolderPath": "DAT276",
+												"wildcardFileName": {
+													"value": "@item().excelName",
+													"type": "Expression"
+												},
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											},
+											"disableMetricsCollection": false
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "LS_ADLS_STAGE_01",
+												"type": "LinkedServiceReference"
+											}
+										},
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "COMPANY",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Company",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DEPT",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Dept",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TYPE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Type",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ACCOUNT",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Account",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ACC DESC",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Acc Desc",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "BALANCE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Balance",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM Upload Bal",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM Upload Bal",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM_Account",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM_Account",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM_Account DESC",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM_Account DESC",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM_ICP",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM_ICP",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM_Custom1",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM_Custom1",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM_Custom2",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM_Custom2",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "filename",
+														"type": "String"
+													},
+													"sink": {
+														"name": "filename",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "fileDate",
+														"type": "String"
+													},
+													"sink": {
+														"name": "fileDate",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT276_Korea_SmartSpending",
+											"type": "DatasetReference",
+											"parameters": {
+												"dsSheetName": {
+													"value": "@item().sheetName",
+													"type": "Expression"
+												}
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT276_Korea_Smart_Spending",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Truncate STG table",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": "truncate table [stg_bpm].[DAT276_Korea_Smart_Spending]"
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT173"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/datasets/CTL_DAT276_Korea_SmartSpending')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT276_Korea_SmartSpending')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT276_Korea_Smart_Spending')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT174_DAT277_HK_Smart_Spending')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -165106,14 +165562,7 @@
 					{
 						"name": "PIPE_INT123_DAT166_AXPOS_SQTRBOTransactionSales_DL_STG",
 						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT123_DAT166_AXPOS_RBOMixAndMatchTable_DL_STG",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -165347,6 +165796,48 @@
 								"table_name": "RBOTransactionInfoCodeTrans"
 							}
 						}
+					},
+					{
+						"name": "PIPE_INT123_DAT166_AXPOS_SQTKPITargets_DL_STG_CSV",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCode_DL_STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT123_DAT166_AXPOS_SQTKPITargets_DL_STG_CSV",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT123_DAT166_AXPOS_SQTKPITargets_DL_STG_CSV",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -165380,7 +165871,9 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBODiscountOfferTable_DL_STG_CSV')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOMixAndMatchLine_DL_STG_CSV')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOMixAndMatchTable_DL_STG_CSV')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_DL_STG_CSV')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_DL_STG_CSV')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_SQTKPITargets_DL_STG_CSV')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2')]"
 			]
 		},
 		{
@@ -174936,6 +175429,446 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_DAT166_AXPOS_SQTKPITargets_DL_STG_CSV')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get Files List Parsed",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT166_AXPOS_FolderParsed",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": {
+										"value": "@pipeline().parameters.table_name",
+										"type": "Expression"
+									},
+									"delimiter": {
+										"value": "@pipeline().parameters.csv_replace_char",
+										"type": "Expression"
+									}
+								}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "If Files Available",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Get Files List Parsed",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@if(greater(length(activity('Get Files List Parsed').output.childItems), 0), true, false)",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "DL to STG Parsed",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Truncate table",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"additionalColumns": [
+												{
+													"name": "FileName",
+													"value": "$$FILEPATH"
+												}
+											],
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFolderPath": {
+													"value": "@concat('DAT166/unloaded_data/', pipeline().parameters.table_name, '/parsed')",
+													"type": "Expression"
+												},
+												"wildcardFileName": "*",
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											},
+											"tableOption": "autoCreate",
+											"disableMetricsCollection": false
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "LS_ADLS_STAGE_01",
+												"type": "LinkedServiceReference"
+											},
+											"path": "adfstagedpolybasetempdata"
+										},
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "KPI",
+														"type": "String"
+													},
+													"sink": {
+														"name": "KPI",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TARGETDATE",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TARGETDATE",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "MONTHOFYEARID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "MONTHOFYEARID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "STOREID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "STOREID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "KPITARGET",
+														"type": "String"
+													},
+													"sink": {
+														"name": "KPITARGET",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "WEEK",
+														"type": "String"
+													},
+													"sink": {
+														"name": "WEEK",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "DATAAREAID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "DATAAREAID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "RECVERSION",
+														"type": "String"
+													},
+													"sink": {
+														"name": "RECVERSION",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "RECID",
+														"type": "String"
+													},
+													"sink": {
+														"name": "RECID",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "MANUALLYEDITEDSALESDASHBOARD",
+														"type": "String"
+													},
+													"sink": {
+														"name": "MANUALLYEDITEDSALESDASHBOARD",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "KPITARGETSALESDASHBOARD",
+														"type": "String"
+													},
+													"sink": {
+														"name": "KPITARGETSALESDASHBOARD",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "KPITARGETEXTENDED",
+														"type": "String"
+													},
+													"sink": {
+														"name": "KPITARGETEXTENDED",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "FileName",
+														"type": "String"
+													},
+													"sink": {
+														"name": "FileName",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT166_AXPOS_FolderParsed",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@pipeline().parameters.table_name",
+													"type": "Expression"
+												},
+												"delimiter": {
+													"value": "@pipeline().parameters.csv_replace_char",
+													"type": "Expression"
+												}
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT166_AXPOS_Stg",
+											"type": "DatasetReference",
+											"parameters": {
+												"table_name": {
+													"value": "@pipeline().parameters.table_name",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Truncate table",
+									"description": "This will truncate table as ForEach would lose data when there are more than one file",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[usp_TruncateTable]",
+										"storedProcedureParameters": {
+											"SchemaName": {
+												"value": "stg_ax_pos",
+												"type": "String"
+											},
+											"TableName": {
+												"value": {
+													"value": "@concat('DAT166_AXPOS_', pipeline().parameters.table_name)",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Move loaded parsed files to archive",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "DL to STG Parsed",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT123/DL files mover",
+										"baseParameters": {
+											"source_folder": {
+												"value": "@concat('DAT166/unloaded_data/', pipeline().parameters.table_name, '/parsed/')",
+												"type": "Expression"
+											},
+											"destination_folder": {
+												"value": "@concat('DAT166/archived_data/', pipeline().parameters.table_name, '/parsed/')",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"csv_replace_char": {
+						"type": "string",
+						"defaultValue": ";"
+					},
+					"output_format": {
+						"type": "string",
+						"defaultValue": "csv"
+					},
+					"number_of_output_files": {
+						"type": "string",
+						"defaultValue": "40"
+					},
+					"table_name": {
+						"type": "string",
+						"defaultValue": "SQTKPITargets"
+					}
+				},
+				"folder": {
+					"name": "INT123/AX_POS_Sales"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT166_AXPOS_FolderParsed')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT166_AXPOS_Stg')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_DAT166_AXPOS_SQTKPITargets_STG_RAW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Stage To Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_ax_pos].[usp_load_DAT166_AXPOS_SQTKPITargets_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT123/AX_POS_Sales"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT123_DAT166_AXPOS_SQTRBOTransactionSalesTable_DL_STG_CSV')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -175393,7 +176326,14 @@
 					{
 						"name": "Stg to Raw RBODiscountOfferLine",
 						"type": "ExecutePipeline",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Stg to Raw RBOTransactionInfoCodeTrans",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -175421,7 +176361,14 @@
 					{
 						"name": "Stg to Raw RBOMixAndMatchTable",
 						"type": "ExecutePipeline",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Stg to Raw RBODiscountOfferTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -175449,7 +176396,14 @@
 					{
 						"name": "Stg to Raw UnitConvert",
 						"type": "ExecutePipeline",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT123_DAT166_AXPOS_SQTKPITargets_STG_RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -175477,7 +176431,14 @@
 					{
 						"name": "Stg to Raw SQRBOTransactionSalesTable",
 						"type": "ExecutePipeline",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Stg to Raw RBOTransactionSalesTrans",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"userProperties": [],
 						"typeProperties": {
 							"pipeline": {
@@ -175496,6 +176457,41 @@
 						"typeProperties": {
 							"pipeline": {
 								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_STG_RAW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT123_DAT166_AXPOS_SQTKPITargets_STG_RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT123_DAT166_AXPOS_SQTKPITargets_STG_RAW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Stg to Raw RBOMixAndMatchLine",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
@@ -175520,7 +176516,9 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_UnitConvert_STG_RAW')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionSalesTrans_STG_RAW')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_SQTRBOTransactionSalesTable_STG_RAW')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_STG_RAW')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionInfoCodeTrans_STG_RAW')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_SQTKPITargets_STG_RAW')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2')]"
 			]
 		},
 		{
@@ -176592,48 +177590,6 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
-					},
-					{
-						"name": "RBOTransactionPaymentTrans_DL_STG_CSV_v2",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "RBOTransactionPaymentTrans_STG_RAW_v2",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "RBOTransactionPaymentTrans_DL_STG_CSV_v2",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
 					}
 				],
 				"policy": {
@@ -176648,9 +177604,7 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_Master')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_DL_STG_CSV_v2')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT123_DAT166_AXPOS_RBOTransactionPaymentTrans_STG_RAW_v2')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
 			]
 		},
 		{
@@ -271415,14 +272369,7 @@
 					{
 						"name": "NBO pipeline construction",
 						"type": "DatabricksNotebook",
-						"dependsOn": [
-							{
-								"activity": "Update C360 features",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 0,
@@ -271443,20 +272390,6 @@
 						"linkedServiceName": {
 							"referenceName": "LS_DATABRICKS_01",
 							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Update C360 features",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT149_DAT7003_D2C_C360_features",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
 						}
 					}
 				],
@@ -271493,7 +272426,6 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/nbo_config')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7003_D2C_C360_features')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_AML_01')]"
 			]
 		},
@@ -305214,6 +306146,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "usp_DAT276_Korea_Smart_Spending",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -305639,7 +306577,7 @@
 							{
 								"activity": "Start Audit",
 								"dependencyConditions": [
-									"Completed"
+									"Succeeded"
 								]
 							}
 						],
@@ -305653,6 +306591,33 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[bpm].[usp_DAT277_HK_Smart_Spending]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_DAT276_Korea_Smart_Spending",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT276_Korea_Smart_Spending]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
@@ -315518,6 +316483,33 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[bpm].[usp_DAT650_BCC_HFM_Allocation_History]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_DAT650_BCC_Fact_SalesDistFO_DAT613_MS",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_DAT650_BCC_Fact_SalesDistFO_DAT613",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT650_BCC_Fact_SalesDistFO_DAT613_MS]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
@@ -336506,6 +337498,38 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/CTL_DAT276_Korea_SmartSpending')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "Sheet1",
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "ctl_Korea.xlsx",
+						"folderPath": "DAT276/ctl",
+						"fileSystem": "inbound"
+					},
+					"firstRowAsHeader": true
+				},
+				"schema": [
+					{
+						"name": "sheetName",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
 			]
 		},
 		{
@@ -395693,6 +396717,84 @@
 				"typeProperties": {
 					"schema": "stg_bpm",
 					"table": "DAT275_China_Smart_Spending"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT276_Korea_Smart_Spending')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Company",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Dept",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Type",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Account",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Acc Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Balance",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM Upload Bal",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM_Account",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM_Account DESC",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM_ICP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM_Custom1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM_Custom2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "filename",
+						"type": "nvarchar"
+					},
+					{
+						"name": "fileDate",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_bpm",
+					"table": "DAT276_Korea_Smart_Spending"
 				}
 			},
 			"dependsOn": [
@@ -492700,6 +493802,90 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT276_Korea_SmartSpending')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"dsSheetName": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": {
+						"value": "@dataset().dsSheetName",
+						"type": "Expression"
+					},
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "Smart Spending - Korea_2022.xlsx",
+						"folderPath": "DAT276",
+						"fileSystem": "inbound"
+					},
+					"firstRowAsHeader": true
+				},
+				"schema": [
+					{
+						"name": "COMPANY",
+						"type": "String"
+					},
+					{
+						"name": "DEPT",
+						"type": "String"
+					},
+					{
+						"name": "TYPE",
+						"type": "String"
+					},
+					{
+						"name": "ACCOUNT",
+						"type": "String"
+					},
+					{
+						"name": "ACC DESC",
+						"type": "String"
+					},
+					{
+						"name": "BALANCE",
+						"type": "String"
+					},
+					{
+						"name": "HFM Upload Bal",
+						"type": "String"
+					},
+					{
+						"name": "HFM_Account",
+						"type": "String"
+					},
+					{
+						"name": "HFM_Account DESC",
+						"type": "String"
+					},
+					{
+						"name": "HFM_ICP",
+						"type": "String"
+					},
+					{
+						"name": "HFM_Custom1",
+						"type": "String"
+					},
+					{
+						"name": "HFM_Custom2",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT277_HK_SmartSpending')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -509649,6 +510835,48 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0030_INT149_DAT7003_Weekly_Saturdays')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "A Weekly Saturday trigger for C360 ML features for all brands ",
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7003_D2C_C360_features",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 1,
+						"startTime": "2022-10-05T12:37:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								30
+							],
+							"hours": [
+								0
+							],
+							"weekDays": [
+								"Saturday"
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7003_D2C_C360_features')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0030_Sunday_INT149_Weekly')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -510949,6 +512177,44 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/INT172_DAT275_China_Smart_Spending')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1805_INT173_Korea_Smart_Spending_Daily')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "INT173_DAT276_Korea_Smart_Spending",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2022-10-10T00:11:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								5
+							],
+							"hours": [
+								18
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/INT173_DAT276_Korea_Smart_Spending')]"
 			]
 		},
 		{
