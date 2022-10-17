@@ -1870,6 +1870,722 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/INT169_DAT273_Throyc_Smart_Spending')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Datalake to Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_bpm].[usp_load_DAT273_Throyc_Smart_Spending_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobname": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Get the excel name",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Truncate STG table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							},
+							"dataset": {
+								"referenceName": "CTL_DAT273_Throyc_SmartSpending",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "Datalake to Stage",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get the excel name",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get the excel name').output.value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "DL to Stage",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ExcelSource",
+											"additionalColumns": [
+												{
+													"name": "filename",
+													"value": "$$FILEPATH"
+												}
+											],
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFolderPath": "DAT273",
+												"wildcardFileName": {
+													"value": "@item().excelName",
+													"type": "Expression"
+												},
+												"enablePartitionDiscovery": false
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											}
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "LS_ADLS_STAGE_01",
+												"type": "LinkedServiceReference"
+											}
+										},
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "Group",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Group",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Group1",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Group1",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Group2",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Group2",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Patra",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Patra",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "RCTH",
+														"type": "String"
+													},
+													"sink": {
+														"name": "RCTH",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM reporting 2016",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM reporting 2016",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "HFM reporting 2018",
+														"type": "String"
+													},
+													"sink": {
+														"name": "HFM reporting 2018",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SC reporting old",
+														"type": "String"
+													},
+													"sink": {
+														"name": "SC reporting old",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SC reporting new",
+														"type": "String"
+													},
+													"sink": {
+														"name": "SC reporting new",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SC report 2022",
+														"type": "String"
+													},
+													"sink": {
+														"name": "SC report 2022",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Variance analyisis",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Variance analyisis",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Account nr E.6",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Account nr E.6",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Account E.6",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Account E.6",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Opening balance",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Opening balance",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Jan",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Jan",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Feb",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Feb",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Mar",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Mar",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Apr",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Apr",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "May",
+														"type": "String"
+													},
+													"sink": {
+														"name": "May",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Jun",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Jun",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Jul",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Jul",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Aug",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Aug",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Sep",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Sep",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Oct",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Oct",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Nov",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Nov",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Dec",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Dec",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "YTD",
+														"type": "String"
+													},
+													"sink": {
+														"name": "YTD",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Group ops reporting",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Group ops reporting",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "empty",
+														"type": "String"
+													},
+													"sink": {
+														"name": "empty",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "RCTH1",
+														"type": "String"
+													},
+													"sink": {
+														"name": "RCTH1",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "SC reporting",
+														"type": "String"
+													},
+													"sink": {
+														"name": "SC reporting",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "VIO",
+														"type": "String"
+													},
+													"sink": {
+														"name": "VIO",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "TER",
+														"type": "String"
+													},
+													"sink": {
+														"name": "TER",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "CRO",
+														"type": "String"
+													},
+													"sink": {
+														"name": "CRO",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "OTH",
+														"type": "String"
+													},
+													"sink": {
+														"name": "OTH",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "Custom2",
+														"type": "String"
+													},
+													"sink": {
+														"name": "Custom2",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ICP",
+														"type": "String"
+													},
+													"sink": {
+														"name": "ICP",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "filename",
+														"type": "String"
+													},
+													"sink": {
+														"name": "filename",
+														"type": "String"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT273_Throyc_SmartSpending",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT273_Throyc_Smart_Spending",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Truncate STG table",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "PRP_TO_DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": "truncate table [stg_bpm].[DAT273_Throyc_Smart_Spending]"
+								}
+							]
+						}
+					},
+					{
+						"name": "PRP_TO_DL",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT169/PRP_DAT273_THROYC_Smart_Spending"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"variables": {
+					"NR_OF_ROWS": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT169"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/datasets/CTL_DAT273_Throyc_SmartSpending')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT273_Throyc_SmartSpending')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT273_Throyc_Smart_Spending')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT172_DAT275_China_Smart_Spending')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -46795,7 +47511,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataflow": {
-								"referenceName": "dataflow1",
+								"referenceName": "DAT141_RF_Remove_PageBreaks",
 								"type": "DataFlowReference",
 								"parameters": {},
 								"datasetParameters": {
@@ -47182,11 +47898,516 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_INT103_DAT141_RF')]",
 				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF')]",
-				"[concat(variables('factoryId'), '/dataflows/dataflow1')]",
+				"[concat(variables('factoryId'), '/dataflows/DAT141_RF_Remove_PageBreaks')]",
 				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF_Filtered')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT141_HFM_RF_SQL')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT141_HFM_RF_CSV')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT103_DAT141_HFM_RF_FX')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy to DL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "0E"
+									},
+									{
+										"name": "RunningYear",
+										"value": {
+											"value": "@substring(utcnow(),0,4)",
+											"type": "Expression"
+										}
+									}
+								],
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": false,
+									"modifiedDatetimeStart": {
+										"value": "@adddays(utcnow(),-100)",
+										"type": "Expression"
+									},
+									"enablePartitionDiscovery": false,
+									"fileFilter": {
+										"value": "@{variables('RF_File')}",
+										"type": "Expression"
+									}
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings",
+									"skipLineCount": 1
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings",
+									"copyBehavior": "MergeFiles"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT103_DAT141_RF",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT103_DAT141_RF_FX",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Filter the data",
+						"type": "ExecuteDataFlow",
+						"dependsOn": [
+							{
+								"activity": "Copy to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "1.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataflow": {
+								"referenceName": "DAT141_RF_Remove_PageBreaks_FX",
+								"type": "DataFlowReference",
+								"parameters": {},
+								"datasetParameters": {
+									"source1": {},
+									"sink1": {}
+								}
+							},
+							"staging": {},
+							"compute": {
+								"coreCount": 8,
+								"computeType": "General"
+							},
+							"traceLevel": "Fine"
+						}
+					},
+					{
+						"name": "Copy to DW",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Filter the data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hfm].[DAT141_HFM_RF_FX]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": ""
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "Scenario",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Year",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "Month",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "YTD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Dummy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Dummy1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "ICP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "CurrencyFrom",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "CurrencyTo",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 11
+										},
+										"sink": {
+											"name": "Dummy2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 12
+										},
+										"sink": {
+											"name": "Dummy3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 13
+										},
+										"sink": {
+											"name": "ExchangeRate",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 14
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 15
+										},
+										"sink": {
+											"name": "RunningYear",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DST_INT103_DAT141_RF_Filtered_FX",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT141_HFM_RF_SQL_FX",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_load_DAT141_HFM_RF_FX_stg_to_raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy to DW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hfm].[usp_load_DAT141_HFM_RF_FX_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy data1",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_load_DAT141_HFM_RF_FX_stg_to_raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"modifiedDatetimeStart": {
+										"value": "@adddays(utcnow(),-1)",
+										"type": "Expression"
+									},
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DST_INT103_DAT141_RF_FX",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT141_HFM_RF_FX_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Delete1",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Copy data1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "DST_INT103_DAT141_RF_FX",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": false,
+								"enablePartitionDiscovery": false
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"variables": {
+					"RF_File": {
+						"type": "String",
+						"defaultValue": "FX-Rates_RF_versions.dat"
+					}
+				},
+				"folder": {
+					"name": "INT103/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_INT103_DAT141_RF')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF_FX')]",
+				"[concat(variables('factoryId'), '/dataflows/DAT141_RF_Remove_PageBreaks_FX')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF_Filtered_FX')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT141_HFM_RF_SQL_FX')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT141_HFM_RF_FX_CSV')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
@@ -48951,7 +50172,7 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
-								"activity": "PIPE_INT103_DAT141_HFM_RF",
+								"activity": "PIPE_INT103_DAT141_HFM_RF_FX",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -49157,6 +50378,27 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "PIPE_INT103_DAT141_HFM_RF_FX",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT103_DAT141_HFM_RF",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT103_DAT141_HFM_RF_FX",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -49178,7 +50420,8 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT103_DAT626_Fact_Other_COGS')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT103_DAT233_HFM_MetaData')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT103_DAT122_HFM_ACT_PnL')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT103_DAT141_HFM_RF')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT103_DAT141_HFM_RF')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT103_DAT141_HFM_RF_FX')]"
 			]
 		},
 		{
@@ -104661,7 +105904,7 @@
 								"preCopyScript": "truncate table stg_sap_ecc.DAT241_sap_ecc_LIPS",
 								"allowPolyBase": true,
 								"polyBaseSettings": {
-									"rejectValue": 0,
+									"rejectValue": 10,
 									"rejectType": "value",
 									"useTypeDefault": true
 								},
@@ -104672,6 +105915,20 @@
 								"linkedServiceName": {
 									"referenceName": "LS_ADLS_01",
 									"type": "LinkedServiceReference"
+								}
+							},
+							"logSettings": {
+								"enableCopyActivityLog": true,
+								"copyActivityLogSettings": {
+									"logLevel": "Warning",
+									"enableReliableLogging": false
+								},
+								"logLocationSettings": {
+									"linkedServiceName": {
+										"referenceName": "LS_ADLS_01",
+										"type": "LinkedServiceReference"
+									},
+									"path": "copyactivity-logs"
 								}
 							}
 						},
@@ -306152,6 +307409,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "usp_DAT273_THROYC_Smart_Spending",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"policy": {
@@ -306618,6 +307881,33 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[bpm].[usp_DAT276_Korea_Smart_Spending]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_DAT273_THROYC_Smart_Spending",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT273_Throyc_Smart_Spending]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
@@ -337501,6 +338791,38 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/CTL_DAT273_Throyc_SmartSpending')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "Sheet1",
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "ctl_Throyc.xlsx",
+						"folderPath": "DAT273/ctl",
+						"fileSystem": "inbound"
+					},
+					"firstRowAsHeader": true
+				},
+				"schema": [
+					{
+						"name": "sheetName",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/CTL_DAT276_Korea_SmartSpending')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -359737,6 +361059,9 @@
 					"referenceName": "LS_ADLS_01",
 					"type": "LinkedServiceReference"
 				},
+				"folder": {
+					"name": "INT103/DAT141"
+				},
 				"annotations": [],
 				"type": "DelimitedText",
 				"typeProperties": {
@@ -359744,6 +361069,40 @@
 						"type": "AzureBlobFSLocation",
 						"fileName": {
 							"value": "@concat('RF_',substring(utcnow(),0,10))",
+							"type": "Expression"
+						},
+						"folderPath": "DAT141/Achive",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT141_HFM_RF_FX_CSV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT103/DAT141"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@concat('RF_FX_',substring(utcnow(),0,10))",
 							"type": "Expression"
 						},
 						"folderPath": "DAT141/Achive",
@@ -359838,6 +361197,91 @@
 				"typeProperties": {
 					"schema": "stg_hfm",
 					"table": "DAT141_HFM_RF"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT141_HFM_RF_SQL_FX')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT103/DAT141"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Scenario",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Year",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Month",
+						"type": "nvarchar"
+					},
+					{
+						"name": "YTD",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Dummy",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Dummy1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Type",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ICP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CurrencyFrom",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CurrencyTo",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Dummy2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Dummy3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ExchangeRate",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceSystemCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "RunningYear",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_hfm",
+					"table": "DAT141_HFM_RF_FX"
 				}
 			},
 			"dependsOn": [
@@ -396658,6 +398102,180 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT273_Throyc_Smart_Spending')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Group",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Group1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Group2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Patra",
+						"type": "nvarchar"
+					},
+					{
+						"name": "RCTH",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM reporting 2016",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFM reporting 2018",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SC reporting old",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SC reporting new",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SC report 2022",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Variance analyisis",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Account nr E.6",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Account E.6",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Opening balance",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Jan",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Feb",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Mar",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Apr",
+						"type": "nvarchar"
+					},
+					{
+						"name": "May",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Jun",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Jul",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Aug",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sep",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Oct",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Nov",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Dec",
+						"type": "nvarchar"
+					},
+					{
+						"name": "YTD",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Group ops reporting",
+						"type": "nvarchar"
+					},
+					{
+						"name": "empty",
+						"type": "nvarchar"
+					},
+					{
+						"name": "RCTH1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SC reporting",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VIO",
+						"type": "nvarchar"
+					},
+					{
+						"name": "TER",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CRO",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OTH",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Custom2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ICP",
+						"type": "nvarchar"
+					},
+					{
+						"name": "filename",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_bpm",
+					"table": "DAT273_Throyc_Smart_Spending"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT275_China_Smart_Spending')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -399034,6 +400652,37 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT103_DAT141_RF_FX')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT103/DAT141"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "RF_FX.dat",
+						"folderPath": "DAT141",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ";",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_INT103_DAT141_RF_Filtered')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -399051,6 +400700,37 @@
 					"location": {
 						"type": "AzureBlobFSLocation",
 						"fileName": "Filtered.csv",
+						"folderPath": "DAT141",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ";",
+					"escapeChar": "\\",
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT103_DAT141_RF_Filtered_FX')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT103/DAT141"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "Filtered_FX.csv",
 						"folderPath": "DAT141",
 						"fileSystem": "inbound"
 					},
@@ -493734,6 +495414,183 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT273_Throyc_SmartSpending')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "Sheet1",
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "2022.xlsx",
+						"folderPath": "DAT273",
+						"fileSystem": "inbound"
+					},
+					"range": "",
+					"firstRowAsHeader": true
+				},
+				"schema": [
+					{
+						"name": "Group",
+						"type": "String"
+					},
+					{
+						"name": "Group1",
+						"type": "String"
+					},
+					{
+						"name": "Group2",
+						"type": "String"
+					},
+					{
+						"name": "Patra",
+						"type": "String"
+					},
+					{
+						"name": "RCTH",
+						"type": "String"
+					},
+					{
+						"name": "HFM reporting 2016",
+						"type": "String"
+					},
+					{
+						"name": "HFM reporting 2018",
+						"type": "String"
+					},
+					{
+						"name": "SC reporting old",
+						"type": "String"
+					},
+					{
+						"name": "SC reporting new",
+						"type": "String"
+					},
+					{
+						"name": "SC report 2022",
+						"type": "String"
+					},
+					{
+						"name": "Variance analyisis",
+						"type": "String"
+					},
+					{
+						"name": "Account nr E.6",
+						"type": "String"
+					},
+					{
+						"name": "Account E.6",
+						"type": "String"
+					},
+					{
+						"name": "Opening balance",
+						"type": "String"
+					},
+					{
+						"name": "Jan",
+						"type": "String"
+					},
+					{
+						"name": "Feb",
+						"type": "String"
+					},
+					{
+						"name": "Mar",
+						"type": "String"
+					},
+					{
+						"name": "Apr",
+						"type": "String"
+					},
+					{
+						"name": "May",
+						"type": "String"
+					},
+					{
+						"name": "Jun",
+						"type": "String"
+					},
+					{
+						"name": "Jul",
+						"type": "String"
+					},
+					{
+						"name": "Aug",
+						"type": "String"
+					},
+					{
+						"name": "Sep",
+						"type": "String"
+					},
+					{
+						"name": "Oct",
+						"type": "String"
+					},
+					{
+						"name": "Nov",
+						"type": "String"
+					},
+					{
+						"name": "Dec",
+						"type": "String"
+					},
+					{
+						"name": "YTD",
+						"type": "String"
+					},
+					{
+						"name": "Group ops reporting",
+						"type": "String"
+					},
+					{
+						"name": "empty",
+						"type": "String"
+					},
+					{
+						"name": "RCTH1",
+						"type": "String"
+					},
+					{
+						"name": "SC reporting",
+						"type": "String"
+					},
+					{
+						"name": "VIO",
+						"type": "String"
+					},
+					{
+						"name": "TER",
+						"type": "String"
+					},
+					{
+						"name": "CRO",
+						"type": "String"
+					},
+					{
+						"name": "OTH",
+						"type": "String"
+					},
+					{
+						"name": "Custom2",
+						"type": "String"
+					},
+					{
+						"name": "ICP",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT275_China_SmartSpending')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -502118,6 +503975,7 @@
 				"typeProperties": {
 					"location": {
 						"type": "FileServerLocation",
+						"fileName": "FX-Rates_RF_versions.dat",
 						"folderPath": "HFM RF"
 					},
 					"columnDelimiter": ";",
@@ -510764,13 +512622,6 @@
 							"type": "PipelineReference"
 						},
 						"parameters": {}
-					},
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT647_CFT_to_Analytics",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
 					}
 				],
 				"type": "ScheduleTrigger",
@@ -510792,8 +512643,7 @@
 				}
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_Analytics_Masterdata_Master')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT647_CFT_to_Analytics')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_Analytics_Masterdata_Master')]"
 			]
 		},
 		{
@@ -511633,6 +513483,13 @@
 							"type": "PipelineReference"
 						},
 						"parameters": {}
+					},
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT614_DAT647_CFT_to_Analytics",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
 					}
 				],
 				"type": "ScheduleTrigger",
@@ -511654,7 +513511,8 @@
 				}
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT645_AXPOS_to_Analytics')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT645_AXPOS_to_Analytics')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT647_CFT_to_Analytics')]"
 			]
 		},
 		{
@@ -512749,51 +514607,13 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/DF_DAT165_Date_Conversion')]",
+			"name": "[concat(parameters('factoryName'), '/DAT141_RF_Remove_PageBreaks')]",
 			"type": "Microsoft.DataFactory/factories/dataflows",
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"folder": {
-					"name": "INT123"
+					"name": "INT103"
 				},
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT165_Ax_POS_SQL",
-								"type": "DatasetReference"
-							},
-							"name": "source1"
-						}
-					],
-					"sinks": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT165_Ax_POS_SQL_v",
-								"type": "DatasetReference"
-							},
-							"name": "sink1"
-						}
-					],
-					"transformations": [
-						{
-							"name": "DerivedColumn1"
-						}
-					],
-					"script": "source(output(\n\t\tDate as timestamp,\n\t\t{Store number} as string,\n\t\tVisitors as double,\n\t\tContacts as double,\n\t\t{Net amount} as double,\n\t\t{Receipts Pcs} as double,\n\t\tReceipts as double,\n\t\t{Basketsize Amount} as double,\n\t\t{Basketsize Pcs} as double,\n\t\t{Hit Rate} as double,\n\t\tContact as double,\n\t\tCountry as string\n\t),\n\tallowSchemaDrift: true,\n\tvalidateSchema: false,\n\tisolationLevel: 'READ_UNCOMMITTED',\n\tformat: 'table') ~> source1\nsource1 derive(Date = toDate(toString(Date), 'yyyy-MM-dd')) ~> DerivedColumn1\nDerivedColumn1 sink(allowSchemaDrift: true,\n\tvalidateSchema: false,\n\tdeletable:false,\n\tinsertable:true,\n\tupdateable:false,\n\tupsertable:false,\n\tformat: 'table',\n\tskipDuplicateMapInputs: true,\n\tskipDuplicateMapOutputs: true,\n\terrorHandlingOption: 'stopOnFirstError') ~> sink1"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/DST_DAT165_Ax_POS_SQL')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT165_Ax_POS_SQL_v')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/dataflow1')]",
-			"type": "Microsoft.DataFactory/factories/dataflows",
-			"apiVersion": "2018-06-01",
-			"properties": {
 				"type": "MappingDataFlow",
 				"typeProperties": {
 					"sources": [
@@ -512856,6 +514676,119 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF')]",
 				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF_Filtered')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DAT141_RF_Remove_PageBreaks_FX')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"folder": {
+					"name": "INT103"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "DST_INT103_DAT141_RF_FX",
+								"type": "DatasetReference"
+							},
+							"name": "source1"
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "DST_INT103_DAT141_RF_Filtered_FX",
+								"type": "DatasetReference"
+							},
+							"name": "sink1"
+						}
+					],
+					"transformations": [
+						{
+							"name": "filter1"
+						}
+					],
+					"scriptLines": [
+						"source(output(",
+						"          {_col0_} as string,",
+						"          {_col1_} as short,",
+						"          {_col2_} as string,",
+						"          {_col3_} as string,",
+						"          {_col4_} as string,",
+						"          {_col5_} as string,",
+						"          {_col6_} as string,",
+						"          {_col7_} as string,",
+						"          {_col8_} as string,",
+						"          {_col9_} as string,",
+						"          {_col10_} as string,",
+						"          {_col11_} as string,",
+						"          {_col12_} as double,",
+						"          {_col13_} as string,",
+						"          {_col14_} as short",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false) ~> source1",
+						"source1 filter(not(isNull({_col1_}))) ~> filter1",
+						"filter1 sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     partitionFileNames:['Filtered_FX.csv'],",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     partitionBy('hash', 1)) ~> sink1"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF_FX')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT103_DAT141_RF_Filtered_FX')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DF_DAT165_Date_Conversion')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"folder": {
+					"name": "INT123"
+				},
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT165_Ax_POS_SQL",
+								"type": "DatasetReference"
+							},
+							"name": "source1"
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT165_Ax_POS_SQL_v",
+								"type": "DatasetReference"
+							},
+							"name": "sink1"
+						}
+					],
+					"transformations": [
+						{
+							"name": "DerivedColumn1"
+						}
+					],
+					"script": "source(output(\n\t\tDate as timestamp,\n\t\t{Store number} as string,\n\t\tVisitors as double,\n\t\tContacts as double,\n\t\t{Net amount} as double,\n\t\t{Receipts Pcs} as double,\n\t\tReceipts as double,\n\t\t{Basketsize Amount} as double,\n\t\t{Basketsize Pcs} as double,\n\t\t{Hit Rate} as double,\n\t\tContact as double,\n\t\tCountry as string\n\t),\n\tallowSchemaDrift: true,\n\tvalidateSchema: false,\n\tisolationLevel: 'READ_UNCOMMITTED',\n\tformat: 'table') ~> source1\nsource1 derive(Date = toDate(toString(Date), 'yyyy-MM-dd')) ~> DerivedColumn1\nDerivedColumn1 sink(allowSchemaDrift: true,\n\tvalidateSchema: false,\n\tdeletable:false,\n\tinsertable:true,\n\tupdateable:false,\n\tupsertable:false,\n\tformat: 'table',\n\tskipDuplicateMapInputs: true,\n\tskipDuplicateMapOutputs: true,\n\terrorHandlingOption: 'stopOnFirstError') ~> sink1"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DST_DAT165_Ax_POS_SQL')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT165_Ax_POS_SQL_v')]"
 			]
 		}
 	]
