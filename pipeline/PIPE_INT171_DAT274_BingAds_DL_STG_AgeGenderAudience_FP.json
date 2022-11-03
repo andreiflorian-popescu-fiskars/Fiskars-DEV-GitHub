@@ -3,9 +3,16 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Copy data1",
+				"name": "DL to STG",
 				"type": "Copy",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Truncate Staging Table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -15,7 +22,98 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						},
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
 					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT274_BingAds_Report",
+						"type": "DatasetReference",
+						"parameters": {
+							"load_year": {
+								"value": "@pipeline().parameters.load_year",
+								"type": "Expression"
+							},
+							"load_month": {
+								"value": "@pipeline().parameters.load_month",
+								"type": "Expression"
+							},
+							"load_day": {
+								"value": "@pipeline().parameters.load_day",
+								"type": "Expression"
+							},
+							"report_name": {
+								"value": "@variables('report_name')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT274_BingAds_Report",
+						"type": "DatasetReference",
+						"parameters": {
+							"report_name": {
+								"value": "@variables('report_name')",
+								"type": "Expression"
+							}
+						}
+					}
+				]
+			},
+			{
+				"name": "Truncate Staging Table",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_TruncateTable]",
+					"storedProcedureParameters": {
+						"SchemaName": {
+							"value": "stg_bing_ads",
+							"type": "String"
+						},
+						"TableName": {
+							"value": {
+								"value": "@concat('DAT274_BingAds_', variables('report_name'))",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
 				}
 			}
 		],
@@ -31,6 +129,12 @@
 			},
 			"load_day": {
 				"type": "string"
+			}
+		},
+		"variables": {
+			"report_name": {
+				"type": "String",
+				"defaultValue": "AgeGenderAudience"
 			}
 		},
 		"folder": {
