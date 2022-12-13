@@ -7,7 +7,14 @@
 				"name": "Copy-in file Retailer Exclusion Items",
 				"description": "copies file (Binary) to Data Lake.\n\n",
 				"type": "Copy",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Copy-in files-Excel to DataLake",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.01:00:00",
 					"retry": 0,
@@ -385,8 +392,350 @@
 						}
 					}
 				]
+			},
+			{
+				"name": "read dynamic control table - excldItms",
+				"description": "reads Excel row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'excldItms'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "stg_pos",
+							"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "Set variable vSourceExcelPath",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - excldItms",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vExcludedItemsSrcPath",
+					"value": {
+						"value": "@activity('read dynamic control table - excldItms').output.firstRow.Str02",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Delete old Excel files",
+				"description": "Delete old files from Data Lake Excel folder.",
+				"type": "Delete",
+				"dependsOn": [
+					{
+						"activity": "Set variable vSourceExcelPath",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vDataLakeExcelPath",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsExcelFileName",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vDataLakeExcelPath_copy3",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vDataLakeExcelPath_copy4",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vDataLakeExcelPath_copy6",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vDataLakeExcelPath_copy5",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolder": {
+								"value": "@variables('vDataLakeExcelPath')",
+								"type": "Expression"
+							}
+						}
+					},
+					"enableLogging": false,
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": false,
+						"wildcardFileName": "*.xls*",
+						"enablePartitionDiscovery": false
+					}
+				}
+			},
+			{
+				"name": "Copy-in files-Excel to DataLake",
+				"description": "Copies Excel files to Data Lake (BIN)\n",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Delete old Excel files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "FileServerReadSettings",
+							"recursive": false,
+							"wildcardFileName": "*.xls*",
+							"deleteFilesAfterCompletion": false
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings"
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false,
+					"enableSkipIncompatibleRow": false,
+					"skipErrorFile": {
+						"fileMissing": false,
+						"dataInconsistency": false
+					},
+					"validateDataConsistency": true
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolderPath": {
+								"value": "@variables('vFileServerSrcExcelPath')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolder": {
+								"value": "@variables('vDataLakeExcelPath')",
+								"type": "Expression"
+							}
+						}
+					}
+				]
+			},
+			{
+				"name": "Set variable vDataLakeExcelPath",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - excldItms",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vExcludedItemsDataLakePath",
+					"value": {
+						"value": "@activity('read dynamic control table - excldItms').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsExcelFileName",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - excldItms",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vExcludedItemsExcelFileName",
+					"value": {
+						"value": "@activity('read dynamic control table - excldItms').output.firstRow.Str10",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vDataLakeExcelPath_copy3",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - excldItms",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vExcludedItemsSrcPath",
+					"value": {
+						"value": "@activity('read dynamic control table - excldItms').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vDataLakeExcelPath_copy4",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - excldItms",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vExcludedItemsSrcPath",
+					"value": {
+						"value": "@activity('read dynamic control table - excldItms').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vDataLakeExcelPath_copy5",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - excldItms",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vExcludedItemsSrcPath",
+					"value": {
+						"value": "@activity('read dynamic control table - excldItms').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vDataLakeExcelPath_copy6",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - excldItms",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vExcludedItemsSrcPath",
+					"value": {
+						"value": "@activity('read dynamic control table - excldItms').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
 			}
 		],
+		"variables": {
+			"vExcludedItemsSrcPath": {
+				"type": "String"
+			},
+			"vExcludedItemsDataLakePath": {
+				"type": "String"
+			},
+			"vExcludedItemsExcelFileName": {
+				"type": "String"
+			},
+			"vExcludedItemsExcelSheetName": {
+				"type": "String"
+			},
+			"vExcludedItemsExcelRange": {
+				"type": "String"
+			},
+			"vExcludedItemsExcelSchema": {
+				"type": "String"
+			},
+			"vExcludedItemsExcelTableName": {
+				"type": "String"
+			}
+		},
 		"annotations": []
 	}
 }
