@@ -7,14 +7,7 @@
 				"name": "run the SaveRunning SP",
 				"description": "run the SP that saves Detail rows to Running table",
 				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "Set variable SPName_DoExtraCleansing",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
 					"timeout": "0.01:00:00",
 					"retry": 0,
@@ -35,29 +28,8 @@
 				}
 			},
 			{
-				"name": "Set variable SPName_DoExtraCleansing",
-				"description": "Grab stored Proc name",
-				"type": "SetVariable",
-				"dependsOn": [
-					{
-						"activity": "read dynamic control table - SvRunng",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"variableName": "vSPName_SaveRunning",
-					"value": {
-						"value": "@activity('read dynamic control table - SvRunng').output.firstRow.Str09",
-						"type": "Expression"
-					}
-				}
-			},
-			{
-				"name": "read dynamic control table - SvRunng",
-				"description": "reads 'SvRunng' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+				"name": "PreInterim List",
+				"description": "Gets list of detail filenames for the following \"ForEach\" loop.",
 				"type": "Lookup",
 				"dependsOn": [],
 				"policy": {
@@ -71,24 +43,59 @@
 				"typeProperties": {
 					"source": {
 						"type": "SqlDWSource",
-						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'SvRunng'\n",
+						"sqlReaderQuery": "SELECT \n[FileName]\n,[RetailerInfoID]\n,[DestinationTableName]\n,[RetailerName]\n,[RetailerDateID]\nFROM [pos].[DAT637_POS_PreInterim_List_01]\norder by\n[FileName],\n[RetailerInfoID],\n[DestinationTableName],\n[RetailerDateID]\n",
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
 					"dataset": {
-						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-						"type": "DatasetReference",
-						"parameters": {
-							"pTheSchema": "stg_pos",
-							"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-						}
+						"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+						"type": "DatasetReference"
 					},
-					"firstRowOnly": true
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach filename",
+				"description": "Loop through PreIterim List",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "PreInterim List",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('PreInterim List').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Set variable ID",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "vTEST_ID",
+								"value": {
+									"value": "@activity('PreInterim List').output.RetailerInfoID",
+									"type": "Expression"
+								}
+							}
+						}
+					]
 				}
 			}
 		],
 		"variables": {
 			"vSPName_SaveRunning": {
+				"type": "String"
+			},
+			"vTEST_ID": {
 				"type": "String"
 			}
 		},
