@@ -202,7 +202,7 @@
 				"type": "Lookup",
 				"dependsOn": [
 					{
-						"activity": "Switch1",
+						"activity": "Adhoc OR Weekly Switch",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -297,11 +297,11 @@
 				}
 			},
 			{
-				"name": "Switch1",
+				"name": "Adhoc OR Weekly Switch",
 				"type": "Switch",
 				"dependsOn": [
 					{
-						"activity": "Check the template for adhoc runs and extract the info",
+						"activity": "NBO pipeline construction",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -315,10 +315,10 @@
 					},
 					"cases": [
 						{
-							"value": "normal",
+							"value": "weekly",
 							"activities": [
 								{
-									"name": "Load normal OR special configuration",
+									"name": "Load normal configuration",
 									"type": "DatabricksNotebook",
 									"dependsOn": [],
 									"policy": {
@@ -330,7 +330,17 @@
 									},
 									"userProperties": [],
 									"typeProperties": {
-										"notebookPath": "/Notebooks/INT149/DAT7001/DAT7001_D2C_NBO_pipeline_config"
+										"notebookPath": "/Notebooks/INT149/DAT7001/DAT7001_D2C_NBO_pipeline_config",
+										"baseParameters": {
+											"training_tuning_steps": "5",
+											"n_recommendations": "4",
+											"n_neighbours": "30",
+											"run_type": "weekly",
+											"exclusion_list": "[]",
+											"inclusion_list": "[]",
+											"brand": " ",
+											"location_group": " "
+										}
 									},
 									"linkedServiceName": {
 										"referenceName": "LS_DATABRICKS_01",
@@ -340,48 +350,88 @@
 							]
 						},
 						{
-							"value": "special"
-						}
-					]
-				}
-			},
-			{
-				"name": "Check the template for adhoc runs and extract the info",
-				"type": "IfCondition",
-				"dependsOn": [
-					{
-						"activity": "NBO pipeline construction",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"expression": {
-						"value": "@equals(pipeline().parameters.run_type, 'adhoc')",
-						"type": "Expression"
-					},
-					"ifTrueActivities": [
-						{
-							"name": "Check template and extract info",
-							"type": "DatabricksNotebook",
-							"dependsOn": [],
-							"policy": {
-								"timeout": "0.12:00:00",
-								"retry": 0,
-								"retryIntervalInSeconds": 30,
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"notebookPath": "/Notebooks/INT149/DAT7001/INT149_D2C_NBO_special_verifyTemplate"
-							},
-							"linkedServiceName": {
-								"referenceName": "LS_DATABRICKS_01",
-								"type": "LinkedServiceReference"
-							}
+							"value": "adhoc",
+							"activities": [
+								{
+									"name": "Check template and extract info_copy1",
+									"type": "DatabricksNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT149/DAT7001/INT149_D2C_NBO_special_verifyTemplate",
+										"baseParameters": {
+											"logic_app_run_id": {
+												"value": "@pipeline().parameters.logic_app_run_id",
+												"type": "Expression"
+											},
+											"variable_locations": "{\n  \"email\" : \"D4\",\n  \"n_recommendations\" : \"D9\",\n  \"brand\" : \"D11\",\n  \"group\" : \"D13\"\n}"
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Load special configuration",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "Check template and extract info_copy1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT149/DAT7001/DAT7001_D2C_NBO_pipeline_config",
+										"baseParameters": {
+											"training_tuning_steps": "5",
+											"n_recommendations": {
+												"value": "@string(activity('Check template and extract info').output.runOutput.n_recommendations)",
+												"type": "Expression"
+											},
+											"n_neighbours": "30",
+											"run_type": "adhoc",
+											"exclusion_list": {
+												"value": "@string(activity('Check template and extract info').output.runOutput.exclusion_list)",
+												"type": "Expression"
+											},
+											"inclusion_list": {
+												"value": "@string(activity('Check template and extract info').output.runOutput.inclusion_list)",
+												"type": "Expression"
+											},
+											"brand": {
+												"value": "@activity('Check template and extract info').output.runOutput.brand",
+												"type": "Expression"
+											},
+											"location_group": {
+												"value": "@activity('Check template and extract info').output.runOutput.group",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
 						}
 					]
 				}
@@ -390,7 +440,11 @@
 		"parameters": {
 			"run_type": {
 				"type": "string",
-				"defaultValue": "normal"
+				"defaultValue": "weekly"
+			},
+			"logic_app_run_id": {
+				"type": "string",
+				"defaultValue": "9123456789"
 			}
 		},
 		"variables": {
