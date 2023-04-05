@@ -1,0 +1,77 @@
+{
+	"name": "dataflow1",
+	"properties": {
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "SRC_DAT288_Emissions",
+						"type": "DatasetReference"
+					},
+					"name": "source1"
+				}
+			],
+			"sinks": [],
+			"transformations": [
+				{
+					"name": "SplitQuestionIdsToArray"
+				},
+				{
+					"name": "RenameColumnsWithoutSpaces"
+				},
+				{
+					"name": "ExplodeQuestionsIdsAsNewRows"
+				},
+				{
+					"name": "CreateID"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          Year as string,",
+				"          YearMonth as string,",
+				"          Unit as string,",
+				"          {Location id} as string,",
+				"          {Metric Group} as string,",
+				"          {Metric sub-category} as string,",
+				"          {Actual metric} as string,",
+				"          Value as string,",
+				"          {Question ID} as string",
+				"     ),",
+				"     allowSchemaDrift: false,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> source1",
+				"CreateID derive(QuestionID = split(QuestionID, ',')) ~> SplitQuestionIdsToArray",
+				"source1 select(mapColumn(",
+				"          Year,",
+				"          YearMonth,",
+				"          Unit,",
+				"          LocationId = {Location id},",
+				"          MetricGroup = {Metric Group},",
+				"          {MetricSub-category} = {Metric sub-category},",
+				"          ActualMetric = {Actual metric},",
+				"          Value,",
+				"          QuestionID = {Question ID}",
+				"     ),",
+				"     skipDuplicateMapInputs: false,",
+				"     skipDuplicateMapOutputs: false) ~> RenameColumnsWithoutSpaces",
+				"SplitQuestionIdsToArray foldDown(unroll(QuestionID),",
+				"     mapColumn(",
+				"          Year,",
+				"          YearMonth,",
+				"          Unit,",
+				"          {Location id} = LocationId,",
+				"          {Metric Group} = MetricGroup,",
+				"          {Metric sub-category} = {MetricSub-category},",
+				"          {Actual metric} = ActualMetric,",
+				"          Value,",
+				"          QuestionID",
+				"     ),",
+				"     skipDuplicateMapInputs: false,",
+				"     skipDuplicateMapOutputs: false) ~> ExplodeQuestionsIdsAsNewRows",
+				"RenameColumnsWithoutSpaces derive(AnswerId = md5(YearMonth,LocationId)) ~> CreateID"
+			]
+		}
+	}
+}
