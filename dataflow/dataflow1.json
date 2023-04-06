@@ -10,6 +10,16 @@
 						"type": "DatasetReference"
 					},
 					"name": "EmmisionsPerSite"
+				},
+				{
+					"dataset": {
+						"referenceName": "SRC_DAT288_Emissions_per_type",
+						"type": "DatasetReference"
+					},
+					"name": "source1"
+				},
+				{
+					"name": "source2"
 				}
 			],
 			"sinks": [
@@ -19,6 +29,13 @@
 						"type": "DatasetReference"
 					},
 					"name": "sink1"
+				},
+				{
+					"dataset": {
+						"referenceName": "DST_DAT_286_STG",
+						"type": "DatasetReference"
+					},
+					"name": "sink2"
 				}
 			],
 			"transformations": [
@@ -39,6 +56,24 @@
 				},
 				{
 					"name": "derivedColumn1"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "flatten1"
+				},
+				{
+					"name": "cast1"
+				},
+				{
+					"name": "derivedColumn4"
 				}
 			],
 			"scriptLines": [
@@ -56,6 +91,20 @@
 				"     allowSchemaDrift: false,",
 				"     validateSchema: false,",
 				"     ignoreNoFilesFound: false) ~> EmmisionsPerSite",
+				"source(output(",
+				"          Year as string,",
+				"          YearMonth as date 'yyyy-MM',",
+				"          {Metric Group} as string,",
+				"          {Metric sub-category} as string,",
+				"          {Actual metric} as string,",
+				"          Value as double,",
+				"          {Question ID} as string",
+				"     ),",
+				"     allowSchemaDrift: false,",
+				"     validateSchema: false,",
+				"     ignoreNoFilesFound: false) ~> source1",
+				"source(allowSchemaDrift: true,",
+				"     validateSchema: false) ~> source2",
 				"DataSource derive(QuestionID = split(QuestionID, ',')) ~> SplitQuestionIdsToArray",
 				"EmmisionsPerSite select(mapColumn(",
 				"          Year,",
@@ -85,12 +134,43 @@
 				"     ),",
 				"     skipDuplicateMapInputs: false,",
 				"     skipDuplicateMapOutputs: false) ~> ExplodeQuestionsIdsAsNewRows",
-				"RenameColumnsWithoutSpaces derive(DataSource = 'Emission_Excel') ~> DataSource",
+				"RenameColumnsWithoutSpaces derive(DataSource = 'Emission_Excel_per_site') ~> DataSource",
 				"ExplodeQuestionsIdsAsNewRows cast(output(",
 				"          QuestionID as integer",
 				"     ),",
 				"     errors: true) ~> QuestionIdsToIntegers",
 				"QuestionIdsToIntegers derive(AnswerId = md5(YearMonth, {Location id}, {Actual metric}, QuestionID)) ~> derivedColumn1",
+				"source1 select(mapColumn(",
+				"          Year,",
+				"          YearMonth,",
+				"          MetricGroup = {Metric Group},",
+				"          {MetricSub-category} = {Metric sub-category},",
+				"          ActualMetric = {Actual metric},",
+				"          Value,",
+				"          QuestionID = {Question ID}",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 derive(DataSource = 'Emission_Excel_per_type') ~> derivedColumn2",
+				"derivedColumn2 derive(QuestionID = split(QuestionID, ',')) ~> derivedColumn3",
+				"derivedColumn3 foldDown(unroll(QuestionID),",
+				"     mapColumn(",
+				"          Year,",
+				"          YearMonth,",
+				"          MetricGroup,",
+				"          {MetricSub-category},",
+				"          ActualMetric,",
+				"          Value,",
+				"          QuestionID,",
+				"          DataSource",
+				"     ),",
+				"     skipDuplicateMapInputs: false,",
+				"     skipDuplicateMapOutputs: false) ~> flatten1",
+				"flatten1 cast(output(",
+				"          QuestionID as integer",
+				"     ),",
+				"     errors: true) ~> cast1",
+				"cast1 derive(AnswerId = md5(YearMonth, ActualMetric, QuestionID)) ~> derivedColumn4",
 				"derivedColumn1 sink(allowSchemaDrift: false,",
 				"     validateSchema: false,",
 				"     input(",
@@ -162,7 +242,78 @@
 				"          category_name = {Metric sub-category},",
 				"          data_source = DataSource,",
 				"          location_id = {Location id}",
-				"     )) ~> sink1"
+				"     )) ~> sink1",
+				"derivedColumn4 sink(allowSchemaDrift: false,",
+				"     validateSchema: false,",
+				"     input(",
+				"          report_type as string,",
+				"          report_id as string,",
+				"          question_id as integer,",
+				"          match_question_id as integer,",
+				"          question as string,",
+				"          answer_id as string,",
+				"          answer_choice_id as integer,",
+				"          answer_type as string,",
+				"          report_filter_date as timestamp,",
+				"          answer as string,",
+				"          answer_as_float as double,",
+				"          answer_updated_at as timestamp,",
+				"          is_question_required as boolean,",
+				"          status as string,",
+				"          report_deadline as timestamp,",
+				"          report_created_at as timestamp,",
+				"          position as integer,",
+				"          category_id as integer,",
+				"          category_name as string,",
+				"          category_parent_id as integer,",
+				"          category_parent_name as string,",
+				"          category_requires_follow_up_actions as boolean,",
+				"          category_assignees_field_name as string,",
+				"          category_default_deadline_interval as string,",
+				"          question_group_id as integer,",
+				"          question_group_name as string,",
+				"          place_name as string,",
+				"          location_id as integer,",
+				"          ba as string,",
+				"          facility_type as string,",
+				"          location as string,",
+				"          region as string,",
+				"          site as string,",
+				"          audit_number as integer,",
+				"          audit_completed_at as timestamp,",
+				"          audit_inspection_date as timestamp,",
+				"          audit_inspector_id as integer,",
+				"          audit_last_observation_number as integer,",
+				"          audit_max_points as double,",
+				"          audit_points as double,",
+				"          audit_score as double,",
+				"          audit_published_at as timestamp,",
+				"          audit_open_at as timestamp,",
+				"          observation_occurred_at as timestamp,",
+				"          observation_closed_at as timestamp,",
+				"          observation_observation_number as string,",
+				"          observation_updated_at as timestamp,",
+				"          observation_audit_id as string,",
+				"          observation_audit_question_id as integer,",
+				"          data_source as string",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     format: 'table',",
+				"     staged: false,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          match_question_id = QuestionID,",
+				"          question = ActualMetric,",
+				"          answer_id = AnswerId,",
+				"          report_filter_date = YearMonth,",
+				"          answer = Value,",
+				"          answer_as_float = Value,",
+				"          category_name = {MetricSub-category},",
+				"          data_source = DataSource",
+				"     )) ~> sink2"
 			]
 		}
 	}
