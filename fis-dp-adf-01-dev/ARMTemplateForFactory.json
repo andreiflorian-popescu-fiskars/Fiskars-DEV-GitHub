@@ -281109,7 +281109,7 @@
 				"parameters": {
 					"run_type": {
 						"type": "string",
-						"defaultValue": "adhoc"
+						"defaultValue": "weekly"
 					},
 					"logic_app_run_id": {
 						"type": "string",
@@ -341249,6 +341249,12 @@
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
+								"activity": "TriggerTableauOnlineRefreshSC",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
 								"activity": "TriggerTableauOnlineRefresh",
 								"dependencyConditions": [
 									"Succeeded"
@@ -341636,6 +341642,59 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Wait 30 min for the first refresh to finish",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "usp_DAT616_HFM_RF_PNL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1800
+						}
+					},
+					{
+						"name": "TriggerTableauOnlineRefreshSC",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Wait 30 min for the first refresh to finish",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+							"baseParameters": {
+								"name": {
+									"value": "@pipeline().parameters.name_sc",
+									"type": "Expression"
+								},
+								"project_name": {
+									"value": "@pipeline().parameters.project_name_sc",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"policy": {
@@ -341650,6 +341709,14 @@
 					"project_name": {
 						"type": "string",
 						"defaultValue": "Certified Data Sources"
+					},
+					"name_sc": {
+						"type": "string",
+						"defaultValue": "BPM Smart Spending 1.5_SupplyChain"
+					},
+					"project_name_sc": {
+						"type": "string",
+						"defaultValue": "Draft Data Sources"
 					}
 				},
 				"folder": {
@@ -350861,6 +350928,95 @@
 								"type": "Expression"
 							}
 						}
+					},
+					{
+						"name": "Copy Redant Product",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Set Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select * from [redant].[DAT641_Redant_Product] where DetailsIsProductAGiftCard = 'true'",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT641_Redant_Product",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT641_RedantProduct",
+								"type": "DatasetReference",
+								"parameters": {
+									"load_year": {
+										"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+										"type": "Expression"
+									},
+									"load_month": {
+										"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+										"type": "Expression"
+									},
+									"load_day": {
+										"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+										"type": "Expression"
+									},
+									"data_year": {
+										"value": "@variables('data_year')",
+										"type": "Expression"
+									},
+									"data_month": {
+										"value": "@if(lessOrEquals(length(variables('data_month')),1),concat('0',variables('data_month')),variables('data_month'))",
+										"type": "Expression"
+									}
+								}
+							}
+						]
 					}
 				],
 				"policy": {
@@ -350892,7 +351048,9 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT641_Redant_OrderLine')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT641_RedantOrderLines')]"
+				"[concat(variables('factoryId'), '/datasets/DST_DAT641_RedantOrderLines')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT641_Redant_Product')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT641_RedantProduct')]"
 			]
 		},
 		{
@@ -443635,6 +443793,58 @@
 						"type": "AzureBlobFSLocation",
 						"fileName": {
 							"value": "@concat('DAT641_Redant_Orderline_',dataset().data_month,dataset().data_year,'_',dataset().load_day,dataset().load_month,dataset().load_year,'.csv')",
+							"type": "Expression"
+						},
+						"folderPath": "DAT641",
+						"fileSystem": "outbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT641_RedantProduct')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"load_year": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_day": {
+						"type": "string"
+					},
+					"data_year": {
+						"type": "string"
+					},
+					"data_month": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT613"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@concat('DAT641_Redant_Product_',dataset().data_month,dataset().data_year,'_',dataset().load_day,dataset().load_month,dataset().load_year,'.csv')",
 							"type": "Expression"
 						},
 						"folderPath": "DAT641",
@@ -552310,6 +552520,30 @@
 				"typeProperties": {
 					"schema": "redant",
 					"table": "DAT641_Redant_OrderLine"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT641_Redant_Product')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT613"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "redant",
+					"table": "DAT641_Redant_Product"
 				}
 			},
 			"dependsOn": [
