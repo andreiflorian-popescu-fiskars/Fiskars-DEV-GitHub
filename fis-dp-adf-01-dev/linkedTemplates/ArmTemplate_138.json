@@ -13,6 +13,361 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT152_DAT258_Cookiebot_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Run Cookiebot Data Loading Notebooks",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Set load year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT152_DAT258_Cookiebot_Notebook_Master",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"consent_start_date": {
+									"value": "@variables('request_start_date')",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@variables('request_end_date')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set load year",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Set request start date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load month",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Set request start date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load day",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Set request start date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Cookiebot DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Run Cookiebot Data Loading Notebooks",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT152_DAT258_Cookiebot_Copy_DL_STG",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"concent_folder_path": "DAT258/CookieConsent"
+							}
+						}
+					},
+					{
+						"name": "Cookiebot STG to RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cookiebot DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT152_DAT258_Cookiebot_Copy_STG_RAW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Set request end date",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "request_end_date",
+							"value": {
+								"value": "@if(equals(pipeline().parameters.request_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.request_end_date)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set request start date",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Set request end date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "request_start_date",
+							"value": {
+								"value": "@adddays(if(equals(pipeline().parameters.request_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.request_end_date),mul(-1, pipeline().parameters.request_num_days))",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"request_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"request_num_days": {
+						"type": "int",
+						"defaultValue": 6
+					}
+				},
+				"variables": {
+					"load_year": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_day": {
+						"type": "String"
+					},
+					"request_start_date": {
+						"type": "String"
+					},
+					"request_end_date": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT152"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT153_DAT269_SAPCX_Unarchive')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "generate dates array",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0,pipeline().parameters.restore_num_days)",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Append date",
+									"type": "AppendVariable",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "restore_dates_array",
+										"value": {
+											"value": "@adddays(pipeline().parameters.restore_end_date,mul(item(),-1))",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "unarchive selected date range",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "generate dates array",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('restore_dates_array')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "PIPE_INT153_DAT269_SAPCX_Master",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT153_DAT269_SAPCX_Master",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_year": {
+												"value": "@split(split(item(), 'T')[0],'-')[0]",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@split(split(item(), 'T')[0],'-')[1]",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@split(split(item(), 'T')[0],'-')[2]",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"restore_end_date": {
+						"type": "string"
+					},
+					"restore_num_days": {
+						"type": "int"
+					}
+				},
+				"variables": {
+					"restore_dates_array": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "INT153/unarchiving and multi-run"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_InitialLoad_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -4992,78 +5347,6 @@
 							],
 							"hours": [
 								0
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0030_INT121_Salesforce_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT121_Load_Salesforce_Data",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-01-25T07:15:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								0
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0200_INT103_HFM_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT103_Load_From_FileShare_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2020-05-08T14:32:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								2
 							]
 						}
 					}
