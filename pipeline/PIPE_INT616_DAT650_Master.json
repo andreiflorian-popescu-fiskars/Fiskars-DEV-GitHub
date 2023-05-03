@@ -131,7 +131,7 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "usp_DAT650_BCC_Fact",
+						"activity": "CheckIfTodayIsFinnishHoliday",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -188,8 +188,125 @@
 					},
 					"waitOnCompletion": true
 				}
+			},
+			{
+				"name": "Lookup_Finnish_Holidays",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "usp_DAT650_BCC_Fact",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"dataset": {
+						"referenceName": "SRC_DAT650_FinnishDays",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "CheckIfTodayIsFinnishHoliday",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup_Finnish_Holidays",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Check if current date is WD8",
+							"type": "IfCondition",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@equals(formatDateTime(item().WD8_BCC, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "TriggerTableauOnlineRefresh",
+										"type": "DatabricksNotebook",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+											"baseParameters": {
+												"name": {
+													"value": "@pipeline().parameters.name",
+													"type": "Expression"
+												},
+												"project_name": {
+													"value": "@pipeline().parameters.project_name",
+													"type": "Expression"
+												}
+											}
+										},
+										"linkedServiceName": {
+											"referenceName": "LS_DATABRICKS_01",
+											"type": "LinkedServiceReference"
+										}
+									}
+								]
+							}
+						}
+					]
+				}
 			}
 		],
+		"parameters": {
+			"name": {
+				"type": "string"
+			},
+			"project_name": {
+				"type": "string"
+			}
+		},
+		"variables": {
+			"is_current_date": {
+				"type": "Boolean"
+			}
+		},
 		"folder": {
 			"name": "INT616/Master Pipelines"
 		},
