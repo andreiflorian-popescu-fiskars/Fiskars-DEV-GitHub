@@ -127,8 +127,28 @@
 				}
 			},
 			{
-				"name": "End Audit",
-				"type": "SqlServerStoredProcedure",
+				"name": "PIPE_INT616_DAT650_Royalties",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "PIPE_INT616_DAT650_DW_FO",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT616_DAT650_Royalties",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Lookup_Finnish_Holidays",
+				"type": "Lookup",
 				"dependsOn": [
 					{
 						"activity": "usp_DAT650_BCC_Fact",
@@ -138,7 +158,111 @@
 					}
 				],
 				"policy": {
-					"timeout": "7.00:00:00",
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"dataset": {
+						"referenceName": "SRC_DAT650_FinnishDays",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "CheckIfTodayIsFinnishHoliday",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup_Finnish_Holidays",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Check if current date is WD8",
+							"type": "IfCondition",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@equals(formatDateTime(item().WD8_BCC, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "TriggerTableauOnlineRefresh",
+										"type": "DatabricksNotebook",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+											"baseParameters": {
+												"name": {
+													"value": "@pipeline().parameters.name",
+													"type": "Expression"
+												},
+												"project_name": {
+													"value": "@pipeline().parameters.project_name",
+													"type": "Expression"
+												}
+											}
+										},
+										"linkedServiceName": {
+											"referenceName": "LS_DATABRICKS_01",
+											"type": "LinkedServiceReference"
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "CheckIfTodayIsFinnishHoliday",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:05:00",
 					"retry": 0,
 					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
@@ -168,28 +292,23 @@
 					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 					"type": "LinkedServiceReference"
 				}
-			},
-			{
-				"name": "PIPE_INT616_DAT650_Royalties",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "PIPE_INT616_DAT650_DW_FO",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT616_DAT650_Royalties",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
 			}
 		],
+		"parameters": {
+			"name": {
+				"type": "string",
+				"defaultValue": "BPM Data Source BCC 1.0 PRD"
+			},
+			"project_name": {
+				"type": "string",
+				"defaultValue": "Certified Data Sources"
+			}
+		},
+		"variables": {
+			"is_current_date": {
+				"type": "Boolean"
+			}
+		},
 		"folder": {
 			"name": "INT616/Master Pipelines"
 		},
