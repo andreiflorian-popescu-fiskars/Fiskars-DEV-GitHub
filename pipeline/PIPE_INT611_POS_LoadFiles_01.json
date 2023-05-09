@@ -57,7 +57,14 @@
 			{
 				"name": "usp_EndAudit",
 				"type": "SqlServerStoredProcedure",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Execute Pipeline1",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.00:10:00",
 					"retry": 0,
@@ -89,8 +96,78 @@
 					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 					"type": "LinkedServiceReference"
 				}
+			},
+			{
+				"name": "Execute Pipeline1",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_POS_LoadFiles_MAIN_ETL_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "send error email",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Execute Pipeline1",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"url": "https://prod-06.centralus.logic.azure.com:443/workflows/48255e85480d49a7a85f02732aa0d291/triggers/request/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Frequest%2Frun&sv=1.0&sig=aBUmz2q9N5jGrwRRPYTkeOINQ2sWYrIoO5M28QR0F8s",
+					"method": "POST",
+					"body": {
+						"value": "{\n\"title\":\"Message from Azure Data Factory\",\n\"message\":\"POS load error!\",\n\"color\" :\"Red\",\n\"datafactoryName\":\"@{pipeline().DataFactory}\",\n\"pipelineName\":\"@{pipeline().Pipeline}\",\n\"pipelineRunId\":\"@{pipeline().RunId}\",\n\"time\":\"@{utcnow()}\",\n\"recipient\":\"JGene.Beljaeff@fiskars.com\"\n}\n",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Wait dummy on-skipped",
+				"type": "Wait",
+				"dependsOn": [
+					{
+						"activity": "usp_EndAudit",
+						"dependencyConditions": [
+							"Skipped"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitTimeInSeconds": 1
+				}
 			}
 		],
+		"concurrency": 1,
+		"policy": {
+			"elapsedTimeMetric": {
+				"duration": "0.00:30:00"
+			}
+		},
 		"folder": {
 			"name": "INT611/Master Pipelines"
 		},
