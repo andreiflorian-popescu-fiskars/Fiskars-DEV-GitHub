@@ -342073,33 +342073,6 @@
 						}
 					},
 					{
-						"name": "POS COPA",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT609_DAT654_SAP_Refresh",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT644_POS_COPA_SubTotals]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
 						"name": "usp_StartAudit",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [],
@@ -342241,12 +342214,6 @@
 						"dependsOn": [
 							{
 								"activity": "PIPE_INT609_DAT654_SAP_Open_Orders",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "POS COPA",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -358901,8 +358868,29 @@
 						}
 					},
 					{
-						"name": "End Audit",
-						"type": "SqlServerStoredProcedure",
+						"name": "PIPE_INT616_DAT650_Royalties",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT616_DAT650_DW_FO",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT616_DAT650_Royalties",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Lookup_Finnish_Holidays",
+						"type": "Lookup",
 						"dependsOn": [
 							{
 								"activity": "usp_DAT650_BCC_Fact",
@@ -358912,7 +358900,112 @@
 							}
 						],
 						"policy": {
-							"timeout": "7.00:00:00",
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT650_FinnishDays",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "CheckIfTodayIsFinnishHoliday",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_Finnish_Holidays",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Check if current date is WD8",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD8_BCC, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "TriggerTableauOnlineRefresh",
+												"type": "DatabricksNotebook",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "0.12:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+													"baseParameters": {
+														"name": {
+															"value": "@pipeline().parameters.name",
+															"type": "Expression"
+														},
+														"project_name": {
+															"value": "@pipeline().parameters.project_name",
+															"type": "Expression"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_DATABRICKS_01",
+													"type": "LinkedServiceReference"
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CheckIfTodayIsFinnishHoliday",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
 							"retry": 0,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
@@ -358942,32 +359035,26 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
-					},
-					{
-						"name": "PIPE_INT616_DAT650_Royalties",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT616_DAT650_DW_FO",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT616_DAT650_Royalties",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {},
 					"cancelAfter": {}
+				},
+				"parameters": {
+					"name": {
+						"type": "string",
+						"defaultValue": "BPM Data Source BCC 1.0 PRD"
+					},
+					"project_name": {
+						"type": "string",
+						"defaultValue": "Certified Data Sources"
+					}
+				},
+				"variables": {
+					"is_current_date": {
+						"type": "Boolean"
+					}
 				},
 				"folder": {
 					"name": "INT616/Master Pipelines"
@@ -358979,7 +359066,9 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT616_DAT650_HFM_ALLOCS')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT616_DAT650_Royalties')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT616_DAT650_Royalties')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT650_FinnishDays')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
 			]
 		},
 		{
@@ -559250,6 +559339,68 @@
 					},
 					{
 						"name": "ROAS",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT650_FinnishDays')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "finnish holidays 2023.csv",
+						"folderPath": "DAT650",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Months 2023",
+						"type": "String"
+					},
+					{
+						"name": "PUBLIC HOLIDAYS 2023 (FINLAND)",
+						"type": "String"
+					},
+					{
+						"name": "falling on",
+						"type": "String"
+					},
+					{
+						"name": "what",
+						"type": "String"
+					},
+					{
+						"name": "WD2_Aging",
+						"type": "String"
+					},
+					{
+						"name": "WD8_BCC",
+						"type": "String"
+					},
+					{
+						"name": "Prop_6",
+						"type": "String"
+					},
+					{
+						"name": "a 8a zi lucratoare a fiecarei luni luand in considerare Finjish bank holidays DAR si wknds",
 						"type": "String"
 					}
 				]
