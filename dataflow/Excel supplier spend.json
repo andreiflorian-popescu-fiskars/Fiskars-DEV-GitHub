@@ -13,7 +13,23 @@
 				}
 			],
 			"sinks": [],
-			"transformations": [],
+			"transformations": [
+				{
+					"name": "SplitLocatioIids"
+				},
+				{
+					"name": "RenamingColumns"
+				},
+				{
+					"name": "AddDataSource"
+				},
+				{
+					"name": "devideSpend"
+				},
+				{
+					"name": "FlattenLocationIds"
+				}
+			],
 			"scriptLines": [
 				"source(output(",
 				"          {Vendor/supplier} as string,",
@@ -24,13 +40,51 @@
 				"          {Product category top level\\n(main, FG or RM&C)} as string,",
 				"          {Site location} as string,",
 				"          {Risk country} as string,",
-				"          {2022 spend consolidated (EUR)} as string,",
+				"          {2022 spend consolidated (EUR)} as double,",
 				"          {Status\\n(reference only)} as string,",
 				"          {Supplier SBT status} as string",
 				"     ),",
 				"     allowSchemaDrift: true,",
 				"     validateSchema: false,",
-				"     ignoreNoFilesFound: false) ~> source1"
+				"     ignoreNoFilesFound: false) ~> source1",
+				"AddDataSource derive(location_id = split(location_id, ',')) ~> SplitLocatioIids",
+				"source1 select(mapColumn(",
+				"          ss_vendor_supplier = {Vendor/supplier},",
+				"          location_id = {ID \\n(place ID on Falcony)},",
+				"          ss_BA = {BA（main)},",
+				"          ss_Sourcing_Office = {Sourcing Office},",
+				"          ss_Plant_description = {Plant description (Master table)},",
+				"          ss_Product_category_top_level = {Product category top level\\n(main, FG or RM&C)},",
+				"          ss_Site_location = {Site location},",
+				"          ss_Risk_country = {Risk country},",
+				"          answer_as_float = {2022 spend consolidated (EUR)},",
+				"          ss_Status = {Status\\n(reference only)},",
+				"          ss_Supplier_SBT_status = {Supplier SBT status}",
+				"     ),",
+				"     skipDuplicateMapInputs: false,",
+				"     skipDuplicateMapOutputs: false) ~> RenamingColumns",
+				"RenamingColumns derive(DataSource = 'Supplier_spend') ~> AddDataSource",
+				"SplitLocatioIids derive(devidedSpend = abs(",
+				"answer_as_float /size(location_id)",
+				")) ~> devideSpend",
+				"devideSpend foldDown(unroll(location_id),",
+				"     mapColumn(",
+				"          ss_vendor_supplier,",
+				"          location_id,",
+				"          ss_BA,",
+				"          ss_Sourcing_Office,",
+				"          ss_Plant_description,",
+				"          ss_Product_category_top_level,",
+				"          ss_Site_location,",
+				"          ss_Risk_country,",
+				"          answer_as_float,",
+				"          ss_Status,",
+				"          ss_Supplier_SBT_status,",
+				"          DataSource,",
+				"          devidedSpend",
+				"     ),",
+				"     skipDuplicateMapInputs: false,",
+				"     skipDuplicateMapOutputs: false) ~> FlattenLocationIds"
 			]
 		}
 	}
