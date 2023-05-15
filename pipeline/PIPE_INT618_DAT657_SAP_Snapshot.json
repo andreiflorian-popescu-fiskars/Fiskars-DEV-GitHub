@@ -7,7 +7,7 @@
 				"type": "SqlServerStoredProcedure",
 				"dependsOn": [
 					{
-						"activity": "Start Audit",
+						"activity": "CheckIfTodayIsFinnishHoliday",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -26,13 +26,16 @@
 					"storedProcedureParameters": {
 						"SSDate": {
 							"value": {
-								"value": "@utcNow('yyyy-MM-dd')",
+								"value": "@variables('DatetoPass')",
 								"type": "Expression"
 							},
 							"type": "Datetime"
 						},
 						"SSType": {
-							"value": "D",
+							"value": {
+								"value": "@variables('DayOrMonth')",
+								"type": "Expression"
+							},
 							"type": "String"
 						}
 					}
@@ -135,10 +138,143 @@
 					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 					"type": "LinkedServiceReference"
 				}
+			},
+			{
+				"name": "Lookup_Finnish_Holidays",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "SetTodaysDate",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"dataset": {
+						"referenceName": "SRC_DAT650_FinnishDays",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "CheckIfTodayIsFinnishHoliday",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup_Finnish_Holidays",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Check if current date is WD2",
+							"type": "IfCondition",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@equals(formatDateTime(item().WD2_Aging, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "Set to Month",
+										"type": "SetVariable",
+										"dependsOn": [],
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DayOrMonth",
+											"value": "M"
+										}
+									},
+									{
+										"name": "Date to end of last month",
+										"type": "SetVariable",
+										"dependsOn": [
+											{
+												"activity": "Set to Month",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"userProperties": [],
+										"typeProperties": {
+											"variableName": "DatetoPass",
+											"value": {
+												"value": "@formatdatetime(adddays(startOfMonth(utcNow()),-1),'yyyy-MM-dd')",
+												"type": "Expression"
+											}
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "SetTodaysDate",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Start Audit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "DatetoPass",
+					"value": {
+						"value": "@utcNow('yyyy-MM-dd')",
+						"type": "Expression"
+					}
+				}
 			}
 		],
+		"variables": {
+			"DayOrMonth": {
+				"type": "String",
+				"defaultValue": "D"
+			},
+			"DatetoPass": {
+				"type": "String"
+			}
+		},
 		"folder": {
-			"name": "INT618"
+			"name": "INT618/Daily Snapshots"
 		},
 		"annotations": []
 	}
