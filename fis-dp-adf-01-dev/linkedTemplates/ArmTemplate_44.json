@@ -13,6 +13,408 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7002_D2C_CLV')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Customer Lifetime Value",
+				"activities": [
+					{
+						"name": "Refresh_Data_Loop",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Brand_Prog_Config",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "CLV_Pipeline_publish",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('datasets')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Refresh_Data",
+									"type": "DatabricksNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT149/DAT7002/DAT7002_Refresh_SRC_Dataset",
+										"baseParameters": {
+											"dataset_list": {
+												"value": "@item()",
+												"type": "Expression"
+											},
+											"datastore_name": "fisdpadls01dev_analytics",
+											"time_stamp": {
+												"value": "@utcnow()",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Brand_Country_Program_Datalake",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Refresh_Data_Loop",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "brand_program_json",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "Machine Learning Pipeline Endpoint ExecuteLoop",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Brand_Country_Program_Datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Brand_Country_Program_DataLake').output.value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "ML_CLV_Pipeline_ForEachLoop",
+									"type": "AzureMLExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"experimentName": {
+											"value": "@concat('EXP_FISDP_DAT7002_D2C_CLV_',item().Brand,'_',item().Mailing_Country,'_',item().Marketing_Program)",
+											"type": "Expression"
+										},
+										"mlPipelineParameters": {
+											"target_datastore_name": {
+												"value": "@if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev'))",
+												"type": "Expression"
+											},
+											"brand": {
+												"value": "@item().Brand",
+												"type": "Expression"
+											},
+											"mailing_country": {
+												"value": "@item().Mailing_Country",
+												"type": "Expression"
+											},
+											"marketing_program": {
+												"value": "@item().Marketing_Program",
+												"type": "Expression"
+											},
+											"experiment_name": {
+												"value": "@concat('EXP_FISDP_DAT7002_D2C_CLV_',item().Brand,'_',item().Mailing_Country,'_',item().Marketing_Program)",
+												"type": "Expression"
+											}
+										},
+										"mlExecutionType": "pipeline",
+										"mlPipelineEndpointId": "21909335-d007-4399-87d9-51fa4d845e2a",
+										"dataPathAssignments": {
+											"target_datastore": {
+												"DataStoreName": {
+													"value": "@if(endswith(pipeline().DataFactory,'prd'),'fisdpadls01prd_inbound',if(endswith(pipeline().DataFactory,'tst'),'fisdpadls01tst_inbound','fisdpadls01dev_inbound'))",
+													"type": "Expression"
+												}
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_AML_01",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Copy CLV ForEachLoop",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "ML_CLV_Pipeline_ForEachLoop",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT149/DAT7002/DAT7002_D2C_CLV_persist_output_datalake",
+										"baseParameters": {
+											"brand": {
+												"value": "@item().Brand",
+												"type": "Expression"
+											},
+											"mailing_country": {
+												"value": "@item().Mailing_Country",
+												"type": "Expression"
+											},
+											"marketing_program": {
+												"value": "@item().Marketing_Program",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Brand_Prog_Config",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7002/DAT7002_D2C_CLV_pipeline_config"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "CLV_Pipeline_publish",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7002/DAT7002_D2C_CLV",
+							"baseParameters": {
+								"environment": {
+									"value": "@if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev'))",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"variables": {
+					"datasets": {
+						"type": "Array",
+						"defaultValue": [
+							"dat643_contact",
+							"dat643_basket_eur"
+						]
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7002"
+				},
+				"annotations": [],
+				"lastPublishTime": "2022-03-15T08:01:47Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7003_D2C_C360_features')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "C360 Users features generation pipeline. Features will be used in ML/Analytics use cases.",
+				"activities": [
+					{
+						"name": "Iterate over brands",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('brands')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "C360 users features",
+									"type": "DatabricksNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT149/DAT7003/DAT7003_D2C_c360_users_features",
+										"baseParameters": {
+											"brand": {
+												"value": "@item()",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Register C360 features to AzureML",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "C360 users features",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT149/DAT7003/DAT7003_D2C_C360_register_to_azureml",
+										"baseParameters": {
+											"brand": {
+												"value": "@item()",
+												"type": "Expression"
+											},
+											"environment": {
+												"value": "@if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev'))",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"variables": {
+					"brands": {
+						"type": "Array",
+						"defaultValue": [
+							"MyIittala",
+							"Royal Doulton",
+							"Waterford",
+							"Royal Copenhagen",
+							"Wedgwood",
+							"Fiskars",
+							"Gerber"
+						]
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7003"
+				},
+				"annotations": [],
+				"lastPublishTime": "2022-03-15T08:01:47Z"
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT152_DAT258_Cookiebot_Copy_STG_RAW_ConsentData')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3919,243 +4321,6 @@
 				},
 				"folder": {
 					"name": "INT157/legacy"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_DataCheck')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Merge parquet files",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Delete1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "ParquetSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"wildcardFileName": "*.parquet",
-									"enablePartitionDiscovery": false
-								}
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings",
-									"copyBehavior": "MergeFiles"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT267_Price_Shape",
-								"type": "DatasetReference",
-								"parameters": {
-									"load_day": {
-										"value": "@pipeline().parameters.load_day",
-										"type": "Expression"
-									},
-									"load_month": {
-										"value": "@pipeline().parameters.load_month",
-										"type": "Expression"
-									},
-									"load_year": {
-										"value": "@pipeline().parameters.load_year",
-										"type": "Expression"
-									}
-								}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT267_Priceshape_DataCheck",
-								"type": "DatasetReference",
-								"parameters": {
-									"load_day": {
-										"value": "@pipeline().parameters.load_day",
-										"type": "Expression"
-									},
-									"load_month": {
-										"value": "@pipeline().parameters.load_month",
-										"type": "Expression"
-									},
-									"load_year": {
-										"value": "@pipeline().parameters.load_year",
-										"type": "Expression"
-									}
-								}
-							}
-						]
-					},
-					{
-						"name": "Delete1",
-						"type": "Delete",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataset": {
-								"referenceName": "DST_DAT267_Priceshape_DataCheck",
-								"type": "DatasetReference",
-								"parameters": {
-									"load_day": {
-										"value": "@pipeline().parameters.load_day",
-										"type": "Expression"
-									},
-									"load_month": {
-										"value": "@pipeline().parameters.load_month",
-										"type": "Expression"
-									},
-									"load_year": {
-										"value": "@pipeline().parameters.load_year",
-										"type": "Expression"
-									}
-								}
-							},
-							"logStorageSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "0039e1d7-2a10-4156-9083-84e42fd46542"
-							},
-							"enableLogging": true,
-							"storeSettings": {
-								"type": "AzureBlobFSReadSettings",
-								"recursive": true,
-								"enablePartitionDiscovery": false
-							}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"parameters": {
-					"load_day": {
-						"type": "string"
-					},
-					"load_month": {
-						"type": "string"
-					},
-					"load_year": {
-						"type": "string"
-					}
-				},
-				"folder": {
-					"name": "INT157/Data check"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_Explode')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "JSON Explode",
-						"type": "DatabricksNotebook",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"notebookPath": "/Notebooks/INT157/INT157_PriceShape_json_explode",
-							"baseParameters": {
-								"load_day": {
-									"value": "@pipeline().parameters.load_day",
-									"type": "Expression"
-								},
-								"load_month": {
-									"value": "@pipeline().parameters.load_month",
-									"type": "Expression"
-								},
-								"load_year": {
-									"value": "@pipeline().parameters.load_year",
-									"type": "Expression"
-								},
-								"file_format": {
-									"value": "@pipeline().parameters.file_format",
-									"type": "Expression"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_DATABRICKS_01",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"parameters": {
-					"load_day": {
-						"type": "string"
-					},
-					"load_month": {
-						"type": "string"
-					},
-					"load_year": {
-						"type": "string"
-					},
-					"file_format": {
-						"type": "string"
-					}
-				},
-				"folder": {
-					"name": "INT157/Daily run"
 				},
 				"annotations": []
 			},
