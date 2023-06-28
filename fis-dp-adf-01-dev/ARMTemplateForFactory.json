@@ -187,6 +187,14 @@
 			"type": "string",
 			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
 		},
+		"LS_Laserfiche_Fileshare_properties_typeProperties_host": {
+			"type": "string",
+			"defaultValue": "\\\\fiskars.com\\fiskars\\Applications\\LaserFiche\\"
+		},
+		"LS_Laserfiche_Fileshare_properties_typeProperties_userId": {
+			"type": "string",
+			"defaultValue": "Fiskars\\SVC_Azure_Archiving"
+		},
 		"LS_MDS_01_properties_typeProperties_userName": {
 			"type": "string",
 			"defaultValue": "FISKARS\\SVC_IR_MDS_D"
@@ -334905,78 +334913,14 @@
 					{
 						"name": "DAT302_Laserfiche_InvoiceArchiving_DailyLoad",
 						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \nvbrk.BUKRS\n,vbrk.FKART\n,vbrk.VBELN\n,vbrk.FKDAT\n,vbrk.KUNAG\n,vbrk.STCEG\n,vbrk.ERDAT\n,vbrk.ERZET\n,kna.KDKG1\n--,vbrk.NETWR\nFROM [sap_ecc_ae].[v_DAT217_VBRK] vbrk\n  left outer join sap_ecc_ae.v_DAT227_KNA1 kna on vbrk.KUNAG = kna.KUNNR\nwhere vbrk.ERDAT > DATEADD(day,-3, GETDATE())\nand vbrk.NETWR <> 0.00\nand vbrk.FKART not in (\n'WIA'\n,'ZB4'\n,'ZF10'\n,'ZF15'\n,'ZF5'\n,'ZF6'\n,'ZF8'\n,'ZF9'\n,'ZG6'\n,'ZIV'\n,'ZPF2'\n,'ZWF2'\n,'ZWG2'\n,'ZWL2'\n,'ZWRE'\n,'ZWS1'\n,'ZWS2')",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "ParquetSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "ParquetWriteSettings"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
+						"dependsOn": [
 							{
-								"referenceName": "SRC_DAT302_Laserfiche_InvoiceArchiving",
-								"type": "DatasetReference",
-								"parameters": {}
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
-						"outputs": [
-							{
-								"referenceName": "DST302_Laserfiche_InvoiceArchiving",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT302_Laserfiche_InvoiceArchiving')]",
-				"[concat(variables('factoryId'), '/datasets/DST302_Laserfiche_InvoiceArchiving')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT189_DAT302_Laserfiche_InvoiceArchiving_csv')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "DAT302_Laserfiche_InvoiceArchiving_DailyLoad",
-						"type": "Copy",
-						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
 							"retry": 0,
@@ -334995,7 +334939,7 @@
 							"sink": {
 								"type": "DelimitedTextSink",
 								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
+									"type": "FileServerWriteSettings"
 								},
 								"formatSettings": {
 									"type": "DelimitedTextWriteSettings",
@@ -335027,17 +334971,115 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DAT302_Laserfiche_InvoiceArchiving_DailyLoad",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {},
 					"cancelAfter": {}
 				},
+				"folder": {
+					"name": "INT189"
+				},
 				"annotations": []
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT302_Laserfiche_InvoiceArchiving')]",
-				"[concat(variables('factoryId'), '/datasets/DST_302_Laserfiche_InvoiceArchiving')]"
+				"[concat(variables('factoryId'), '/datasets/DST_302_Laserfiche_InvoiceArchiving')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
 			]
 		},
 		{
@@ -362469,6 +362511,268 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT652_Pricescrape_DomainPrioritization')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Domain Country Joining  Table",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Truncate Accounts mapping staging table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "CountryName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CountryName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Domain",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Domain",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT652_Priceshape_DomainPrioritization",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT652_Priceshape_DomainPrio",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW full delete and reload",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy Domain Country Joining  Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_consumer].[usp_load_DAT652_Priceshape_DomainPrioritization_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Truncate Accounts mapping staging table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_consumer",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "DAT652_Priceshape_DomainPrioritization",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT614/Mapping tables"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT652_Priceshape_DomainPrioritization')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT652_Priceshape_DomainPrio')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT652_Pricescrape_to_Analytics')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Copy ScrapingData to DL",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT652_PriceMonitoring_ScrapingData_DomainPrio",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT652_PriceMonitoring_ScrapingData_DomainPrio",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT652_Pricescrape_DomainPrioritization')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT652_PriceMonitoring_ScrapingData_DomainPrio')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT652_PriceMonitoring_ScrapingData_DomainPrio')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT616_Allocation_Table_Copy_to_DL')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -388322,22 +388626,21 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"linkedServiceName": {
-					"referenceName": "LS_ADLS_01",
+					"referenceName": "LS_Laserfiche_Fileshare",
 					"type": "LinkedServiceReference"
 				},
 				"annotations": [],
 				"type": "DelimitedText",
 				"typeProperties": {
 					"location": {
-						"type": "AzureBlobFSLocation",
+						"type": "FileServerLocation",
 						"fileName": {
-							"value": "@concat('DAT302_Laserfiche_InvoiceArchiving',utcNow('yyyy'),utcnow('MM'),utcNow('dd'),'.csv')",
+							"value": "@concat(utcNow('yyyy'),'-', utcnow('mm'),'-', utcNow('dd'),'-', utcnow('hh'),'-Invoice_Control_File.csv')",
 							"type": "Expression"
 						},
-						"folderPath": "DAT302",
-						"fileSystem": "outbound"
+						"folderPath": "test/Control files"
 					},
-					"columnDelimiter": ",",
+					"columnDelimiter": "|",
 					"escapeChar": "\\",
 					"firstRowAsHeader": true,
 					"quoteChar": "\""
@@ -388345,7 +388648,7 @@
 				"schema": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_Laserfiche_Fileshare')]"
 			]
 		},
 		{
@@ -452597,6 +452900,223 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT652_PriceMonitoring_ScrapingData_DomainPrio')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "BL_consumer_v_DAT652_PriceMonitoring_ScrapingData_DomainPrio.parquet",
+						"folderPath": "DAT652",
+						"fileSystem": "analytics"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": [
+					{
+						"name": "ImageLink",
+						"type": "UTF8"
+					},
+					{
+						"name": "Filename",
+						"type": "UTF8"
+					},
+					{
+						"name": "ProductHierarchyNameL1",
+						"type": "UTF8"
+					},
+					{
+						"name": "ProductHierarchyNameL2",
+						"type": "UTF8"
+					},
+					{
+						"name": "Domain",
+						"type": "UTF8"
+					},
+					{
+						"name": "Median",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "SAP/JDE",
+						"type": "UTF8"
+					},
+					{
+						"name": "Average",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "ShortCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "CustomLabel_0",
+						"type": "INT32"
+					},
+					{
+						"name": "Availability",
+						"type": "UTF8"
+					},
+					{
+						"name": "Link",
+						"type": "UTF8"
+					},
+					{
+						"name": "Description",
+						"type": "UTF8"
+					},
+					{
+						"name": "Brand",
+						"type": "UTF8"
+					},
+					{
+						"name": "LastRescrape",
+						"type": "INT96"
+					},
+					{
+						"name": "IteMGroupId",
+						"type": "UTF8"
+					},
+					{
+						"name": "ClearPrice",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "PeriodExchangeRate_ScrapingData",
+						"type": "DECIMAL",
+						"precision": 14,
+						"scale": 4
+					},
+					{
+						"name": "ClearPrice_Eur",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 19
+					},
+					{
+						"name": "Gtin",
+						"type": "INT64"
+					},
+					{
+						"name": "Currency_ScrapingData",
+						"type": "UTF8"
+					},
+					{
+						"name": "Currency_Local_RRP",
+						"type": "UTF8"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "ProductHierarchyNameL3",
+						"type": "UTF8"
+					},
+					{
+						"name": "GlobalProductName",
+						"type": "UTF8"
+					},
+					{
+						"name": "CountryName",
+						"type": "UTF8"
+					},
+					{
+						"name": "BusinessAreaName",
+						"type": "UTF8"
+					},
+					{
+						"name": "Local_RRP",
+						"type": "DECIMAL",
+						"precision": 23,
+						"scale": 6
+					},
+					{
+						"name": "PeriodExchangeRate_Local_RRP",
+						"type": "DECIMAL",
+						"precision": 14,
+						"scale": 4
+					},
+					{
+						"name": "Local_RRP_Eur",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 19
+					},
+					{
+						"name": "VAT",
+						"type": "UTF8"
+					},
+					{
+						"name": "BlackPrice",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "LoadDate",
+						"type": "DATE"
+					},
+					{
+						"name": "VAT_Available",
+						"type": "UTF8"
+					},
+					{
+						"name": "VAT%",
+						"type": "INT32"
+					},
+					{
+						"name": "VATIncluded",
+						"type": "INT32"
+					},
+					{
+						"name": "SubBrand",
+						"type": "UTF8"
+					},
+					{
+						"name": "SalesUnit",
+						"type": "UTF8"
+					},
+					{
+						"name": "HasCompetitor",
+						"type": "UTF8"
+					},
+					{
+						"name": "Competitor_EAN",
+						"type": "INT64"
+					},
+					{
+						"name": "Competitor_Link",
+						"type": "UTF8"
+					},
+					{
+						"name": "Competitor_Brand",
+						"type": "UTF8"
+					},
+					{
+						"name": "Competitor_ProductName",
+						"type": "UTF8"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT652_PriceMonitoring_ScrapingData_Slim2')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -452631,6 +453151,243 @@
 					"compressionCodec": "snappy"
 				},
 				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT652_Priceshape_DomainPrio')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_consumer",
+					"table": "DAT652_Priceshape_DomainPrioritization"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT652_Priceshape_ScrapingDataDomain')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT652",
+						"fileSystem": "analytics"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": [
+					{
+						"name": "ImageLink",
+						"type": "UTF8"
+					},
+					{
+						"name": "Filename",
+						"type": "UTF8"
+					},
+					{
+						"name": "ProductHierarchyNameL1",
+						"type": "UTF8"
+					},
+					{
+						"name": "ProductHierarchyNameL2",
+						"type": "UTF8"
+					},
+					{
+						"name": "Domain",
+						"type": "UTF8"
+					},
+					{
+						"name": "Median",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "SAP/JDE",
+						"type": "UTF8"
+					},
+					{
+						"name": "Average",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "ShortCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "CustomLabel_0",
+						"type": "INT32"
+					},
+					{
+						"name": "Availability",
+						"type": "UTF8"
+					},
+					{
+						"name": "Link",
+						"type": "UTF8"
+					},
+					{
+						"name": "Description",
+						"type": "UTF8"
+					},
+					{
+						"name": "Brand",
+						"type": "UTF8"
+					},
+					{
+						"name": "LastRescrape",
+						"type": "INT96"
+					},
+					{
+						"name": "IteMGroupId",
+						"type": "UTF8"
+					},
+					{
+						"name": "ClearPrice",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "PeriodExchangeRate_ScrapingData",
+						"type": "DECIMAL",
+						"precision": 14,
+						"scale": 4
+					},
+					{
+						"name": "ClearPrice_Eur",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 19
+					},
+					{
+						"name": "Gtin",
+						"type": "INT64"
+					},
+					{
+						"name": "Currency_ScrapingData",
+						"type": "UTF8"
+					},
+					{
+						"name": "Currency_Local_RRP",
+						"type": "UTF8"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "UTF8"
+					},
+					{
+						"name": "ProductHierarchyNameL3",
+						"type": "UTF8"
+					},
+					{
+						"name": "GlobalProductName",
+						"type": "UTF8"
+					},
+					{
+						"name": "CountryName",
+						"type": "UTF8"
+					},
+					{
+						"name": "BusinessAreaName",
+						"type": "UTF8"
+					},
+					{
+						"name": "Local_RRP",
+						"type": "DECIMAL",
+						"precision": 23,
+						"scale": 6
+					},
+					{
+						"name": "PeriodExchangeRate_Local_RRP",
+						"type": "DECIMAL",
+						"precision": 14,
+						"scale": 4
+					},
+					{
+						"name": "Local_RRP_Eur",
+						"type": "DECIMAL",
+						"precision": 38,
+						"scale": 19
+					},
+					{
+						"name": "VAT",
+						"type": "UTF8"
+					},
+					{
+						"name": "BlackPrice",
+						"type": "DECIMAL",
+						"precision": 19,
+						"scale": 2
+					},
+					{
+						"name": "LoadDate",
+						"type": "DATE"
+					},
+					{
+						"name": "VAT_Available",
+						"type": "UTF8"
+					},
+					{
+						"name": "VAT%",
+						"type": "INT32"
+					},
+					{
+						"name": "VATIncluded",
+						"type": "INT32"
+					},
+					{
+						"name": "SubBrand",
+						"type": "UTF8"
+					},
+					{
+						"name": "SalesUnit",
+						"type": "UTF8"
+					},
+					{
+						"name": "HasCompetitor",
+						"type": "UTF8"
+					},
+					{
+						"name": "Competitor_EAN",
+						"type": "INT64"
+					},
+					{
+						"name": "Competitor_Link",
+						"type": "UTF8"
+					},
+					{
+						"name": "Competitor_Brand",
+						"type": "UTF8"
+					},
+					{
+						"name": "Competitor_ProductName",
+						"type": "UTF8"
+					}
+				]
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
@@ -569687,6 +570444,79 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT652_PriceMonitoring_ScrapingData_DomainPrio')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "BL_consumer",
+					"table": "v_DAT652_PriceMonitoring_ScrapingData_DomainPrio"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT652_Priceshape_DomainPrioritization')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "OUTPUT Domain prioritization",
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "Copy of 20230526_Domain Prioritization wo hero check.xlsx",
+						"folderPath": "DAT267/mappingTables",
+						"fileSystem": "inbound"
+					},
+					"range": "",
+					"firstRowAsHeader": true
+				},
+				"schema": [
+					{
+						"name": "Brand",
+						"type": "String"
+					},
+					{
+						"name": "CountryName",
+						"type": "String"
+					},
+					{
+						"name": "Domain",
+						"type": "String"
+					},
+					{
+						"name": "#SKUs per old scope",
+						"type": "String"
+					},
+					{
+						"name": "Remove?",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT654_Trigger')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -579318,6 +580148,35 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/LS_Laserfiche_Fileshare')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "FileServer",
+				"typeProperties": {
+					"host": "[parameters('LS_Laserfiche_Fileshare_properties_typeProperties_host')]",
+					"userId": "[parameters('LS_Laserfiche_Fileshare_properties_typeProperties_userId')]",
+					"password": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "SVCAzureArchivingPassword"
+					}
+				},
+				"connectVia": {
+					"referenceName": "IR-Self-Hosted-Azure-Linked",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/integrationRuntimes/IR-Self-Hosted-Azure-Linked')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/LS_MDS_01')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -580268,6 +581127,47 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT644_SAP_COPA_SubTotals')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_DAT302_Laserfiche_InvoiceArchiving')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT189_DAT302_Laserfiche_InvoiceArchiving",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2023-06-22T13:09:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								15
+							],
+							"hours": [
+								12,
+								6,
+								0,
+								18
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT189_DAT302_Laserfiche_InvoiceArchiving')]"
 			]
 		},
 		{
@@ -584160,6 +585060,197 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT300_Supplier_spend')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT300_STG_Supplier_Spend')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Pricescraping')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "SRC_DAT652_PriceMonitoringScrapingDataSlim2",
+								"type": "DatasetReference"
+							},
+							"name": "PriceMonitoringScrapingDataSlim2"
+						},
+						{
+							"dataset": {
+								"referenceName": "SRC_DAT652_Priceshape_DomainPrioritization",
+								"type": "DatasetReference"
+							},
+							"name": "PriceshapeDomainPrioritization"
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT652_Priceshape_ScrapingDataDomain",
+								"type": "DatasetReference"
+							},
+							"name": "sink",
+							"rejectedDataLinkedService": {
+								"referenceName": "LS_ADLS_01",
+								"type": "LinkedServiceReference"
+							}
+						}
+					],
+					"transformations": [
+						{
+							"name": "innerjoin"
+						}
+					],
+					"scriptLines": [
+						"source(output(",
+						"          ImageLink as string,",
+						"          Filename as string,",
+						"          ProductHierarchyNameL1 as string,",
+						"          ProductHierarchyNameL2 as string,",
+						"          Domain as string,",
+						"          Median as decimal(19,2),",
+						"          {SAP/JDE} as string,",
+						"          Average as decimal(19,2),",
+						"          ShortCode as string,",
+						"          CustomLabel_0 as integer,",
+						"          Availability as string,",
+						"          Link as string,",
+						"          Description as string,",
+						"          Brand as string,",
+						"          LastRescrape as timestamp,",
+						"          IteMGroupId as string,",
+						"          ClearPrice as decimal(19,2),",
+						"          PeriodExchangeRate_ScrapingData as decimal(14,4),",
+						"          ClearPrice_Eur as decimal(38,19),",
+						"          mpn as string,",
+						"          Gtin as long,",
+						"          Currency_ScrapingData as string,",
+						"          Currency_Local_RRP as string,",
+						"          GlobalProductCode as string,",
+						"          ProductHierarchyNameL3 as string,",
+						"          GlobalProductName as string,",
+						"          CountryName as string,",
+						"          BusinessAreaName as string,",
+						"          Local_RRP as decimal(23,6),",
+						"          PeriodExchangeRate_Local_RRP as decimal(14,4),",
+						"          Local_RRP_Eur as decimal(38,19),",
+						"          VAT as string,",
+						"          BlackPrice as decimal(19,2),",
+						"          LoadDate as date,",
+						"          VAT_Available as string,",
+						"          {VAT%} as integer,",
+						"          VATIncluded as integer,",
+						"          SubBrand as string,",
+						"          SalesUnit as string,",
+						"          HasCompetitor as string,",
+						"          Competitor_EAN as long,",
+						"          Competitor_Link as string,",
+						"          Competitor_Brand as string,",
+						"          Competitor_ProductName as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     isolationLevel: 'READ_UNCOMMITTED',",
+						"     query: 'SELECT \\n[GlobalProductCode]\\n,sum([ClearPrice_Eur]) as [ClearPrice_Eur]\\n,sum([Median]) [Median]\\n,sum([Average]) as [Average]\\n,[Domain]\\n,[CountryName]\\n,[LastRescrape]\\n\\nFROM [BL_consumer].[v_DAT652_PriceMonitoring_ScrapingData_Slim2]\\nwhere GlobalProductCode is not null and Domain is not null  and ClearPrice_Eur is not null and CountryName is not null and LastRescrape is not null \\nGROUP BY [GlobalProductCode], [Domain], [CountryName], [LastRescrape]',",
+						"     format: 'query',",
+						"     staged: true,",
+						"     partitionBy('hash', 2,",
+						"          ERROR_FUNCTION('')",
+						"     )) ~> PriceMonitoringScrapingDataSlim2",
+						"source(output(",
+						"          Brand as string,",
+						"          CountryName as string,",
+						"          Domain as string,",
+						"          {#SKUs per old scope} as string,",
+						"          {Remove?} as string",
+						"     ),",
+						"     allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     partitionBy('hash', 2,",
+						"          ERROR_FUNCTION('')",
+						"     )) ~> PriceshapeDomainPrioritization",
+						"PriceMonitoringScrapingDataSlim2, PriceshapeDomainPrioritization join(PriceMonitoringScrapingDataSlim2@Domain == PriceshapeDomainPrioritization@Domain",
+						"     && PriceMonitoringScrapingDataSlim2@CountryName == PriceshapeDomainPrioritization@CountryName,",
+						"     joinType:'inner',",
+						"     matchType:'exact',",
+						"     ignoreSpaces: false,",
+						"     broadcast: 'auto')~> innerjoin",
+						"innerjoin sink(allowSchemaDrift: true,",
+						"     validateSchema: false,",
+						"     input(",
+						"          ImageLink as string,",
+						"          Filename as string,",
+						"          ProductHierarchyNameL1 as string,",
+						"          ProductHierarchyNameL2 as string,",
+						"          Domain as string,",
+						"          Median as decimal(19,2),",
+						"          {SAP/JDE} as string,",
+						"          Average as decimal(19,2),",
+						"          ShortCode as string,",
+						"          CustomLabel_0 as integer,",
+						"          Availability as string,",
+						"          Link as string,",
+						"          Description as string,",
+						"          Brand as string,",
+						"          LastRescrape as timestamp,",
+						"          IteMGroupId as string,",
+						"          ClearPrice as decimal(19,2),",
+						"          PeriodExchangeRate_ScrapingData as decimal(14,4),",
+						"          ClearPrice_Eur as decimal(38,19),",
+						"          Gtin as long,",
+						"          Currency_ScrapingData as string,",
+						"          Currency_Local_RRP as string,",
+						"          GlobalProductCode as string,",
+						"          ProductHierarchyNameL3 as string,",
+						"          GlobalProductName as string,",
+						"          CountryName as string,",
+						"          BusinessAreaName as string,",
+						"          Local_RRP as decimal(23,6),",
+						"          PeriodExchangeRate_Local_RRP as decimal(14,4),",
+						"          Local_RRP_Eur as decimal(38,19),",
+						"          VAT as string,",
+						"          BlackPrice as decimal(19,2),",
+						"          LoadDate as date,",
+						"          VAT_Available as string,",
+						"          {VAT%} as integer,",
+						"          VATIncluded as integer,",
+						"          SubBrand as string,",
+						"          SalesUnit as string,",
+						"          HasCompetitor as string,",
+						"          Competitor_EAN as long,",
+						"          Competitor_Link as string,",
+						"          Competitor_Brand as string,",
+						"          Competitor_ProductName as string",
+						"     ),",
+						"     format: 'parquet',",
+						"     umask: 0022,",
+						"     preCommands: [],",
+						"     postCommands: [],",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true,",
+						"     mapColumn(",
+						"          GlobalProductCode,",
+						"          Domain = PriceMonitoringScrapingDataSlim2@Domain,",
+						"          CountryName = PriceMonitoringScrapingDataSlim2@CountryName,",
+						"          LastRescrape,",
+						"          ClearPrice_Eur,",
+						"          Median,",
+						"          Average",
+						"     ),",
+						"     partitionBy('hash', 2,",
+						"          ERROR_FUNCTION('')",
+						"     )) ~> sink"
+					]
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT652_PriceMonitoringScrapingDataSlim2')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT652_Priceshape_DomainPrioritization')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT652_Priceshape_ScrapingDataDomain')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
 			]
 		}
 	]
