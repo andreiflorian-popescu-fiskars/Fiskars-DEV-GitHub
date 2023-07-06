@@ -1,7 +1,7 @@
 {
-	"name": "PIPE_INT611_DAT247_LoadFiles_Dynamic_01_TXT",
+	"name": "PIPE_INT611_DAT247_LoadFiles_Dynamic_TXT_01",
 	"properties": {
-		"description": "one TXT row in control table",
+		"description": "Load TXT files into [stg_pos].[DAT637_TXT_Landing_Generic_01] table.\n(one TXT row in control table)",
 		"activities": [
 			{
 				"name": "Delete old TXT files",
@@ -68,7 +68,7 @@
 					"storeSettings": {
 						"type": "AzureBlobFSReadSettings",
 						"recursive": false,
-						"wildcardFileName": "*.*",
+						"wildcardFileName": "*.txt",
 						"enablePartitionDiscovery": false
 					}
 				}
@@ -527,6 +527,12 @@
 						"dependencyConditions": [
 							"Succeeded"
 						]
+					},
+					{
+						"activity": "Set variable vDataDest_TXT_FileCategory",
+						"dependencyConditions": [
+							"Succeeded"
+						]
 					}
 				],
 				"policy": {
@@ -617,12 +623,20 @@
 						"value": "@activity('Lookup TXT Files in Table').output.value\n",
 						"type": "Expression"
 					},
+					"isSequential": true,
 					"activities": [
 						{
 							"name": "Find file info",
 							"description": "Business logic to find match against table of filename patterns. Get file info.",
 							"type": "Lookup",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "Set variable vFileName_TXT",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "0.01:00:00",
 								"retry": 0,
@@ -793,6 +807,13 @@
 														}
 													},
 													{
+														"name": "FileCategory",
+														"value": {
+															"value": "@activity('Find file info').output.FirstRow.Rtn_FileCategory",
+															"type": "Expression"
+														}
+													},
+													{
 														"name": "FileName",
 														"value": {
 															"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
@@ -814,9 +835,9 @@
 														}
 													},
 													{
-														"name": "RetailerLandingTable",
+														"name": "DestinationTableName",
 														"value": {
-															"value": "@activity('Find file info').output.FirstRow.Rtn_LandingTblName",
+															"value": "@activity('Find file info').output.FirstRow.Rtn_DestTblName",
 															"type": "Expression"
 														}
 													}
@@ -964,6 +985,12 @@
 												"dependencyConditions": [
 													"Skipped"
 												]
+											},
+											{
+												"activity": "log- files copied",
+												"dependencyConditions": [
+													"Skipped"
+												]
 											}
 										],
 										"userProperties": [],
@@ -1092,8 +1119,87 @@
 											"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 											"type": "LinkedServiceReference"
 										}
+									},
+									{
+										"name": "log- files copied",
+										"description": "files copied to data lake",
+										"type": "Script",
+										"dependsOn": [
+											{
+												"activity": "Load TXT file data into Table",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.01:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"linkedServiceName": {
+											"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+											"type": "LinkedServiceReference"
+										},
+										"typeProperties": {
+											"scripts": [
+												{
+													"type": "Query",
+													"text": {
+														"value": "execute [pos].[usp_DAT637_POS_LOG_PROGRESS_01]  '-------------------- pipeline --------------------', 0, 'TXT file copied to data lake', '@{activity('Find file info').output.FirstRow.Rtn_FileName}';",
+														"type": "Expression"
+													}
+												}
+											],
+											"scriptBlockExecutionTimeout": "02:00:00"
+										}
+									},
+									{
+										"name": "send TXT File failure email",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "Load TXT file data into Table",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "PIPE_INT611_SendPOSEmail_01",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"pFunction": "FileLoadFailure",
+												"pData1": {
+													"value": "@variables('vFileName_TXT')",
+													"type": "Expression"
+												},
+												"pData2": " ",
+												"pData3": " "
+											}
+										}
 									}
 								]
+							}
+						},
+						{
+							"name": "Set variable vFileName_TXT",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "vFileName_TXT",
+								"value": {
+									"value": "@item().FileName",
+									"type": "Expression"
+								}
 							}
 						}
 					]
@@ -1208,6 +1314,14 @@
 							"UTCNow": {
 								"type": "String",
 								"value": " "
+							},
+							"ADFName": {
+								"type": "String",
+								"value": "dummy"
+							},
+							"ETLPipeline": {
+								"type": "String",
+								"value": " "
 							}
 						},
 						"queryTimeout": "02:00:00",
@@ -1279,6 +1393,26 @@
 						"type": "Expression"
 					}
 				}
+			},
+			{
+				"name": "Set variable vDataDest_TXT_FileCategory",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Truncate dest data table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDataDest_TXT_FileCategory",
+					"value": {
+						"value": "@activity('Truncate dest data table').output.firstRow.Rtn_FileCategory",
+						"type": "Expression"
+					}
+				}
 			}
 		],
 		"concurrency": 1,
@@ -1320,6 +1454,12 @@
 				"type": "String"
 			},
 			"vDataSRC_TXT_Schema": {
+				"type": "String"
+			},
+			"vDataDest_TXT_FileCategory": {
+				"type": "String"
+			},
+			"vFileName_TXT": {
 				"type": "String"
 			}
 		},

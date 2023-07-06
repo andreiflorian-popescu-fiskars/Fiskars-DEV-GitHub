@@ -1,7 +1,7 @@
 {
-	"name": "PIPE_INT611_DAT247_LoadFiles_Dynamic_01_CSV",
+	"name": "PIPE_INT611_DAT247_LoadFiles_Dynamic_CSV_01",
 	"properties": {
-		"description": "one CSV row in control table",
+		"description": "Load CSV files into [stg_pos].[DAT637_CSV_Landing_Generic_01] table.\n(one CSV row in control table)",
 		"activities": [
 			{
 				"name": "Delete old CSV files",
@@ -68,7 +68,7 @@
 					"storeSettings": {
 						"type": "AzureBlobFSReadSettings",
 						"recursive": false,
-						"wildcardFileName": "*.*",
+						"wildcardFileName": "*.csv",
 						"enablePartitionDiscovery": false
 					}
 				}
@@ -523,7 +523,13 @@
 						]
 					},
 					{
-						"activity": "Set variable vDataDest_CSV_Schema_copy1",
+						"activity": "Set variable vDataSRC_CSV_Schema",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vDataDest_CSV_FileCategory",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -617,12 +623,20 @@
 						"value": "@activity('Lookup CSV Files in Table').output.value\n",
 						"type": "Expression"
 					},
+					"isSequential": true,
 					"activities": [
 						{
 							"name": "Find file info",
 							"description": "Business logic to find match against table of filename patterns. Get file info.",
 							"type": "Lookup",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "Set variable vFileName_CSV",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "0.01:00:00",
 								"retry": 0,
@@ -792,6 +806,13 @@
 														}
 													},
 													{
+														"name": "FileCategory",
+														"value": {
+															"value": "@activity('Find file info').output.FirstRow.Rtn_FileCategory",
+															"type": "Expression"
+														}
+													},
+													{
 														"name": "FileName",
 														"value": {
 															"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
@@ -813,9 +834,9 @@
 														}
 													},
 													{
-														"name": "RetailerLandingTable",
+														"name": "DestinationTableName",
 														"value": {
-															"value": "@activity('Find file info').output.FirstRow.Rtn_LandingTblName",
+															"value": "@activity('Find file info').output.FirstRow.Rtn_DestTblName",
 															"type": "Expression"
 														}
 													}
@@ -963,6 +984,12 @@
 												"dependencyConditions": [
 													"Skipped"
 												]
+											},
+											{
+												"activity": "log- CSV files copied",
+												"dependencyConditions": [
+													"Skipped"
+												]
 											}
 										],
 										"userProperties": [],
@@ -1091,8 +1118,87 @@
 											"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 											"type": "LinkedServiceReference"
 										}
+									},
+									{
+										"name": "log- CSV files copied",
+										"description": "files copied to data lake",
+										"type": "Script",
+										"dependsOn": [
+											{
+												"activity": "Load CSV file data into Table",
+												"dependencyConditions": [
+													"Succeeded"
+												]
+											}
+										],
+										"policy": {
+											"timeout": "0.01:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"linkedServiceName": {
+											"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+											"type": "LinkedServiceReference"
+										},
+										"typeProperties": {
+											"scripts": [
+												{
+													"type": "Query",
+													"text": {
+														"value": "execute [pos].[usp_DAT637_POS_LOG_PROGRESS_01]  '-------------------- pipeline --------------------', 0, 'CSV file copied to data lake', '@{activity('Find file info').output.FirstRow.Rtn_FileName}';",
+														"type": "Expression"
+													}
+												}
+											],
+											"scriptBlockExecutionTimeout": "02:00:00"
+										}
+									},
+									{
+										"name": "send CSV File failure email",
+										"type": "ExecutePipeline",
+										"dependsOn": [
+											{
+												"activity": "Load CSV file data into Table",
+												"dependencyConditions": [
+													"Failed"
+												]
+											}
+										],
+										"userProperties": [],
+										"typeProperties": {
+											"pipeline": {
+												"referenceName": "PIPE_INT611_SendPOSEmail_01",
+												"type": "PipelineReference"
+											},
+											"waitOnCompletion": true,
+											"parameters": {
+												"pFunction": "FileLoadFailure",
+												"pData1": {
+													"value": "@variables('vFileName_CSV')",
+													"type": "Expression"
+												},
+												"pData2": " ",
+												"pData3": " "
+											}
+										}
 									}
 								]
+							}
+						},
+						{
+							"name": "Set variable vFileName_CSV",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "vFileName_CSV",
+								"value": {
+									"value": "@item().FileName",
+									"type": "Expression"
+								}
 							}
 						}
 					]
@@ -1207,6 +1313,14 @@
 							"UTCNow": {
 								"type": "String",
 								"value": " "
+							},
+							"ADFName": {
+								"type": "String",
+								"value": "dummy"
+							},
+							"ETLPipeline": {
+								"type": "String",
+								"value": " "
 							}
 						},
 						"queryTimeout": "02:00:00",
@@ -1260,7 +1374,7 @@
 				}
 			},
 			{
-				"name": "Set variable vDataDest_CSV_Schema_copy1",
+				"name": "Set variable vDataSRC_CSV_Schema",
 				"type": "SetVariable",
 				"dependsOn": [
 					{
@@ -1275,6 +1389,26 @@
 					"variableName": "vDataSRC_CSV_Schema",
 					"value": {
 						"value": "@activity('Truncate dest data table').output.firstRow.Rtn_SrcSchema",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vDataDest_CSV_FileCategory",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Truncate dest data table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDataDest_CSV_FileCategory",
+					"value": {
+						"value": "@activity('Truncate dest data table').output.firstRow.Rtn_FileCategory",
 						"type": "Expression"
 					}
 				}
@@ -1319,6 +1453,15 @@
 				"type": "String"
 			},
 			"vDataSRC_CSV_Schema": {
+				"type": "String"
+			},
+			"vSPName_DoExtraProcessing": {
+				"type": "String"
+			},
+			"vDataDest_CSV_FileCategory": {
+				"type": "String"
+			},
+			"vFileName_CSV": {
 				"type": "String"
 			}
 		},

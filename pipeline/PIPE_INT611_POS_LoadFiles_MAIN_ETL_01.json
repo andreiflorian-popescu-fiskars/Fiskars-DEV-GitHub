@@ -3,12 +3,12 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "GetControlFiles_01",
-				"description": "copies Control Files into Data Lake and reads data into Tables.",
+				"name": "GetControlFiles_ExcelLists_01",
+				"description": "copies Control Files into Data Lake and reads data into Tables.\n",
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Init ETL Values",
+						"activity": "log pipeline start",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -24,64 +24,9 @@
 				}
 			},
 			{
-				"name": "Files are loaded and handled",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "Move POS files CSV",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "Move POS files TXT",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "Move POS files Excel",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "Load POS Files CSV",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "GetControlFiles_01",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT611_DAT247_LoadFiles_Dynamic_01_CSV",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
 				"name": "Init ETL Values",
 				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "usp_StartAudit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
 					"timeout": "0.01:00:00",
 					"retry": 0,
@@ -97,16 +42,30 @@
 							"value": "INIT",
 							"type": "String"
 						},
-						"RunID": {
+						"UTCNow": {
 							"value": {
-								"value": "@{pipeline().RunId}",
+								"value": "@utcnow()",
 								"type": "Expression"
 							},
 							"type": "String"
 						},
-						"UTCNow": {
+						"RunID": {
 							"value": {
-								"value": "@utcnow()",
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLPipeline": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ADFName": {
+							"value": {
+								"value": "@pipeline().DataFactory",
 								"type": "Expression"
 							},
 							"type": "String"
@@ -119,105 +78,300 @@
 				}
 			},
 			{
-				"name": "usp_EndAudit",
-				"type": "SqlServerStoredProcedure",
+				"name": "DoPOS Utility1",
+				"description": "call stored proc that does stuff like truncate tables, etc.",
+				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Files are loaded and handled",
+						"activity": "Load Dim tables",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "populate Fact_History if requested",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_DAT247_DoPOS_Utility1_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Load Dim tables",
+				"description": "Loads into Staging some Dim tables from Madison server. Also does some processing on those.",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "GetControlFiles_ExcelLists_01",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_POS_LoadDimTables_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "populate Fact_History if requested",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "GetControlFiles_ExcelLists_01",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_DAT156_ETLWork_Fact_History_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Populate Running table and Interim list",
+				"description": "saves \"detail data\" into a \"running\" table, which saves X days back of data.\n\nAlso populates PreInterim List table: [pos].[DAT637_POS_PreInterim_List_01], which is read by the handlers\n\nUses SP in fil:e POS_LOAD_Dynamic_Control.xlsx\nsheet: Control\nrow: SvRunng\ncolumn: SPName_01\n",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "log files copied and loaded",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_DAT247_SaveRunnng_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "I think we are done",
+				"type": "Wait",
+				"dependsOn": [
+					{
+						"activity": "log Files are loaded and moved",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitTimeInSeconds": 1
+				}
+			},
+			{
+				"name": "PreInterim Handlers",
+				"description": "run dynamic handlers on the data. Populates the Interim_Common table, just prior to populating Fact.\n\nalso, handlers for Region data are called.",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Populate Running table and Interim list",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_DAT247_PreInterim_Handlers_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Copy and Load Data Files",
+				"description": "copies data files to data lake and loads data to landing table. Some cleansing is done.",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "DoPOS Utility1",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_Copy_and_Load_Data_Files_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "Move Processed Files",
+				"description": "Move processed files to the appropriate folder on the file server",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Region To DimStore",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_Move_Processed_Files_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "preInterim to Fact",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "PreInterim Handlers",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT611_DAT247_DoPOS_ToFact_01",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "log pipeline start",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "Init ETL Values",
 						"dependencyConditions": [
 							"Succeeded"
 						]
 					}
 				],
 				"policy": {
-					"timeout": "0.00:10:00",
+					"timeout": "0.01:00:00",
 					"retry": 0,
 					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_EndAudit]",
-					"storedProcedureParameters": {
-						"ETLJobname": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunID",
-								"type": "Expression"
-							},
-							"type": "String"
-						}
-					}
-				},
 				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": "\nexecute [pos].[usp_DAT637_POS_LOG_PROGRESS_01]  '-------------------- pipeline --------------------', 0, '-------------------- pipeline start --------------------', '========================================';"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
 				}
 			},
 			{
-				"name": "usp_StartAudit",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [],
+				"name": "log files copied and loaded",
+				"description": "files copied to data lake and loaded into landing tables",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "Copy and Load Data Files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
-					"timeout": "0.00:10:00",
+					"timeout": "0.01:00:00",
 					"retry": 0,
 					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_StartAudit]",
-					"storedProcedureParameters": {
-						"ETLJobName": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ETLStartDateTime": {
-							"value": {
-								"value": "@pipeline().TriggerTime",
-								"type": "Expression"
-							},
-							"type": "Datetime"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunID",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"Parent_AuditKEY": {
-							"value": "0",
-							"type": "Int64"
-						},
-						"TargetTableName": {
-							"value": null,
-							"type": "String"
-						}
-					}
-				},
 				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": "\nexecute [pos].[usp_DAT637_POS_LOG_PROGRESS_01]  '-------------------- pipeline --------------------', 0, 'files copied to data lake and loaded into landing tables', '##########';"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
 				}
 			},
 			{
-				"name": "Load POS Files TXT",
+				"name": "log Files are loaded and moved",
+				"description": "Files copied to 'inbound'. Original files moved to appropriate folders, or left alone.\nData was added to fact table and other Dim tables",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "Move Processed Files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": "\nexecute [pos].[usp_DAT637_POS_LOG_PROGRESS_01]  '-------------------- pipeline --------------------', 0, 'Original files moved to appropriate folders, or left alone. Data added to fact table and other tables.', '========================================';\n"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "Region To DimStore",
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "GetControlFiles_01",
+						"activity": "preInterim to Fact",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -226,135 +380,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"pipeline": {
-						"referenceName": "PIPE_INT611_DAT247_LoadFiles_Dynamic_01_TXT",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "Load POS Files Excel",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "GetControlFiles_01",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT611_DAT247_LoadFiles_Dynamic_01_Excel",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "CSV Files Loaded",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "Load POS Files CSV",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "TXT Files Loaded",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "Load POS Files TXT",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "Excel Files Loaded",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "Load POS Files Excel",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "Move POS files CSV",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "CSV Files Loaded",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_01_CSV",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "Move POS files TXT",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "TXT Files Loaded",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_01_TXT",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "Move POS files Excel",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "Excel Files Loaded",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_01_Excel",
+						"referenceName": "PIPE_INT611_DAT247_DoRegion_ToDimStore_01",
 						"type": "PipelineReference"
 					},
 					"waitOnCompletion": true
@@ -362,6 +388,20 @@
 			}
 		],
 		"concurrency": 1,
+		"variables": {
+			"vSPName_DoExtraProcessing": {
+				"type": "String"
+			},
+			"vSPName_DoExtraCleansing": {
+				"type": "String"
+			},
+			"vSPName_DoUtility1": {
+				"type": "String"
+			},
+			"vENV": {
+				"type": "String"
+			}
+		},
 		"folder": {
 			"name": "INT611/Master Pipelines"
 		},

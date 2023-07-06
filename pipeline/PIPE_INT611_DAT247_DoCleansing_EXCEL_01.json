@@ -1,0 +1,145 @@
+{
+	"name": "PIPE_INT611_DAT247_DoCleansing_EXCEL_01",
+	"properties": {
+		"description": "1st phase of data cleansing.\nFor EXCEL data just loaded, for each [RetailerInfoID], execute its cleansing stored procedure (from table [pos].[DAT637_POS_Retailer_Info_01]).\n",
+		"activities": [
+			{
+				"name": "get list of EXCEL RetailerInfoID from data",
+				"description": "reads table [stg_pos].[DAT637_EXCEL_Landing_Generic_01] and gets a list of RetailerInfoIDs/FileNames and Cleansing SPs to be called for data cleansing.",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "select distinct\nd.[RetailerInfoID],\n'EXCEL' as [FileType],\nd.[FileName],\nr.[CleansingSP]\nfrom [stg_pos].[DAT637_EXCEL_Landing_Generic_01] d\njoin [pos].[DAT637_POS_Retailer_Info_01] r\n\ton d.[RetailerInfoID] = r.[ID]\nwhere\nr.[ActiveFlag] = 1\n\n\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " ",
+							"pTheTableName": " "
+						}
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "ForEach EXCEL ID found in the data",
+				"description": "for each ID/FileName found, calls the ID's cleansing Stored Procedure",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "get list of EXCEL RetailerInfoID from data",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('get list of EXCEL RetailerInfoID from data').output.value\n",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "do cleansing SP",
+							"description": "dynamic",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.01:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": {
+									"value": "@item().CleansingSP\n",
+									"type": "Expression"
+								},
+								"storedProcedureParameters": {
+									"Function": {
+										"value": "data",
+										"type": "String"
+									},
+									"ID": {
+										"value": {
+											"value": "@item().RetailerInfoID\r\n",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@item().FileName",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "send DoCleansing failure email",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "do cleansing SP",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PIPE_INT611_SendPOSEmail_01",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"pFunction": "CleansingFailure",
+									"pData1": {
+										"value": "@item().FileName",
+										"type": "Expression"
+									},
+									"pData2": {
+										"value": "@item().CleansingSP",
+										"type": "Expression"
+									},
+									"pData3": {
+										"value": "@item().RetailerInfoID",
+										"type": "Expression"
+									}
+								}
+							}
+						}
+					]
+				}
+			}
+		],
+		"folder": {
+			"name": "INT611/DAT247"
+		},
+		"annotations": []
+	}
+}

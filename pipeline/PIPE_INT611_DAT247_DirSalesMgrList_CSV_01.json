@@ -1,0 +1,625 @@
+{
+	"name": "PIPE_INT611_DAT247_DirSalesMgrList_CSV_01",
+	"properties": {
+		"description": "copies Director / Sales manager List file into data lake, then loads into a table",
+		"activities": [
+			{
+				"name": "Load table from data lake CSV",
+				"description": "read CSV file into table:\n[stg_pos].[DAT637_POS_DirectorSalesMgrList_01]\n",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Copy-in file-CSV to DataLake",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": {
+							"value": "@{concat('truncate table ',variables('vDirSlsMgrListSchema'),  '.', variables('vDirSlsMgrListTableName') )}",
+							"type": "Expression"
+						},
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": false
+						},
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_STAGE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "Country",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Country"
+								}
+							},
+							{
+								"source": {
+									"name": "Retailer",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Retailer"
+								}
+							},
+							{
+								"source": {
+									"name": "Director",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Director"
+								}
+							},
+							{
+								"source": {
+									"name": "SalesMgr GOL",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SalesMgr GOL"
+								}
+							},
+							{
+								"source": {
+									"name": "SalesMgr WAT",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SalesMgr WAT"
+								}
+							},
+							{
+								"source": {
+									"name": "SalesMgr SOC",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SalesMgr SOC"
+								}
+							},
+							{
+								"source": {
+									"name": "SalesMgr OUR",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SalesMgr OUR"
+								}
+							},
+							{
+								"source": {
+									"name": "SalesMgr Default",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SalesMgr Default"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT247_Dynamic_DataLake_DelimText_File",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolderPath": {
+								"value": "@variables('vDirSlsMgrListDataLakePath')",
+								"type": "Expression"
+							},
+							"pEscapeCharacter": {
+								"value": "@variables('vDirSlsMgrListEscapeChar')",
+								"type": "Expression"
+							},
+							"pColumnDelim": {
+								"value": "@variables('vDirSlsMgrListColDelim')",
+								"type": "Expression"
+							},
+							"pQuoteCharacter": {
+								"value": "@variables('vDirSlsMgrListQuoteChar')",
+								"type": "Expression"
+							},
+							"pFileName": {
+								"value": "@variables('vDirSlsMgrListFileName')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": {
+								"value": "@variables('vDirSlsMgrListSchema')",
+								"type": "Expression"
+							},
+							"pTheTableName": {
+								"value": "@variables('vDirSlsMgrListTableName')",
+								"type": "Expression"
+							}
+						}
+					}
+				]
+			},
+			{
+				"name": "read dynamic control table - SlsDM",
+				"description": "reads Excel row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'SlsDM'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "stg_pos",
+							"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsSrcPath",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListSrcPath",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str02",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Delete old CSV file",
+				"description": "Delete old file from Data Lake Excel folder.",
+				"type": "Delete",
+				"dependsOn": [
+					{
+						"activity": "Set variable vExcludedItemsSrcPath",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsDataLakePath",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsFileName",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsQuoteChar",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsColDelim",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsSchema",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsTableName",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsExcelSPName",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "Set variable vExcludedItemsEscapeChar",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolder": {
+								"value": "@variables('vDirSlsMgrListDataLakePath')",
+								"type": "Expression"
+							}
+						}
+					},
+					"enableLogging": false,
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": false,
+						"wildcardFileName": {
+							"value": "@{variables('vDirSlsMgrListFileName')}",
+							"type": "Expression"
+						},
+						"enablePartitionDiscovery": false
+					}
+				}
+			},
+			{
+				"name": "Copy-in file-CSV to DataLake",
+				"description": "Copies CSV file to Data Lake (BIN)\n",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Delete old CSV file",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "FileServerReadSettings",
+							"recursive": false,
+							"wildcardFileName": {
+								"value": "@variables('vDirSlsMgrListFileName')",
+								"type": "Expression"
+							},
+							"deleteFilesAfterCompletion": false
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings"
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false,
+					"enableSkipIncompatibleRow": false,
+					"skipErrorFile": {
+						"fileMissing": false,
+						"dataInconsistency": false
+					},
+					"validateDataConsistency": true
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolderPath": {
+								"value": "@variables('vDirSlsMgrListSrcPath')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheFolder": {
+								"value": "@variables('vDirSlsMgrListDataLakePath')",
+								"type": "Expression"
+							}
+						}
+					}
+				]
+			},
+			{
+				"name": "Set variable vExcludedItemsDataLakePath",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListDataLakePath",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsFileName",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListFileName",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str10",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsQuoteChar",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListQuoteChar",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str11",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsColDelim",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListColDelim",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str12",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsTableName",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListTableName",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str14",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsSchema",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListSchema",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str13",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsExcelSPName",
+				"description": "gets the stored proc that will be used",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListSPName",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str09",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vExcludedItemsEscapeChar",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - SlsDM",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDirSlsMgrListEscapeChar",
+					"value": {
+						"value": "@activity('read dynamic control table - SlsDM').output.firstRow.Str15",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Process Dir Sales manager List",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Load table from data lake CSV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.1:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": {
+						"value": "@variables('vDirSlsMgrListSPName')",
+						"type": "Expression"
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"variables": {
+			"vDirSlsMgrListSrcPath": {
+				"type": "String"
+			},
+			"vDirSlsMgrListDataLakePath": {
+				"type": "String"
+			},
+			"vDirSlsMgrListFileName": {
+				"type": "String"
+			},
+			"vDirSlsMgrListColDelim": {
+				"type": "String"
+			},
+			"vDirSlsMgrListSchema": {
+				"type": "String"
+			},
+			"vDirSlsMgrListTableName": {
+				"type": "String"
+			},
+			"vDirSlsMgrListSPName": {
+				"type": "String"
+			},
+			"vDirSlsMgrListEscapeChar": {
+				"type": "String"
+			},
+			"vDirSlsMgrListQuoteChar": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT611/DAT247"
+		},
+		"annotations": []
+	}
+}
