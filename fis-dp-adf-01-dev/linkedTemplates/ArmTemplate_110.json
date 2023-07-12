@@ -13,6 +13,1174 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT102_DAT107_MDS_CIM_4_WALL_CONTROL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Src to Staging",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_mds.DAT107_MDS_CIM_Cust_4_Wall_Control",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT252_4_WALL_CONTROL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT252_4_WALL_CONTROL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Raw to DL",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Src to Staging",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT107_CIM_MDS_4_WALL_Control_DW",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT107_CIM_MDS_4_Wall_Control_Backup",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage To Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Raw to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_mds].[usp_load_DAT107_MDS_CIM_Cust_4_Wall_Control_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Business Layer",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stage To Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT252_4_Wall_Control_BL]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT102/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT102_Load_Dimensions')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_DAT604_DimSourceSystem",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT604_DimSourceSystem",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT606_DimLocalProduct",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT606_DimLocalProduct",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT606_DimGlobalProduct",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT606_DimLocalProduct",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT606_DimGlobalProduct",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT606_DimProduct",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT611_SecuUser",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT604_DimBusinessCategory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT602_DimStore",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT606_DimGlobalProductLine",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT602_DimGlobalCustomer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT608_DimGlobalAccountHierarchyLevels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT606_DimGlobalSubBrand",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT622_SecuUserPOS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT606_DimProduct",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT602_DimCustomer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT606_DimGlobalPricing",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT611_SecuFunctionPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_DAT603_DimHFMEntity",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT603_DimHFMCurrencyRate",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT603_DimHFMEntity",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT602_DimLocalCustomer",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT602_DimLocalCustomer",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT602_DimGlobalCustomer",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT602_DimLocalCustomer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT602_DimGlobalCustomer",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT602_DimCustomer",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT611_SecuUser",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT604_DimBusinessCategory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT602_DimStore",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT606_DimGlobalProductLine",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT602_DimGlobalCustomer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT608_DimGlobalAccountHierarchyLevels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT606_DimGlobalSubBrand",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_DAT622_SecuUserPOS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT602_DimCustomer",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT605_DimMapFiskarsERPHFMEntity",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT603_DimHFMEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT605_DimMapFiskarsERPHFMEntity",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT602_DimStore",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT609_DimWarehouse",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT602_DimStore",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT604_DimBusinessArea",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimReportingMonth",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT604_DimBusinessArea",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT604_DimBusinessCategory",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimBusinessArea",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT604_DimBusinessCategory",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT606_DimGlobalProductLine",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT606_DimGlobalProduct",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT606_DimGlobalProductLine",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT603_DimHFMCurrencyRate",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT603_DimHFMCurrencyRate",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT611_SecuUser",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT611_SecuBAPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT611_SecuUser",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT607_DimPerson",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT607_DimPerson",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT611_SecuHFMEntityPerson",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT607_DimPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT611_SecuHFMEntityPerson",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT611_SecuBAPerson",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT611_SecuHFMEntityPerson",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT611_SecuBAPerson",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT609_DimWarehouse",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT609_DimWarehouse",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT604_DimCountry",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT605_DimMapFiskarsERPHFMEntity",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT604_DimCountry",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimLocalAccount",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT603_DimHFMCurrencyRate_RF",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimLocalAccount",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobalAccount",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimLocalAccount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobalAccount",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobalAccountHierarchyLevels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimGlobalAccount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobalAccountHierarchyLevels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT606_DimGlobalPricing",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT606_DimProduct",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT606_DimGlobalPricing",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT606_DimGlobalBrand",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT606_DimGlobalBrand",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT606_DimGlobalSubBrand",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT606_DimGlobalBrand",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT606_DimGlobalSubBrand",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT604_DimReportingMonth",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT604_DimReportingMonth",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT602_DimGlobalSalesAccountGroup",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT602_DimGlobalSalesAccountGroup",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobal_Acc_GL_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT602_DimGlobalSalesAccountGroup",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobal_Acc_GL_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobal_Function_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimGlobal_Acc_GL_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobal_Function_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobal_SC_GL_MU_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimGlobal_Function_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobal_SC_GL_MU_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobal_SC_GL_SC_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimGlobal_SC_GL_MU_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobal_SC_GL_SC_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobal_SC_GL_SO_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimGlobal_SC_GL_SC_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobal_SC_GL_SO_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT611_SecuFunctionPerson",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimGlobal_PCentre_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT611_SecuFunctionPerson",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT622_SecuUserPOS",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimCountry",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT622_SecuUserPOS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT608_DimGlobal_PCentre_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT608_DimGlobal_SC_GL_SO_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT608_DimGlobal_PCentre_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT603_DimHFMCurrencyRate_RF",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT604_DimSourceSystem",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT603_DimHFMCurrencyRate_RF",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT102/Master pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT102_Load_From_MDS_Master5_Fact')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -5480,404 +6648,6 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"folder": {
-					"name": "INT104/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "One off load to adjust costs prior to the new Taiwanese sales loads (1.3.2020)",
-				"activities": [
-					{
-						"name": "source to STG",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "ExcelSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_taiwan].[DAT115_Taiwan_Sales_Adjustments]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "SourceSystemID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "SourceSystemID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LocalProductCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LocalProductCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceProductCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "SourceProductCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LocalCustomerCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LocalCustomerCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Qty",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Qty",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "NetSales_Entity_Curr",
-											"type": "String"
-										},
-										"sink": {
-											"name": "NetSalesEntityCurr",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IfNegReduceCost",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CostAdjustment",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DateKEY",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DateKEY",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT115_Taiwan_Sales_Adjustments_XLS",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT115_TaiwanSalesAdjustment_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {},
-					"cancelAfter": {}
-				},
-				"folder": {
-					"name": "INT104/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT104_DAT159_Taiwan_Customer')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "FTP to DL",
-						"description": "source is DL",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 5,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "FtpReadSettings",
-									"recursive": true,
-									"wildcardFolderPath": "CIM/prod/inbound/TAIWAN",
-									"wildcardFileName": "Taiwan_Customer_*",
-									"useBinaryTransfer": true
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".csv"
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedcopytempdata"
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT159_Taiwan_Customer_CSV_FTP",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT159_Taiwan_Customer_CSV_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "DL to STG",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "FTP to DL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"additionalColumns": [
-									{
-										"name": "SourceSystemCode",
-										"value": "203"
-									}
-								],
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"wildcardFolderPath": "DAT159",
-									"wildcardFileName": "Taiwan_Customer_*",
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_taiwan].[DAT159_Taiwan_Customer];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Date",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Date",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Customer code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Customer_code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Customer name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Customer_name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Channel",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Channel",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Country",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Country",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "City",
-											"type": "String"
-										},
-										"sink": {
-											"name": "City",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Postal Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Postal_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "SourceSystemCode",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "DST_DAT159_Taiwan_Customer_CSV_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT159_Taiwan_Customer_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
 					}
 				],
 				"policy": {
