@@ -22,16 +22,502 @@
 		"TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY_properties_PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW_parameters_day": {
 			"type": "string",
 			"defaultValue": "@formatDateTime(adddays(utcnow(), -1),'dd')"
-		},
-		"TRG_UTC_0900_Extract_to_Analytics_properties_PIPE_INT614_DAT296_Price_FX_Daily_Extract_parameters_NumDays": {
-			"type": "int",
-			"defaultValue": 5
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_DoCleansing_CSV_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "1st phase of data cleansing.\nFor CSV data just loaded, for each [RetailerInfoID], execute its cleansing stored procedure (from table [pos].[DAT637_POS_Retailer_Info_01]).\n",
+				"activities": [
+					{
+						"name": "get list of CSV RetailerInfoID from data",
+						"description": "reads table [stg_pos].[DAT637_CSV_Landing_Generic_01] and gets a list of RetailerInfoIDs/FileNames and Cleansing SPs to be called for data cleansing.",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select distinct\nd.[RetailerInfoID],\n'CSV' as [FileType],\nd.[FileName],\nr.[CleansingSP]\nfrom [stg_pos].[DAT637_CSV_Landing_Generic_01] d\njoin [pos].[DAT637_POS_Retailer_Info_01] r\n\ton d.[RetailerInfoID] = r.[ID]\nwhere\nr.[ActiveFlag] = 1\n\n\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " ",
+									"pTheTableName": " "
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach CSV ID found in the data",
+						"description": "for each ID/FileName found, calls the ID's cleansing Stored Procedure",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "get list of CSV RetailerInfoID from data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('get list of CSV RetailerInfoID from data').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "If error",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "do the cleansing SP",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals( activity('do the cleansing SP').output.firstRow.Ret_wasError, 1 )\n\n\n",
+											"type": "Expression"
+										},
+										"ifFalseActivities": [
+											{
+												"name": "Wait1",
+												"type": "Wait",
+												"dependsOn": [],
+												"userProperties": [],
+												"typeProperties": {
+													"waitTimeInSeconds": 1
+												}
+											}
+										],
+										"ifTrueActivities": [
+											{
+												"name": "send DoCleansing failure email",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT611_SendPOSEmail_01",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"pFunction": "CleansingFailure",
+														"pData1": {
+															"value": "@item().FileName",
+															"type": "Expression"
+														},
+														"pData2": {
+															"value": "@item().CleansingSP",
+															"type": "Expression"
+														},
+														"pData3": {
+															"value": "@item().RetailerInfoID",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "do the cleansing SP",
+									"description": "dynamic.\n\nreturns:\n[Ret_wasError]\n\n",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderStoredProcedureName": {
+												"value": "@item().CleansingSP",
+												"type": "Expression"
+											},
+											"storedProcedureParameters": {
+												"Function": {
+													"type": "String",
+													"value": "data"
+												},
+												"ID": {
+													"type": "String",
+													"value": {
+														"value": "@item().RetailerInfoID",
+														"type": "Expression"
+													}
+												},
+												"FileName": {
+													"type": "String",
+													"value": {
+														"value": "@item().FileName",
+														"type": "Expression"
+													}
+												}
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+											"type": "DatasetReference",
+											"parameters": {
+												"pTheSchema": " ",
+												"pTheTableName": " "
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_DoCleansing_EXCEL_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "1st phase of data cleansing.\nFor EXCEL data just loaded, for each [RetailerInfoID], execute its cleansing stored procedure (from table [pos].[DAT637_POS_Retailer_Info_01]).\n",
+				"activities": [
+					{
+						"name": "get list of EXCEL RetailerInfoID from data",
+						"description": "reads table [stg_pos].[DAT637_EXCEL_Landing_Generic_01] and gets a list of RetailerInfoIDs/FileNames and Cleansing SPs to be called for data cleansing.",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select distinct\nd.[RetailerInfoID],\n'EXCEL' as [FileType],\nd.[FileName],\nr.[CleansingSP]\nfrom [stg_pos].[DAT637_EXCEL_Landing_Generic_01] d\njoin [pos].[DAT637_POS_Retailer_Info_01] r\n\ton d.[RetailerInfoID] = r.[ID]\nwhere\nr.[ActiveFlag] = 1\n\n\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " ",
+									"pTheTableName": " "
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach EXCEL ID found in the data",
+						"description": "for each ID/FileName found, calls the ID's cleansing Stored Procedure",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "get list of EXCEL RetailerInfoID from data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('get list of EXCEL RetailerInfoID from data').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "do cleansing SP",
+									"description": "dynamic",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": {
+											"value": "@item().CleansingSP\n",
+											"type": "Expression"
+										},
+										"storedProcedureParameters": {
+											"Function": {
+												"value": "data",
+												"type": "String"
+											},
+											"ID": {
+												"value": {
+													"value": "@item().RetailerInfoID\r\n",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@item().FileName",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "send DoCleansing failure email",
+									"type": "ExecutePipeline",
+									"dependsOn": [
+										{
+											"activity": "do cleansing SP",
+											"dependencyConditions": [
+												"Failed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT611_SendPOSEmail_01",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"pFunction": "CleansingFailure",
+											"pData1": {
+												"value": "@item().FileName",
+												"type": "Expression"
+											},
+											"pData2": {
+												"value": "@item().CleansingSP",
+												"type": "Expression"
+											},
+											"pData3": {
+												"value": "@item().RetailerInfoID",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_DoCleansing_TXT_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "1st phase of data cleansing.\nFor TXT data just loaded, for each [RetailerInfoID], execute its cleansing stored procedure (from table [pos].[DAT637_POS_Retailer_Info_01]).\n",
+				"activities": [
+					{
+						"name": "get list of TXT RetailerInfoID from data",
+						"description": "reads table [stg_pos].[DAT637_TXT_Landing_Generic_01] and gets a list of RetailerInfoIDs and Cleansing SPs to be called for data cleansing.",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select distinct\nd.[RetailerInfoID],\n'TXT' as [FileType],\nd.[FileName],\nr.[CleansingSP]\nfrom [stg_pos].[DAT637_TXT_Landing_Generic_01] d\njoin [pos].[DAT637_POS_Retailer_Info_01] r\n\ton d.[RetailerInfoID] = r.[ID]\nwhere\nr.[ActiveFlag] = 1\n\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " ",
+									"pTheTableName": " "
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach TXT ID found in the data",
+						"description": "for each ID/FileName found, calls the ID's cleansing Stored Procedure",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "get list of TXT RetailerInfoID from data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('get list of TXT RetailerInfoID from data').output.value\r\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "do cleansing SP",
+									"description": "dynamic",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": {
+											"value": "@item().CleansingSP\n",
+											"type": "Expression"
+										},
+										"storedProcedureParameters": {
+											"Function": {
+												"value": "data",
+												"type": "String"
+											},
+											"ID": {
+												"value": {
+													"value": "@item().RetailerInfoID\r\n",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@item().FileName",
+													"type": "Expression"
+												},
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "send DoCleansing failure email",
+									"type": "ExecutePipeline",
+									"dependsOn": [
+										{
+											"activity": "do cleansing SP",
+											"dependencyConditions": [
+												"Failed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT611_SendPOSEmail_01",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"pFunction": "CleansingFailure",
+											"pData1": {
+												"value": "@item().FileName",
+												"type": "Expression"
+											},
+											"pData2": {
+												"value": "@item().CleansingSP",
+												"type": "Expression"
+											},
+											"pData3": {
+												"value": "@item().RetailerInfoID",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_LoadFiles_Dynamic_CSV_01')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -6579,131 +7065,6 @@
 							],
 							"hours": [
 								6
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0900_Extract_to_Analytics')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT647_CFT_to_Analytics",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					},
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT296_Price_FX_Daily_Extract",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"NumDays": "[parameters('TRG_UTC_0900_Extract_to_Analytics_properties_PIPE_INT614_DAT296_Price_FX_Daily_Extract_parameters_NumDays')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-05-28T06:12:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								9
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1000_INT150_DentsuBigQuery_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT150_DAT257_Dentsu_Campaign_Metrics",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-04-20T10:00:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								10
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1330_INT616_BCC_Fact_Data')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT616_DAT650_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Month",
-						"interval": 1,
-						"startTime": "2022-11-15T14:29:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								13
-							],
-							"monthDays": [
-								10,
-								15,
-								11,
-								12,
-								13,
-								14
 							]
 						}
 					}
