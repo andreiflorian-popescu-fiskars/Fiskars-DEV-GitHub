@@ -56757,6 +56757,118 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT103_DAT306_HeadCount')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Source to Stage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"additionalColumns": [
+									{
+										"name": "SrcFilename",
+										"value": "$$FILEPATH"
+									}
+								],
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": true,
+									"wildcardFileName": "*headcount*",
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hfm].[DAT306_Headcount]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT306_Headcount",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT306_Headcount",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Source to Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hfm].[DAT306_Headcount_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"folder": {
+					"name": "INT103/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT306_Headcount')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT306_Headcount')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT103_DAT626_Fact_Other_COGS')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -139897,7 +140009,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -156341,7 +156453,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.00:05:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -245514,6 +245626,562 @@
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT245_Ecomm_GoogleAnalytics_HD_Archive_t')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT131_DAT303_GA4_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "GA4 load",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Count number of days",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT131/GA4/INT131_DAT303_LoadGa4Data",
+							"baseParameters": {
+								"start_date": {
+									"value": "@variables('start_date')",
+									"type": "Expression"
+								},
+								"end_date": {
+									"value": "@variables('end_date')",
+									"type": "Expression"
+								},
+								"included_events": {
+									"value": "@pipeline().parameters.included_events",
+									"type": "Expression"
+								},
+								"GA_accounts": {
+									"value": "@pipeline().parameters.GA_accounts",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Count number of days",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Set start date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set end date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "num_days",
+							"value": {
+								"value": "@string(add(div(sub(ticks(variables('end_date')),ticks(variables('start_date'))),864000000000),1))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Truncate table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0,int(variables('num_days')))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Copy data",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"wildcardFolderPath": {
+													"value": "DAT303/basic_data/@{formatDateTime(addDays(variables('start_date'), int(item())),'yyyy')}/@{formatDateTime(addDays(variables('start_date'), int(item())),'MM')}/@{formatDateTime(addDays(variables('start_date'), int(item())),'dd')}/",
+													"type": "Expression"
+												},
+												"wildcardFileName": "*.parquet",
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "ParquetReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"allowCopyCommand": true,
+											"copyCommandSettings": {},
+											"disableMetricsCollection": false
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "LS_ADLS_01",
+												"type": "LinkedServiceReference"
+											},
+											"path": "adfstagedpolybasetempdata"
+										},
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "event_date",
+														"type": "String"
+													},
+													"sink": {
+														"name": "event_date",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "event_name",
+														"type": "String"
+													},
+													"sink": {
+														"name": "event_name",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "login_status",
+														"type": "String"
+													},
+													"sink": {
+														"name": "login_status",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "page_type",
+														"type": "String"
+													},
+													"sink": {
+														"name": "page_type",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "source",
+														"type": "String"
+													},
+													"sink": {
+														"name": "source",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "campaign",
+														"type": "String"
+													},
+													"sink": {
+														"name": "campaign",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "medium",
+														"type": "String"
+													},
+													"sink": {
+														"name": "medium",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "page_language",
+														"type": "String"
+													},
+													"sink": {
+														"name": "page_language",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "page_country",
+														"type": "String"
+													},
+													"sink": {
+														"name": "page_country",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "fiskars_brand",
+														"type": "String"
+													},
+													"sink": {
+														"name": "fiskars_brand",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "page_location_without_parameters",
+														"type": "String"
+													},
+													"sink": {
+														"name": "page_location_without_parameters",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "geo_country",
+														"type": "String"
+													},
+													"sink": {
+														"name": "geo_country",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "geo_continent",
+														"type": "String"
+													},
+													"sink": {
+														"name": "geo_continent",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "devices_category",
+														"type": "String"
+													},
+													"sink": {
+														"name": "devices_category",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "devices_mobile_brand_name",
+														"type": "String"
+													},
+													"sink": {
+														"name": "devices_mobile_brand_name",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "devices_mobile_model_name",
+														"type": "String"
+													},
+													"sink": {
+														"name": "devices_mobile_model_name",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "account_id",
+														"type": "String"
+													},
+													"sink": {
+														"name": "account_id",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "event_value_in_usd",
+														"type": "Double"
+													},
+													"sink": {
+														"name": "event_value_in_usd",
+														"type": "Single"
+													}
+												},
+												{
+													"source": {
+														"name": "count",
+														"type": "Int32"
+													},
+													"sink": {
+														"name": "count",
+														"type": "Int32"
+													}
+												},
+												{
+													"source": {
+														"name": "account_region",
+														"type": "String"
+													},
+													"sink": {
+														"name": "account_region",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "account_brand",
+														"type": "String"
+													},
+													"sink": {
+														"name": "account_brand",
+														"type": "String"
+													}
+												},
+												{
+													"source": {
+														"name": "ga_session_id",
+														"type": "Int64"
+													},
+													"sink": {
+														"name": "ga_session_id"
+													}
+												},
+												{
+													"source": {
+														"name": "user_pseudo_id"
+													},
+													"sink": {
+														"name": "user_pseudo_id"
+													}
+												}
+											]
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT303_GA4BasicData",
+											"type": "DatasetReference",
+											"parameters": {
+												"year": {
+													"value": "@formatDateTime(addDays(variables('start_date'), int(item())),'yyyy')",
+													"type": "Expression"
+												},
+												"month": {
+													"value": "@formatDateTime(addDays(variables('start_date'), int(item())),'MM')",
+													"type": "Expression"
+												},
+												"day": {
+													"value": "@formatDateTime(addDays(variables('start_date'), int(item())),'dd')",
+													"type": "Expression"
+												}
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT303_GA4BasicData",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Truncate table",
+						"description": "",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "GA4 load",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_google",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "DAT303_GA4_BasicData",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_google].[usp_load_DAT303_GA4_BasicData_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Set start date",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "start_date",
+							"value": {
+								"value": "@if(equals(pipeline().parameters.start_date, '#'),formatDateTime(addDays(utcNow(),-1), 'yyyy-MM-dd'), pipeline().parameters.start_date)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set end date",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "end_date",
+							"value": {
+								"value": "@if(equals(pipeline().parameters.end_date, '#'),formatDateTime(addDays(utcNow(),-1), 'yyyy-MM-dd'), pipeline().parameters.end_date)",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"parameters": {
+					"start_date": {
+						"type": "string",
+						"defaultValue": "#"
+					},
+					"end_date": {
+						"type": "string",
+						"defaultValue": "#"
+					},
+					"included_events": {
+						"type": "string",
+						"defaultValue": "page_view,session_start,purchase"
+					},
+					"GA_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?[     {\"id\" : \"255696363\", \"brand\" : \"Wedgwood\", \"region\" : \"All Markets\"},       {\"id\" : \"257097118\", \"brand\" : \"Royal Doulton\", \"region\" : \"All Markets\"},       {\"id\" : \"257184721\", \"brand\" : \"Fiskars\", \"region\" : \"All Markets\"},       {\"id\" : \"257203171\", \"brand\" : \"Waterford\", \"region\" : \"All Markets\"},       {\"id\" : \"257216494\", \"brand\" : \"Gerber\", \"region\" : \"All Markets\"},       {\"id\" : \"268721842\", \"brand\" : \"Iittala\", \"region\" : \"All Markets\"},       {\"id\" : \"275266641\", \"brand\" : \"Royal Copenhagen\", \"region\" : \"All Markets\"},       {\"id\" : \"326698126\", \"brand\" : \"??\", \"region\" : \"??\"},       {\"id\" : \"348498940\", \"brand\" : \"??\", \"region\" : \"??\"},       {\"id\" : \"355092810\", \"brand\" : \"Waterford\", \"region\" : \"??\"},       {\"id\" : \"355094873\", \"brand\" : \"??\", \"region\" : \"??\"},       {\"id\" : \"355097150\", \"brand\" : \"Royal Copenhagen\", \"region\" : \"??\"},       {\"id\" : \"355097632\", \"brand\" : \"Gerber\", \"region\" : \"??\"},       {\"id\" : \"355103127\", \"brand\" : \"Royal Doulton\", \"region\" : \"??\"},       {\"id\" : \"355111465\", \"brand\" : \"Wedgwood\", \"region\" : \"??\"} ]"
+					}
+				},
+				"variables": {
+					"dates": {
+						"type": "Array"
+					},
+					"num_days": {
+						"type": "String"
+					},
+					"start_date": {
+						"type": "String"
+					},
+					"end_date": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT131/GA4"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT303_GA4BasicData')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT303_GA4BasicData')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
 			]
 		},
 		{
@@ -339461,6 +340129,149 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT190_DAT305_SAP_Sales_BOMs')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SOURCE TO STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Extract_data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFileName": {
+										"value": "@activity('Extract_data').output.runOutput",
+										"type": "Expression"
+									},
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_sap_ecc].[DAT305_SAP_Sales_BOMs];",
+								"writeBehavior": "Insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT305_SAP_Sales_BOMs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT305_SAP_Sales_BOMs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG TO RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SOURCE TO STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_ecc].[usp_load_DAT305_SAP_Sales_BOMs_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Extract_data",
+						"description": "Extract data from source and save to file\n\nNotebook paths newly created file name to copyactivity",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT190/BoM_Sales"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {},
+					"cancelAfter": {}
+				},
+				"variables": {
+					"filenames": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "INT190"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT305_SAP_Sales_BOMs')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT305_SAP_Sales_BOMs')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT601_DAT601_Infor_Cube_create')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -350139,7 +350950,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -369632,7 +370443,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.00:10:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -468015,6 +468826,30 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT303_GA4BasicData')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT131/GA4"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_google",
+					"table": "DAT303_GA4_BasicData"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT304_China_BOM_CSV')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -468032,6 +468867,48 @@
 				"typeProperties": {
 					"schema": "stg_china",
 					"table": "DAT304_China_BOM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT305_SAP_Sales_BOMs')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_sap_ecc",
+					"table": "DAT305_SAP_Sales_BOMs"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT306_Headcount')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_hfm",
+					"table": "DAT306_Headcount"
 				}
 			},
 			"dependsOn": [
@@ -584565,6 +585442,133 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT303_GA4BasicData')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"year": {
+						"type": "string"
+					},
+					"month": {
+						"type": "string"
+					},
+					"day": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT131/GA4"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": {
+							"value": "DAT303/basic_data/@{dataset().year}/@{dataset().month}/@{dataset().day}/",
+							"type": "Expression"
+						},
+						"fileSystem": "inbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": [
+					{
+						"name": "event_date",
+						"type": "UTF8"
+					},
+					{
+						"name": "event_name",
+						"type": "UTF8"
+					},
+					{
+						"name": "login_status",
+						"type": "UTF8"
+					},
+					{
+						"name": "page_type",
+						"type": "UTF8"
+					},
+					{
+						"name": "source",
+						"type": "UTF8"
+					},
+					{
+						"name": "campaign",
+						"type": "UTF8"
+					},
+					{
+						"name": "medium",
+						"type": "UTF8"
+					},
+					{
+						"name": "page_language",
+						"type": "UTF8"
+					},
+					{
+						"name": "page_country",
+						"type": "UTF8"
+					},
+					{
+						"name": "fiskars_brand",
+						"type": "UTF8"
+					},
+					{
+						"name": "page_location_without_parameters",
+						"type": "UTF8"
+					},
+					{
+						"name": "geo_country",
+						"type": "UTF8"
+					},
+					{
+						"name": "geo_continent",
+						"type": "UTF8"
+					},
+					{
+						"name": "devices_category",
+						"type": "UTF8"
+					},
+					{
+						"name": "devices_mobile_brand_name",
+						"type": "UTF8"
+					},
+					{
+						"name": "devices_mobile_model_name",
+						"type": "UTF8"
+					},
+					{
+						"name": "account_id",
+						"type": "UTF8"
+					},
+					{
+						"name": "event_value_in_usd",
+						"type": "DOUBLE"
+					},
+					{
+						"name": "count",
+						"type": "INT32"
+					},
+					{
+						"name": "account_brand",
+						"type": "UTF8"
+					},
+					{
+						"name": "account_region",
+						"type": "UTF8"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT304_China_BOM_CSV_FTP')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -584603,6 +585607,237 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT305_SAP_Sales_BOMs')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT305",
+						"fileSystem": "outbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Material",
+						"type": "String"
+					},
+					{
+						"name": "Plant",
+						"type": "String"
+					},
+					{
+						"name": "Bill",
+						"type": "String"
+					},
+					{
+						"name": "Component",
+						"type": "String"
+					},
+					{
+						"name": "VLD_FROM_DT",
+						"type": "String"
+					},
+					{
+						"name": "Quantity",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT306_Headcount')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_HFM_Fileshare",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "Monthly Extract and mapping",
+					"location": {
+						"type": "FileServerLocation",
+						"fileName": "SCT headcount data and pivot_202305.xlsx",
+						"folderPath": "HFM RF all data daily"
+					},
+					"range": "A2:AS25000",
+					"firstRowAsHeader": false
+				},
+				"schema": [
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					},
+					{
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_HFM_Fileshare')]"
 			]
 		},
 		{
@@ -607019,6 +608254,44 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT152_DAT258_Cookiebot_Master')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0100_INT190_SAP_Sales_BOM')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT190_DAT305_SAP_Sales_BOMs",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2023-08-31T05:57:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								1
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT190_DAT305_SAP_Sales_BOMs')]"
 			]
 		},
 		{
