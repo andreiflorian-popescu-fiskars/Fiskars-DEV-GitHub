@@ -13,6 +13,295 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_MKT')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup_MKT",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"number_of_MKT_parts": 2,
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"wait_seconds_between_notebooks": {
+									"value": "@pipeline().parameters.wait_seconds_between_notebooks",
+									"type": "Expression"
+								},
+								"number_of_MKT_parts": {
+									"value": "@pipeline().parameters.number_of_MKT_parts",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_metrics_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG metrics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metrics_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"number_of_MKT_partitions": 2
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					},
+					"number_of_MKT_parts": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"wait_seconds_between_notebooks": {
+						"type": "int",
+						"defaultValue": 30
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/MKT Dashboards"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_StagingOrchestrator_Dimensions')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -9433,125 +9722,6 @@
 					"vFileCategory": {
 						"type": "String"
 					}
-				},
-				"folder": {
-					"name": "INT611/DAT247"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_Move_Processed_Files_01')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Moves processed data files to appropriate folders on file server",
-				"activities": [
-					{
-						"name": "Before",
-						"type": "Wait",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "After",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "Move POS files CSV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Move POS files TXT",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Move POS files Excel",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "Move POS files CSV",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_CSV_01",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Move POS files TXT",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_TXT_01",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Move POS files Excel",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_Excel_01",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
 				},
 				"folder": {
 					"name": "INT611/DAT247"

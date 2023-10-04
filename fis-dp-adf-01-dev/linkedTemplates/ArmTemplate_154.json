@@ -13,6 +13,145 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_Trigger_Handler')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT604_DAT622_POSDW_Copy_Trigget Flag",
+						"description": "Copies most recent record from [forAzure].[POS_Trigger_Flag] table on [madCogSQL02].[POSDW]\n ",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POSDW_Copy_Trigger_Flag",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Get Trigger Logic Result",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT604_DAT622_POSDW_Copy_Trigget Flag",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[[pos].[usp_DAT622_POS_Trigger_Logic_007]",
+								"storedProcedureParameters": {
+									"Result": {
+										"type": "String",
+										"value": null
+									}
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT622_POS_ReadFromTrigger_USP",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "POS Trigger Switch",
+						"description": "Switches control depending upon what value the previous Stored Procedure returned",
+						"type": "Switch",
+						"dependsOn": [
+							{
+								"activity": "Get Trigger Logic Result",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"on": {
+								"value": "@activity('Get Trigger Logic Result').output.firstRow.Result",
+								"type": "Expression"
+							},
+							"cases": [
+								{
+									"value": "0",
+									"activities": [
+										{
+											"name": "Zero - do not start processing pipeline",
+											"type": "Wait",
+											"dependsOn": [],
+											"userProperties": [],
+											"typeProperties": {
+												"waitTimeInSeconds": 1
+											}
+										}
+									]
+								},
+								{
+									"value": "1",
+									"activities": [
+										{
+											"name": "PIPE_INT604_DAT622_POS_ETL_PROCESS_007",
+											"type": "ExecutePipeline",
+											"dependsOn": [],
+											"userProperties": [],
+											"typeProperties": {
+												"pipeline": {
+													"referenceName": "PIPE_INT604_DAT622_POS_ETL_PROCESS_007",
+													"type": "PipelineReference"
+												},
+												"waitOnCompletion": true,
+												"parameters": {}
+											}
+										}
+									]
+								}
+							],
+							"defaultActivities": [
+								{
+									"name": "Default",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							]
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT604/To be deleted"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_Trigger_Handler_008')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1423,7 +1562,9 @@
 					}
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT604_DAT622_POS_Trigger_Handler')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_INT604_Madison-late_Monday_every-15-min')]",
@@ -1465,7 +1606,9 @@
 					}
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT604_DAT622_POS_Trigger_Handler')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC0500_INT615_DAT649_AdsData')]",
@@ -1568,43 +1711,6 @@
 							],
 							"hours": [
 								5
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2100_INT100_FTP_MDS_Loads')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Triggers Asian and European FTP loads and MDS master",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "Main_Pipe_FTP_MDS",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-08-20T10:28:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								21
 							]
 						}
 					}
