@@ -13,6 +13,117 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_DoFactTableMaintenance_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "calls SP from control file to do Fact table maintenance",
+				"activities": [
+					{
+						"name": "run the FactMaint SP",
+						"description": "example:\n\n[pos].[usp_DAT637_Fact_Maintenance_01]\n",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Set variable vSPName_FactMaint",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": {
+								"value": "@variables('vSPName_FactTblMaintSP')",
+								"type": "Expression"
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Set variable vSPName_FactMaint",
+						"description": "Grab stored Proc name.\n\nlike:\n[pos].[usp_DAT637_Dim_Maintenance_01] ",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - FactMaint",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_factTblMaintSP",
+							"value": {
+								"value": "@activity('read dynamic control table - FactMaint').output.firstRow.Str09",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "read dynamic control table - FactMaint",
+						"description": "reads 'FactMaintt' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'FactMaint'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
+								}
+							},
+							"firstRowOnly": true
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vSPName_factTblMaintSP": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_DoPOS_ToFact_01')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -11383,321 +11494,6 @@
 						"outputs": [
 							{
 								"referenceName": "DST_DAT613_BL_BPM_FactNS_NIS_SCost_QTY_PARQUET",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT614"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT614_BPMSopDemandForecast_to_Analytics')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "DAT614 DW to DL",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "select * from bpm.DAT614_Fact_SOP_Demand_Frc\nwhere version > FORMAT(DATEADD(DAY,-900,GETDATE()),'yyyyMM')",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "ParquetSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "ParquetWriteSettings"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "SourceSystemKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "SourceSystemKEY",
-											"type": "Int32",
-											"physicalType": "INT_32"
-										}
-									},
-									{
-										"source": {
-											"name": "HFMEntityKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "HFMEntityKEY",
-											"type": "Int32",
-											"physicalType": "INT_32"
-										}
-									},
-									{
-										"source": {
-											"name": "SHIP_TO_CustomerKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "SHIP_TO_CustomerKEY",
-											"type": "Int32",
-											"physicalType": "INT_32"
-										}
-									},
-									{
-										"source": {
-											"name": "SOLD_TO_CustomerKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "SOLD_TO_CustomerKEY",
-											"type": "Int32",
-											"physicalType": "INT_32"
-										}
-									},
-									{
-										"source": {
-											"name": "Local Product Code",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "Local_Product_Code",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "ProductKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "ProductKEY",
-											"type": "Int32",
-											"physicalType": "INT_32"
-										}
-									},
-									{
-										"source": {
-											"name": "Currency",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "Currency",
-											"type": "String",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "DateKEY",
-											"type": "Int32",
-											"physicalType": "int"
-										},
-										"sink": {
-											"name": "DateKEY",
-											"type": "Int32",
-											"physicalType": "INT_32"
-										}
-									},
-									{
-										"source": {
-											"name": "Inv. Net Sales Frc in EUR",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										},
-										"sink": {
-											"name": "Inv._Net_Sales_Frc_in_EUR",
-											"physicalType": "DECIMAL"
-										}
-									},
-									{
-										"source": {
-											"name": "Inv. Net Sales Frc in Entity Currency",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										},
-										"sink": {
-											"name": "Inv._Net_Sales_Frc_in_Entity_Currency",
-											"physicalType": "DECIMAL"
-										}
-									},
-									{
-										"source": {
-											"name": "QuantityFrc",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										},
-										"sink": {
-											"name": "QuantityFrc",
-											"type": "Decimal",
-											"physicalType": "DECIMAL"
-										}
-									},
-									{
-										"source": {
-											"name": "StandardCosts Frc in EUR",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										},
-										"sink": {
-											"name": "StandardCosts_Frc_in_EUR",
-											"physicalType": "DECIMAL"
-										}
-									},
-									{
-										"source": {
-											"name": "StandardCosts Frc in Entity Currency",
-											"type": "Decimal",
-											"physicalType": "decimal",
-											"scale": 4,
-											"precision": 18
-										},
-										"sink": {
-											"name": "StandardCosts_Frc_in_Entity_Currency",
-											"physicalType": "DECIMAL"
-										}
-									},
-									{
-										"source": {
-											"name": "Scenario",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "Scenario",
-											"type": "String",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "Version",
-											"type": "String",
-											"physicalType": "varchar"
-										},
-										"sink": {
-											"name": "Version",
-											"type": "String",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "SoldTo Customer Code",
-											"type": "String",
-											"physicalType": "nvarchar"
-										},
-										"sink": {
-											"name": "SoldTo_Customer_Code",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "ShipTo Customer Code",
-											"type": "String",
-											"physicalType": "nvarchar"
-										},
-										"sink": {
-											"name": "ShipTo_Customer_Code",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "JournalFlag",
-											"type": "String",
-											"physicalType": "nvarchar"
-										},
-										"sink": {
-											"name": "JournalFlag",
-											"type": "String",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "JournalID",
-											"type": "String",
-											"physicalType": "nvarchar"
-										},
-										"sink": {
-											"name": "JournalID",
-											"type": "String",
-											"physicalType": "UTF8"
-										}
-									},
-									{
-										"source": {
-											"name": "SecurityKEY",
-											"type": "String",
-											"physicalType": "nvarchar"
-										},
-										"sink": {
-											"name": "SecurityKEY",
-											"type": "String",
-											"physicalType": "UTF8"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT614_SopDemandFrc",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT614_SopDemandFrc",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
