@@ -1,0 +1,71 @@
+{
+	"name": "PIPE_INT109_DAT218_Master_ADI",
+	"properties": {
+		"activities": [
+			{
+				"name": "Wait until the AecorSoft ADI has run",
+				"description": "Task Chain on AecorSoft ADI runs every 15 mins ... this pipeline waits for the next refresh and then copies the latest data to the data lake",
+				"type": "Until",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@equals('ExtractPostPipeline',body('Query Synapse')?.output.firstRow.JobOutcome)",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Query Synapse",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": {
+										"value": "@concat('select \ncase when min(AEDATTM) >= ','''',pipeline().TriggerTime,'''',\n' then ','''','ExtractPostPipeline','''',' else ','''', 'ExtractPrePipe','''',' end from [sap_ecc_ae].[DAT218_ZINV_AVA_WEB]',';')",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "SRC_DAT218_DAT218_ZINV_AVA_WEB",
+									"type": "DatasetReference"
+								}
+							}
+						},
+						{
+							"name": "Wait 5 mins",
+							"type": "Wait",
+							"dependsOn": [
+								{
+									"activity": "Query Synapse",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 300
+							}
+						}
+					],
+					"timeout": "0.12:00:00"
+				}
+			}
+		],
+		"folder": {
+			"name": "INT109/Master pipelines"
+		},
+		"annotations": []
+	}
+}
