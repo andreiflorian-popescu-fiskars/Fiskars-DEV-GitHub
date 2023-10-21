@@ -6,18 +6,11 @@
 				"name": "Wait until the AecorSoft ADI has run",
 				"description": "Task Chain on AecorSoft ADI runs every 15 mins ... this pipeline waits for the next refresh and then copies the latest data to the data lake",
 				"type": "Until",
-				"dependsOn": [
-					{
-						"activity": "Set variable1",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"userProperties": [],
 				"typeProperties": {
 					"expression": {
-						"value": "@greater(activity('Query Synapse').output.firstRow.NumRecs ,500)",
+						"value": "@greaterorEquals(activity('Query Synapse').output.firstRow.NumRecs ,0)",
 						"type": "Expression"
 					},
 					"activities": [
@@ -36,7 +29,7 @@
 							"typeProperties": {
 								"source": {
 									"type": "SqlDWSource",
-									"sqlReaderQuery": "select count(*) as NumRecs from sap_ecc_ae.DAT218_ZINV_AVA_WEB",
+									"sqlReaderQuery": "select count(*) as NumRecs from sap_ecc_ae.DAT218_Trigger",
 									"queryTimeout": "02:00:00",
 									"partitionOption": "None"
 								},
@@ -128,20 +121,41 @@
 				]
 			},
 			{
-				"name": "Set variable1",
-				"type": "SetVariable",
-				"dependsOn": [],
+				"name": "Truncate the table",
+				"description": "Ensuring the pipeline doesn't run",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "ZIN_AVA_RESERV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"variableName": "ValueofFirstRow",
-					"value": {
-						"value": "@pipeline().TriggerTime",
-						"type": "Expression"
+					"storedProcedureName": "[dbo].[usp_TruncateTable]",
+					"storedProcedureParameters": {
+						"SchemaName": {
+							"value": "sap_ecc_ae",
+							"type": "String"
+						},
+						"TableName": {
+							"value": "DAT218_ZINV_AVA_WEB",
+							"type": "String"
+						}
 					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
 				}
 			}
 		],
