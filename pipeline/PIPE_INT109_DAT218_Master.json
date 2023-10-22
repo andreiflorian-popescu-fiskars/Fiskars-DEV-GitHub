@@ -1,18 +1,476 @@
 {
 	"name": "PIPE_INT109_DAT218_Master",
 	"properties": {
-		"description": "Execute ZINV SAP extracts from HWA",
 		"activities": [
 			{
-				"name": "ADI Files downloaded already",
-				"type": "Wait",
-				"dependsOn": [],
+				"name": "Wait until the AecorSoft ADI has run",
+				"description": "Task Chain on AecorSoft ADI runs every 15 mins ... this pipeline waits for the next refresh and then copies the latest data to the data lake",
+				"type": "Until",
+				"dependsOn": [
+					{
+						"activity": "Start Audit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"userProperties": [],
 				"typeProperties": {
-					"waitTimeInSeconds": 90
+					"expression": {
+						"value": "@Equals(activity('Query Synapse').output.firstRow.ExtractPostPipe ,1)",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Query Synapse",
+							"type": "Lookup",
+							"dependsOn": [
+								{
+									"activity": "Wait 1 min",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": {
+										"value": "@concat('select \n  AEDATTM as ExtractTime,\n  [ETLStartDateTime] as PipeStartTime,\n  case when cast(AEDATTM as DateTime) > cast([ETLStartDateTime] as Datetime) then 1 else 0 end as ExtractPostPipe\n  from sap_ecc_ae.DAT218_Trigger\n  join dbo.D_Audit on ETLJobName = ','''',pipeline().Pipeline,'''',' and ExecutionID = ','''',pipeline().RunId,'''')",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "SRC_DAT218_DAT218_ZINV_AVA_WEB",
+									"type": "DatasetReference"
+								},
+								"firstRowOnly": true
+							}
+						},
+						{
+							"name": "Wait 1 min",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 60
+							}
+						}
+					],
+					"timeout": "0.00:20:00"
+				}
+			},
+			{
+				"name": "Was new data loaded",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Wait until the AecorSoft ADI has run",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@equals(activity('Query Synapse').output.firstRow.ExtractPostPipe,1)",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Fail1",
+							"type": "Fail",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "Aecorsoft Availability Task Chain didn't run in the interval",
+								"errorCode": "501"
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "ZIN_AVA_RESERV",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": "select MANDT, QUANT, MATNR, KUNNR, VKORG, VTWEG, WERKS, ADATE, AQUNT, SFLAG, UFLAG\nfrom sap_ecc_ae.DAT218_ZINV_AVA_RESERV",
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT218_ZINV_AVA_RESERV",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT218_ZINV_AVA_RESERV",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "ZINV_AVA_TRADE",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": "Select [MANDT]\n      ,[QUANT]\n      ,[MATNR]\n      ,[KUNNR]\n      ,[WERKS]\n      ,[ADATE]\n      ,[AQUNT]\n      ,[SFLAG]\n      ,[UFLAG]\n  FROM [sap_ecc_ae].[DAT218_ZINV_AVA_TRADE]",
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT218_ZINV_AVA_TRADE",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT218_ZINV_AVA_TRADE",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "ZINV_AVA_WEB",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": "select \n      [MANDT]\n      ,[QUANT]\n      ,[MATNR]\n      ,[KUNNR]\n      ,[WERKS]\n      ,[ADATE]\n      ,[AQUNT]\n      ,[SFLAG]\n      ,[UFLAG]\nfrom [sap_ecc_ae].[DAT218_ZINV_AVA_WEB]\n",
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT218_ZINV_AVA_WEB",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT218_ZINV_AVA_WEB",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "ZINV_AVA_RESER_T",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"sqlReaderQuery": "select\n    [MANDT]\n      ,[QUANT]\n      ,[MATNR]\n      ,[KUNNR]\n      ,[VKORG]\n      ,[VTWEG]\n      ,[WERKS]\n      ,[ADATE]\n      ,[AQUNT]\n      ,[SFLAG]\n      ,[UFLAG]\nfrom sap_ecc_ae.DAT218_ZINV_AVA_RESER_T",
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT218_ZINV_AVA_RESER_T",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT218_ZINV_AVA_RESER_T",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "Truncate the Trigger Table_copy1",
+							"description": "Ensuring the pipeline doesn't run",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "ZIN_AVA_RESERV",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								},
+								{
+									"activity": "ZINV_AVA_TRADE",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								},
+								{
+									"activity": "ZINV_AVA_WEB",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								},
+								{
+									"activity": "ZINV_AVA_RESER_T",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[usp_TruncateTable]",
+								"storedProcedureParameters": {
+									"SchemaName": {
+										"value": "sap_ecc_ae",
+										"type": "String"
+									},
+									"TableName": {
+										"value": "DAT218_Trigger",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Start Audit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "End Audit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Was new data loaded",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "7.00:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
 				}
 			}
 		],
+		"variables": {
+			"ValueofFirstRow": {
+				"type": "String"
+			}
+		},
 		"folder": {
 			"name": "INT109/Master pipelines"
 		},
