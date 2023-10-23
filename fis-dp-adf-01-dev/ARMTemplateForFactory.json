@@ -103591,6 +103591,512 @@
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
+				"activities": [
+					{
+						"name": "Wait until the AecorSoft ADI has run",
+						"description": "Task Chain on AecorSoft ADI runs every 15 mins ... this pipeline waits for the next refresh and then copies the latest data to the data lake",
+						"type": "Until",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@Equals(activity('Query Synapse').output.firstRow.ExtractPostPipe ,1)",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Query Synapse",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Wait 1 min",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": {
+												"value": "@concat('select \n  AEDATTM as ExtractTime,\n  [ETLStartDateTime] as PipeStartTime,\n  case when cast(AEDATTM as DateTime) > cast([ETLStartDateTime] as Datetime) then 1 else 0 end as ExtractPostPipe\n  from sap_ecc_ae.DAT218_Trigger\n  join dbo.D_Audit on ETLJobName = ','''',pipeline().Pipeline,'''',' and ExecutionID = ','''',pipeline().RunId,'''')",
+												"type": "Expression"
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "SRC_DAT218_DAT218_ZINV_AVA_WEB",
+											"type": "DatasetReference",
+											"parameters": {}
+										},
+										"firstRowOnly": true
+									}
+								},
+								{
+									"name": "Wait 1 min",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 60
+									}
+								}
+							],
+							"timeout": "0.00:20:00"
+						}
+					},
+					{
+						"name": "Was new data loaded",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Wait until the AecorSoft ADI has run",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Query Synapse').output.firstRow.ExtractPostPipe,1)",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Fail1",
+									"type": "Fail",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"message": "Aecorsoft Availability Task Chain didn't run in the interval",
+										"errorCode": "501"
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "ZIN_AVA_RESERV",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select MANDT, QUANT, MATNR, KUNNR, VKORG, VTWEG, WERKS, ADATE, AQUNT, SFLAG, UFLAG\nfrom sap_ecc_ae.DAT218_ZINV_AVA_RESERV",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": ".txt"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT218_ZINV_AVA_RESERV",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT218_ZINV_AVA_RESERV",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "ZINV_AVA_TRADE",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "Select [MANDT]\n      ,[QUANT]\n      ,[MATNR]\n      ,[KUNNR]\n      ,[WERKS]\n      ,[ADATE]\n      ,[AQUNT]\n      ,[SFLAG]\n      ,[UFLAG]\n  FROM [sap_ecc_ae].[DAT218_ZINV_AVA_TRADE]",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": ".txt"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT218_ZINV_AVA_TRADE",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT218_ZINV_AVA_TRADE",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "ZINV_AVA_WEB",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select \n      [MANDT]\n      ,[QUANT]\n      ,[MATNR]\n      ,[KUNNR]\n      ,[WERKS]\n      ,[ADATE]\n      ,[AQUNT]\n      ,[SFLAG]\n      ,[UFLAG]\nfrom [sap_ecc_ae].[DAT218_ZINV_AVA_WEB]\n",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": ".txt"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT218_ZINV_AVA_WEB",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT218_ZINV_AVA_WEB",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "ZINV_AVA_RESER_T",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select\n    [MANDT]\n      ,[QUANT]\n      ,[MATNR]\n      ,[KUNNR]\n      ,[VKORG]\n      ,[VTWEG]\n      ,[WERKS]\n      ,[ADATE]\n      ,[AQUNT]\n      ,[SFLAG]\n      ,[UFLAG]\nfrom sap_ecc_ae.DAT218_ZINV_AVA_RESER_T",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": ".txt"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT218_ZINV_AVA_RESER_T",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT218_ZINV_AVA_RESER_T",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "Truncate the Trigger Table_copy1",
+									"description": "Ensuring the pipeline doesn't run",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "ZIN_AVA_RESERV",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "ZINV_AVA_TRADE",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "ZINV_AVA_WEB",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "ZINV_AVA_RESER_T",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[dbo].[usp_TruncateTable]",
+										"storedProcedureParameters": {
+											"SchemaName": {
+												"value": "sap_ecc_ae",
+												"type": "String"
+											},
+											"TableName": {
+												"value": "DAT218_Trigger",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Was new data loaded",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"ValueofFirstRow": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT109/Master pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT218_DAT218_ZINV_AVA_WEB')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT218_ZINV_AVA_RESERV')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT218_ZINV_AVA_RESERV')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT218_ZINV_AVA_TRADE')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT218_ZINV_AVA_TRADE')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT218_ZINV_AVA_WEB')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT218_ZINV_AVA_WEB')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT218_ZINV_AVA_RESER_T')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT218_ZINV_AVA_RESER_T')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT218_Master_SSIS_OLD')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
 				"description": "Execute ZINV SAP extracts from HWA",
 				"activities": [
 					{
@@ -152114,6 +152620,141 @@
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT259_SAP_BW_Royalties_FAIP_D25')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT259_SAP_BW_Royalties_CSV')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT111_DAT264_SNP_BPIP_C25')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Source to Stage",
+						"description": "truncate table stg_sap_bw.DAT264_SNP_BPIP_C25\n",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SapOpenHubSource",
+								"excludeLastRequest": false
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"tableOption": "autoCreate",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "PIPE_INT111_DAT264_SNP_BPIP_C25",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT111_DAT264_SNP_BPIP_C25",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Source to Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_bw].[usp_load_DAT264_SNP_BPIP_C25_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Housekeeping",
+						"description": "Delete Old Data\nHistorical data is on SAP BW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_bw].[usp_DAT264_SNP_BPIP_C25_KeepXDays]",
+							"storedProcedureParameters": {
+								"NumDays": {
+									"value": "1",
+									"type": "Int32"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT111/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/PIPE_INT111_DAT264_SNP_BPIP_C25')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT111_DAT264_SNP_BPIP_C25')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
@@ -469754,6 +470395,127 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT218_ZINV_AVA_RESERV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "ZINV_AVA_RESERV.txt",
+						"folderPath": "DAT218",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "",
+					"firstRowAsHeader": true,
+					"quoteChar": ""
+				},
+				"schema": [
+					{
+						"name": "MANDT|QUANT|MATNR|KUNNR|VKORG|VTWEG|WERKS|ADATE|AQUNT|SFLAG|UFLAG",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT218_ZINV_AVA_RESER_T')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "ZINV_AVA_RESER_T.txt",
+						"folderPath": "DAT218",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "",
+					"firstRowAsHeader": true,
+					"quoteChar": ""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT218_ZINV_AVA_TRADE')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "ZINV_AVA_TRADE.txt",
+						"folderPath": "DAT218",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "",
+					"firstRowAsHeader": true,
+					"quoteChar": ""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT218_ZINV_AVA_WEB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "ZINV_AVA_WEB.txt",
+						"folderPath": "DAT218",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": "|",
+					"escapeChar": "",
+					"firstRowAsHeader": true,
+					"quoteChar": ""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT219_Answer_SQL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -490009,6 +490771,27 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT111_DAT264_SNP_BPIP_C25')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_sap_bw",
+					"table": "DAT264_SNP_BPIP_C25"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_INT124_DAT206_JDE_SD_Inv_Planning_Turns')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -495987,6 +496770,26 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT111_DAT264_SNP_BPIP_C25')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SAP_BW_OpenHub",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SapOpenHubTable",
+				"schema": [],
+				"typeProperties": {
+					"openHubDestinationName": "BPIP_C25A"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SAP_BW_OpenHub')]"
 			]
 		},
 		{
@@ -580962,6 +581765,402 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT218_DAT218_ZINV_AVA_WEB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "AERUNID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AERECNO",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AEDATTM",
+						"type": "datetimeoffset",
+						"scale": 7
+					},
+					{
+						"name": "MANDT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "QUANT",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MATNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KUNNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADATE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AQUNT",
+						"type": "decimal",
+						"precision": 19,
+						"scale": 3
+					},
+					{
+						"name": "SFLAG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "UFLAG",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "sap_ecc_ae",
+					"table": "DAT218_ZINV_AVA_WEB"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT218_ZINV_AVA_RESERV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "AERUNID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AERECNO",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AEDATTM",
+						"type": "datetimeoffset",
+						"scale": 7
+					},
+					{
+						"name": "MANDT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "QUANT",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MATNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KUNNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VKORG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VTWEG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADATE",
+						"type": "date"
+					},
+					{
+						"name": "AQUNT",
+						"type": "decimal",
+						"precision": 19,
+						"scale": 3
+					},
+					{
+						"name": "SFLAG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "UFLAG",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "sap_ecc_ae",
+					"table": "DAT218_ZINV_AVA_RESERV"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT218_ZINV_AVA_RESER_T')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "AERUNID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AERECNO",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AEDATTM",
+						"type": "datetimeoffset",
+						"scale": 7
+					},
+					{
+						"name": "MANDT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "QUANT",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MATNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KUNNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VKORG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VTWEG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADATE",
+						"type": "date"
+					},
+					{
+						"name": "AQUNT",
+						"type": "decimal",
+						"precision": 19,
+						"scale": 3
+					},
+					{
+						"name": "SFLAG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "UFLAG",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "sap_ecc_ae",
+					"table": "DAT218_ZINV_AVA_RESER_T"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT218_ZINV_AVA_TRADE')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "AERUNID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AERECNO",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AEDATTM",
+						"type": "datetimeoffset",
+						"scale": 7
+					},
+					{
+						"name": "MANDT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "QUANT",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MATNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KUNNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADATE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AQUNT",
+						"type": "decimal",
+						"precision": 19,
+						"scale": 3
+					},
+					{
+						"name": "SFLAG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "UFLAG",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "sap_ecc_ae",
+					"table": "DAT218_ZINV_AVA_TRADE"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT218_ZINV_AVA_WEB')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "AERUNID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AERECNO",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "AEDATTM",
+						"type": "datetimeoffset",
+						"scale": 7
+					},
+					{
+						"name": "MANDT",
+						"type": "nvarchar"
+					},
+					{
+						"name": "QUANT",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MATNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "KUNNR",
+						"type": "nvarchar"
+					},
+					{
+						"name": "WERKS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ADATE",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AQUNT",
+						"type": "decimal",
+						"precision": 19,
+						"scale": 3
+					},
+					{
+						"name": "SFLAG",
+						"type": "nvarchar"
+					},
+					{
+						"name": "UFLAG",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "sap_ecc_ae",
+					"table": "DAT218_ZINV_AVA_WEB"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT219_Answer_CSV')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -629768,7 +630967,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -631136,15 +632335,7 @@
 			"properties": {
 				"annotations": [],
 				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT109_DAT218_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
+				"pipelines": [],
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
@@ -631163,9 +632354,7 @@
 					}
 				}
 			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_DAT218_Master')]"
-			]
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY')]",
@@ -631666,15 +632855,7 @@
 			"properties": {
 				"annotations": [],
 				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT109_DAT218_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
+				"pipelines": [],
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
@@ -631693,9 +632874,7 @@
 					}
 				}
 			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_DAT218_Master')]"
-			]
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1300_INT100_IG_Google_TueToSun')]",
@@ -631803,6 +632982,13 @@
 							"type": "PipelineReference"
 						},
 						"parameters": {}
+					},
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT111_DAT264_SNP_BPIP_C25",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
 					}
 				],
 				"type": "ScheduleTrigger",
@@ -631824,7 +633010,8 @@
 				}
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT111_FAIPC01A_DemandForecast')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT111_FAIPC01A_DemandForecast')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT111_DAT264_SNP_BPIP_C25')]"
 			]
 		},
 		{
@@ -632584,15 +633771,7 @@
 			"properties": {
 				"annotations": [],
 				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT109_DAT218_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
+				"pipelines": [],
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
@@ -632611,9 +633790,7 @@
 					}
 				}
 			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_DAT218_Master')]"
-			]
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_HOURLY_INT101_Infor_Master_Hourly')]",
