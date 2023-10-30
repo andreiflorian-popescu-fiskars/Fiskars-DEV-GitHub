@@ -13,6 +13,229 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/Excel Emissions')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "SRC_DAT299_Emission_Factors_per_site",
+								"type": "DatasetReference"
+							},
+							"name": "EmmisionsPerSite"
+						},
+						{
+							"dataset": {
+								"referenceName": "SRC_DAT299_Emission_Factors_per_fuel_type",
+								"type": "DatasetReference"
+							},
+							"name": "EmmisionsPerFuelType"
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT299_STG_Emission_Factors",
+								"type": "DatasetReference"
+							},
+							"name": "sink1"
+						},
+						{
+							"dataset": {
+								"referenceName": "DST_DAT299_STG_Emission_Factors",
+								"type": "DatasetReference"
+							},
+							"name": "sink2"
+						}
+					],
+					"transformations": [
+						{
+							"name": "SplitQuestionIdsToArray"
+						},
+						{
+							"name": "RenameColumnsWithoutSpaces"
+						},
+						{
+							"name": "ExplodeQuestionsIdsAsNewRows"
+						},
+						{
+							"name": "DataSource"
+						},
+						{
+							"name": "QuestionIdsToIntegers"
+						},
+						{
+							"name": "derivedColumn1"
+						},
+						{
+							"name": "select1"
+						},
+						{
+							"name": "derivedColumn2"
+						},
+						{
+							"name": "derivedColumn3"
+						},
+						{
+							"name": "flatten1"
+						},
+						{
+							"name": "cast1"
+						},
+						{
+							"name": "derivedColumn4"
+						}
+					],
+					"scriptLines": [
+						"source(output(",
+						"          Year as short,",
+						"          YearMonth as date 'yyyy-MM',",
+						"          Unit as string,",
+						"          location_id as integer,",
+						"          {Metric Group} as string,",
+						"          {Metric sub-category} as string,",
+						"          {Actual metric} as string,",
+						"          Value as double,",
+						"          QUESTION_ID as string",
+						"     ),",
+						"     allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false) ~> EmmisionsPerSite",
+						"source(output(",
+						"          Year as string,",
+						"          YearMonth as date 'yyyy-MM',",
+						"          {Metric Group} as string,",
+						"          {Metric sub-category} as string,",
+						"          {Actual metric} as string,",
+						"          Value as double,",
+						"          {Question ID} as string",
+						"     ),",
+						"     allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false) ~> EmmisionsPerFuelType",
+						"DataSource derive(QuestionID = split(QuestionID, ',')) ~> SplitQuestionIdsToArray",
+						"EmmisionsPerSite select(mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          Unit,",
+						"          LocationId = location_id,",
+						"          MetricGroup = {Metric Group},",
+						"          {MetricSub-category} = {Metric sub-category},",
+						"          ActualMetric = {Actual metric},",
+						"          Value,",
+						"          QuestionID = QUESTION_ID",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> RenameColumnsWithoutSpaces",
+						"SplitQuestionIdsToArray foldDown(unroll(QuestionID),",
+						"     mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          Unit,",
+						"          {Location id} = LocationId,",
+						"          {Metric Group} = MetricGroup,",
+						"          {Metric sub-category} = {MetricSub-category},",
+						"          {Actual metric} = ActualMetric,",
+						"          Value,",
+						"          QuestionID,",
+						"          DataSource",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> ExplodeQuestionsIdsAsNewRows",
+						"RenameColumnsWithoutSpaces derive(DataSource = 'Emission_Excel_per_site') ~> DataSource",
+						"ExplodeQuestionsIdsAsNewRows cast(output(",
+						"          QuestionID as integer",
+						"     ),",
+						"     errors: true) ~> QuestionIdsToIntegers",
+						"QuestionIdsToIntegers derive(AnswerId = md5(YearMonth, {Location id}, {Actual metric}, QuestionID)) ~> derivedColumn1",
+						"EmmisionsPerFuelType select(mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          MetricGroup = {Metric Group},",
+						"          {MetricSub-category} = {Metric sub-category},",
+						"          ActualMetric = {Actual metric},",
+						"          Value,",
+						"          QuestionID = {Question ID}",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select1",
+						"select1 derive(DataSource = 'Emission_Excel_per_type') ~> derivedColumn2",
+						"derivedColumn2 derive(QuestionID = split(QuestionID, ',')) ~> derivedColumn3",
+						"derivedColumn3 foldDown(unroll(QuestionID),",
+						"     mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          MetricGroup,",
+						"          {MetricSub-category},",
+						"          ActualMetric,",
+						"          Value,",
+						"          QuestionID,",
+						"          DataSource",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> flatten1",
+						"flatten1 cast(output(",
+						"          QuestionID as integer",
+						"     ),",
+						"     errors: true) ~> cast1",
+						"cast1 derive(AnswerId = md5(YearMonth, ActualMetric, QuestionID)) ~> derivedColumn4",
+						"derivedColumn1 sink(allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     input(",
+						"          match_question_id as integer,",
+						"          question as string,",
+						"          report_filter_date as timestamp,",
+						"          answer_as_float as double,",
+						"          location_id as integer",
+						"     ),",
+						"     deletable:false,",
+						"     insertable:true,",
+						"     updateable:false,",
+						"     upsertable:false,",
+						"     format: 'table',",
+						"     staged: true,",
+						"     preSQLs:['truncate table stg_QEHS.DAT299_Emission_factors'],",
+						"     saveOrder: 1,",
+						"     errorHandlingOption: 'stopOnFirstError',",
+						"     mapColumn(",
+						"          match_question_id = QuestionID,",
+						"          question = {Actual metric},",
+						"          report_filter_date = YearMonth,",
+						"          answer_as_float = Value,",
+						"          location_id = {Location id}",
+						"     )) ~> sink1",
+						"derivedColumn4 sink(allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     input(",
+						"          match_question_id as integer,",
+						"          question as string,",
+						"          report_filter_date as timestamp,",
+						"          answer_as_float as double,",
+						"          location_id as integer",
+						"     ),",
+						"     deletable:false,",
+						"     insertable:true,",
+						"     updateable:false,",
+						"     upsertable:false,",
+						"     format: 'table',",
+						"     staged: true,",
+						"     saveOrder: 2,",
+						"     errorHandlingOption: 'stopOnFirstError',",
+						"     mapColumn(",
+						"          match_question_id = QuestionID,",
+						"          question = ActualMetric,",
+						"          report_filter_date = YearMonth,",
+						"          answer_as_float = Value",
+						"     )) ~> sink2"
+					]
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Excel History')]",
 			"type": "Microsoft.DataFactory/factories/dataflows",
 			"apiVersion": "2018-06-01",
@@ -1258,7 +1481,9 @@
 				},
 				"annotations": []
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/dataflows/Excel Emissions')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/INT188_DAT300_Supplier_spend')]",
@@ -5051,297 +5276,6 @@
 				},
 				"folder": {
 					"name": "INT103/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT104_Load_From_FTP_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Start Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "End Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "DAT613_DAT115",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT115_Taiwan_Sales",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT115_Taiwan_Sales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT159_Taiwan_Customer",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT115_Taiwan_Sales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT159_Taiwan_Customer",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT161_Taiwan_Product",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT159_Taiwan_Customer",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT161_Taiwan_Product",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT162_Taiwan_Inventory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT161_Taiwan_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT162_Taiwan_Inventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT168_Taiwan_Warehouse",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT162_Taiwan_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT168_Taiwan_Warehouse",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "DAT613_DAT115",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT168_Taiwan_Warehouse",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT613_FactNS_NIS_SCost_QTY_DAT115]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT104/Master Pipelines"
 				},
 				"annotations": []
 			},
