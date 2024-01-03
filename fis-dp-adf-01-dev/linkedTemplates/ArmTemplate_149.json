@@ -6,20 +6,2080 @@
 			"type": "string",
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
-		},
-		"TRG_UTC_0030_Sunday_INT149_Weekly_properties_PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND_parameters_run_type": {
-			"type": "string",
-			"defaultValue": "weekly"
-		},
-		"TRG_UTC_0030_Sunday_INT149_Weekly_properties_PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND_parameters_logic_app_run_id": {
-			"type": "string",
-			"defaultValue": "00000000000"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT618_DAT657_JDE_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Take Snapshot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CheckIfTodayIsFinnishHoliday",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT657_JDE_Daily_Snaphot]",
+							"storedProcedureParameters": {
+								"SSDate": {
+									"value": {
+										"value": "@variables('DatetoPass')",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"SSType": {
+									"value": {
+										"value": "@variables('DayOrMonth')",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Delete Last Mths Daily if M",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Lookup_Finnish_Holidays",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "SetTodaysDate",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT650_FinnishDays",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "CheckIfTodayIsFinnishHoliday",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_Finnish_Holidays",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Check if current date is WD2",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD2_Aging, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Set to Month",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DayOrMonth",
+													"value": "M"
+												}
+											},
+											{
+												"name": "Date to end of last month",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "Set to Month",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DatetoPass",
+													"value": {
+														"value": "@formatdatetime(adddays(startOfMonth(utcNow()),-1),'yyyy-MM-dd')",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "SetTodaysDate",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "DatetoPass",
+							"value": {
+								"value": "@utcNow('yyyy-MM-dd')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Delete Last Mths Daily if M",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Take Snapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('DayOrMonth'),'M')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Delete Last Months Daily Snapshots",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Back up Daily Snapshots",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[bpm].[usp_DAT657_JDE_Delete_Daily_Snaphots]",
+										"storedProcedureParameters": {
+											"SSDate": {
+												"value": {
+													"value": "@utcnow()",
+													"type": "Expression"
+												},
+												"type": "Datetime"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Back up Daily Snapshots",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select * from bpm.DAT657_JDE_Daily_Snapshot where SnapshotType = 'D'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "ParquetSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "ParquetWriteSettings"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT657_JDE_D_Backup",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT657_JDE_Backup",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"DayOrMonth": {
+						"type": "String",
+						"defaultValue": "D"
+					},
+					"DatetoPass": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT618/Daily Snapshots"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT618_DAT657_SAP_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Take Snapshot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CheckIfTodayIsFinnishHoliday",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT657_SAP_Daily_Snaphot]",
+							"storedProcedureParameters": {
+								"SSDate": {
+									"value": {
+										"value": "@variables('DatetoPass')",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"SSType": {
+									"value": {
+										"value": "@variables('DayOrMonth')",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Delete Last Mths Daily if M",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Lookup_Finnish_Holidays",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "SetTodaysDate",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT650_FinnishDays",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "CheckIfTodayIsFinnishHoliday",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_Finnish_Holidays",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Check if current date is WD2",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD2_Aging, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Set to Month",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DayOrMonth",
+													"value": "M"
+												}
+											},
+											{
+												"name": "Date to end of last month",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "Set to Month",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DatetoPass",
+													"value": {
+														"value": "@formatdatetime(adddays(startOfMonth(utcNow()),-1),'yyyy-MM-dd')",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "SetTodaysDate",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "DatetoPass",
+							"value": {
+								"value": "@utcNow('yyyy-MM-dd')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Delete Last Mths Daily if M",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Take Snapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('DayOrMonth'),'M')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Delete Last Months Daily Snapshots",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Backup Dailys before deletion",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[bpm].[usp_DAT657_SAP_Delete_Daily_Snaphots]",
+										"storedProcedureParameters": {
+											"SSDate": {
+												"value": {
+													"value": "@utcnow()",
+													"type": "Expression"
+												},
+												"type": "Datetime"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Backup Dailys before deletion",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select * from bpm.DAT657_SAP_Daily_Snapshot where SnapshotType = 'D'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "ParquetSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "ParquetWriteSettings"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT657_SAP_D_Backup",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT657_D_Backup",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"DayOrMonth": {
+						"type": "String",
+						"defaultValue": "D"
+					},
+					"DatetoPass": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT618/Daily Snapshots"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU1000c_SQLpool_Scale')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Until Service Level is 1000 DIUs",
+						"type": "Until",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Fetch Service Level').output.firstRow.serviceobjective,'DW1000c')",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Fetch_dw_name",
+									"description": "fetch DW name to passed on to the Switch case",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select [name] from sys.databases where [name] like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "Scale_SQLpool_copy1",
+									"description": "Determined by the outcome of the \"fetch_dw_name\" this will scale the SQLpool to selected DWU-level, which is determined at the \"web\" -> \"body\" ",
+									"type": "Switch",
+									"dependsOn": [
+										{
+											"activity": "Fetch_dw_name",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"on": {
+											"value": "@{activity('Fetch_dw_name').output.firstRow.name}",
+											"type": "Expression"
+										},
+										"cases": [
+											{
+												"value": "fis-dp-sqldw-01-dev",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_dev_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev ?api-version=2014-04-01-preview",
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW1000c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 42,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 30,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 60,
+																	"minResourcePercentPerRequest": 15,
+																	"maxResourcePercentPerRequest": 51,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 15,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 6,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-tst",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_tst_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst ?api-version=2014-04-01-preview",
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW1000c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_tst_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 42,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 30,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_tst_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 60,
+																	"minResourcePercentPerRequest": 15,
+																	"maxResourcePercentPerRequest": 51,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_tst_copy2",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 15,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 6,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-prd",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_prd_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd ?api-version=2014-04-01-preview",
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW1000c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_prd_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 30,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 30,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_prd_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 54,
+																	"minResourcePercentPerRequest": 6,
+																	"maxResourcePercentPerRequest": 54,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_tst_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 15,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 3,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											}
+										]
+									}
+								},
+								{
+									"name": "Fetch Service Level",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Scale_SQLpool_copy1",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select cast(DATABASEPROPERTYEX(db_name(),'serviceobjective') as varchar(15)) serviceobjective\n FROM sys.databases\n where name like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT999"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU100c_SQLpool_Scale')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Until Service Level is 100 DIUs",
+						"type": "Until",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Fetch Service Level').output.firstRow.serviceobjective,'DW100c')\n",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Fetch_dw_name",
+									"description": "fetch DW name to passed on to the Switch case",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select [name] from sys.databases where [name] like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "Scale_SQLpool",
+									"description": "Determined by the outcome of the \"fetch_dw_name\" this will scale the SQLpool to selected DWU-level, which is determined at the \"web\" -> \"body\" ",
+									"type": "Switch",
+									"dependsOn": [
+										{
+											"activity": "Fetch_dw_name",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"on": {
+											"value": "@{activity('Fetch_dw_name').output.firstRow.name}",
+											"type": "Expression"
+										},
+										"cases": [
+											{
+												"value": "fis-dp-sqldw-01-dev",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_dev",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev ?api-version=2014-04-01-preview",
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW100c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_dev",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 25,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 25,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-tst",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_tst",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst ?api-version=2014-04-01-preview",
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW100c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_tst",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 25,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 25,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-prd",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_prd",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd ?api-version=2014-04-01-preview",
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW100c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_prd",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_copy1_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_copy1_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 25,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 25,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											}
+										]
+									}
+								},
+								{
+									"name": "Fetch Service Level",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Scale_SQLpool",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select cast(DATABASEPROPERTYEX(db_name(),'serviceobjective') as varchar(15)) serviceobjective\n FROM sys.databases\n where name like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT999"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU200c_SQLpool_Scale')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -19442,166 +21502,6 @@
 							],
 							"weekDays": [
 								"Sunday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0030_INT149_DAT7003_Weekly_Saturdays')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "A Weekly Saturday trigger for C360 ML features for all brands ",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7003_D2C_C360_features",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2022-10-05T12:37:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								0
-							],
-							"weekDays": [
-								"Saturday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0030_Sunday_INT149_Weekly')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "This is a trigger for NBO pipeline, it should trigger around Sunday midnight.",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"run_type": "[parameters('TRG_UTC_0030_Sunday_INT149_Weekly_properties_PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND_parameters_run_type')]",
-							"logic_app_run_id": "[parameters('TRG_UTC_0030_Sunday_INT149_Weekly_properties_PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND_parameters_logic_app_run_id')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2022-08-23T12:30:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								0
-							],
-							"weekDays": [
-								"Sunday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0500_INT157_Price_Shape_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Daily Price Shape Trigger",
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT157_DAT267_Price_Shape",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-06-23T07:37:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								5
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0600_INT149_DAT7006_Weekly_Mondays')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Trigger weekly demand forecasting run",
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7006_DEMAND_FORECAST",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2023-11-14T11:21:00",
-						"timeZone": "W. Europe Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								6
-							],
-							"weekDays": [
-								"Monday"
 							]
 						}
 					}
