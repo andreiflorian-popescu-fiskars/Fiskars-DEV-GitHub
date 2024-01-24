@@ -13,43 +13,6 @@
 	},
 	"resources": [
 		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT195_IG_GraphAPI_AccountInsightRoyalDoulton_STG_TO_RAW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "IG_GraphAPI_AccountInsightRoyalDoulton_STG_TO_RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_facebook].[usp_load_DAT195_IG_GraphAPI_AccountInsightRoyalDoulton_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT127"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT127_DAT195_Instagram_GraphAPI_Insight_RoyalDoulton_Datalake')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -10501,6 +10464,271 @@
 					},
 					"load_year": {
 						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT133/DAT281"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT133_DAT281_GSC_NotebooksOrchestrator')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Date Range Generator",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0, add(div(pipeline().parameters.api_number_of_days,pipeline().parameters.api_number_of_days_to_fetch_at_once),1))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Append variable1",
+									"type": "AppendVariable",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "end_dates",
+										"value": {
+											"value": "@adddays(if(equals(pipeline().parameters.api_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.api_end_date),mul(mul(-1, item()),pipeline().parameters.api_number_of_days_to_fetch_at_once))",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Execute the notebooks",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Date Range Generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('end_dates')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Increase number of runs",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "number_of_runs",
+										"value": {
+											"value": "@string(add(int(variables('count_keeper')),1))",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Copy that value to avoid self referencing",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Increase number of runs",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "count_keeper",
+										"value": {
+											"value": "@variables('number_of_runs')",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Run GSC Query",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "Copy that value to avoid self referencing",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT133/INT133_GoogleSearchConsole_Main",
+										"baseParameters": {
+											"domains": {
+												"value": "@pipeline().parameters.gsc_domains",
+												"type": "Expression"
+											},
+											"dimensions": "query, device, country, date",
+											"start_date": {
+												"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+												"type": "Expression"
+											},
+											"end_date": {
+												"value": "@split(item(),'T')[0]",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@pipeline().parameters.load_year",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@pipeline().parameters.load_month",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@pipeline().parameters.load_day",
+												"type": "Expression"
+											},
+											"table_name": "query",
+											"single_domain_row_limit": {
+												"value": "@pipeline().parameters.single_domain_row_limit",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Run GSC Page",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "Run GSC Query",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT133/INT133_GoogleSearchConsole_Main",
+										"baseParameters": {
+											"domains": {
+												"value": "@pipeline().parameters.gsc_domains",
+												"type": "Expression"
+											},
+											"dimensions": "page, device, country, date",
+											"start_date": {
+												"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+												"type": "Expression"
+											},
+											"end_date": {
+												"value": "@split(item(),'T')[0]",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@pipeline().parameters.load_year",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@pipeline().parameters.load_month",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@pipeline().parameters.load_day",
+												"type": "Expression"
+											},
+											"table_name": "page",
+											"single_domain_row_limit": {
+												"value": "@pipeline().parameters.single_domain_row_limit",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"api_end_date": {
+						"type": "string"
+					},
+					"api_number_of_days": {
+						"type": "int"
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int"
+					},
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					},
+					"gsc_domains": {
+						"type": "string"
+					},
+					"single_domain_row_limit": {
+						"type": "string"
+					}
+				},
+				"variables": {
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					},
+					"number_of_runs": {
+						"type": "String",
+						"defaultValue": "0"
+					},
+					"count_keeper": {
+						"type": "String",
+						"defaultValue": "0"
 					}
 				},
 				"folder": {
