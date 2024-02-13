@@ -1,0 +1,125 @@
+{
+	"name": "SAS_Tokens_Alerts",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup_SAS_Tokens",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"dataset": {
+						"referenceName": "Sas_Token_List",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "CheckIfTodayIsDeadline",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Lookup_SAS_Tokens",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Lookup_SAS_Tokens').output.value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Check if expiry date -1 equal current date",
+							"type": "IfCondition",
+							"dependsOn": [
+								{
+									"activity": "Set variable1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@equals(formatDateTime(item().Expiry_Date, 'yyyy-MM-dd'), formatDateTime(utcNow(), 'yyyy-MM-dd'))",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "Send_Alerts",
+										"type": "WebActivity",
+										"dependsOn": [],
+										"policy": {
+											"timeout": "0.12:00:00",
+											"retry": 0,
+											"retryIntervalInSeconds": 30,
+											"secureOutput": false,
+											"secureInput": false
+										},
+										"userProperties": [],
+										"typeProperties": {
+											"method": "POST",
+											"url": "https://prod-15.northeurope.logic.azure.com:443/workflows/e631a292e08f48858f493acf4ef3a270/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=SR3BXSwFgJQbu_9-xoijd4dnBci_v0pmTfuoEYy51ow",
+											"body": {
+												"value": "@json(concat('{\"message\":\"\",\"messageSubject\":\"Please renew SAS Tokens\",\"dataFactoryName\":\"', variables('DAT01'), '\",\"dataFactoryMonitorURL\":\"\",\"logReportUrl\":\"\",\"receiver\":\"andrei.florian.popescu@fiskars.com;himanshika.yaduv@hcl.com\",\"pipelineName\":\"\",\"businessEntity\":\"\",\"status\":\"\",\"messageBody\":\"<html><body><p>Please renew token for:</p></body></html>\",\"attachments\":[{\"fileName\":\"Exceptions_20240108.xlsx\",\"filePath\":\"inbound/Development/SAS_Tokens/SAS_Tokens.csv\"}]}'))\n",
+												"type": "Expression"
+											}
+										}
+									}
+								]
+							}
+						},
+						{
+							"name": "Set variable1",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "DAT01",
+								"value": {
+									"value": "@item().folder",
+									"type": "Expression"
+								}
+							}
+						}
+					]
+				}
+			}
+		],
+		"variables": {
+			"DAT01": {
+				"type": "String"
+			}
+		},
+		"annotations": []
+	}
+}
