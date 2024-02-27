@@ -1,0 +1,106 @@
+{
+	"name": "PIPE_INT614_DAT653_CHECK_ETL_TIME",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup last udpated",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": {
+							"value": "SELECT DATEDIFF(HOUR, last_updated, GETDATE()) AS hours_difference\nFROM (\n    SELECT MAX(ETLEndDateTime) AS last_updated\n    FROM dbo.D_Audit\n    WHERE ETLJobName = 'PIPE_INT609_DAT654_SalesOpenOrders_Master'\n) AS temp;",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DAT653_AUDIT",
+						"type": "DatasetReference"
+					}
+				}
+			},
+			{
+				"name": "Check hours diff",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Lookup last udpated",
+						"dependencyConditions": [
+							"Completed"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@less(int(activity('Lookup last udpated').output.firstRow.hours_difference), 4)",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "no",
+							"type": "WebActivity",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"method": "POST",
+								"url": "https://prod-15.northeurope.logic.azure.com:443/workflows/e631a292e08f48858f493acf4ef3a270/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=SR3BXSwFgJQbu_9-xoijd4dnBci_v0pmTfuoEYy51ow",
+								"body": {
+									"messageSubject": "Please run IPE_INT609_DAT654_SalesOpenOrders_Master manually",
+									"messageBody": "The last run time of PIPE_INT609_DAT654_SalesOpenOrders_Master was less than 4 hours ago",
+									"receiver": "@{pipeline().parameters.alert_receiver}"
+								}
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "Run ETL Job",
+							"type": "ExecutePipeline",
+							"dependsOn": [],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PIPE_INT614_DAT653_Sales_Orders_Inventory",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"alert_receiver": {
+				"type": "string",
+				"defaultValue": "leifu.chen@fiskars.com"
+			}
+		},
+		"folder": {
+			"name": "INT614/DAT653"
+		},
+		"annotations": []
+	}
+}
