@@ -40,11 +40,6 @@
 			"metadata": "Secure string for 'connectionString' of 'LS_PostgreSQL_Falcony_Safety'",
 			"defaultValue": "Host=bi.falcony.io;Port=5432;Database=pb_bi;UID=incy_role_7405e6b8-978c-416f-9771-42c134a35957;EncryptionMethod=1;ValidateServerCertificate=0"
 		},
-		"LS_SQLDB_REPORTING_01_connectionString": {
-			"type": "secureString",
-			"metadata": "Secure string for 'connectionString' of 'LS_SQLDB_REPORTING_01'",
-			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=fis-dp-sqlsrv-internal-01-dev.database.windows.net;Initial Catalog=fis-dp-sqldb-reporting-01-dev;User ID=overseer"
-		},
 		"LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR'",
@@ -296,6 +291,10 @@
 		"LS_SF_PROD_properties_typeProperties_username": {
 			"type": "string",
 			"defaultValue": "azure.integration@fiskars.com"
+		},
+		"LS_SQLDB_REPORTING_01_properties_typeProperties_connectionString_secretName": {
+			"type": "string",
+			"defaultValue": "LS-SQL-ReportingDB-ConnectionString"
 		},
 		"LS_SQL_GJ_AX2012_properties_typeProperties_userName": {
 			"type": "string",
@@ -27523,6 +27522,107 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT109_MDS_GJ_Dept_Hierarchy')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT109_MDS_GJ_Dept_Hierarchy')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT109_MDS_MAP_GJ_PrdGrp_Hier')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SrcToStage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_mds].[DAT109_MDS_GJ_PrdGrp_Hierarchy]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT109_MDS_GJ_PrdGrp_Hierarchy",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT109_GJ_PRDGRP_Hierarchy",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "StgtoRaw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SrcToStage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_load_DAT109_MDS_GJ_PrdGrp_Hierarchy_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT102/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT109_MDS_GJ_PrdGrp_Hierarchy')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT109_GJ_PRDGRP_Hierarchy')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
@@ -367137,6 +367237,47 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "PIPE_DAT109_MDS_MAP_GJ_Dept_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT109_MDS_MAP_GJ_Dept_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT109_MDS_MAP_GJ_PrdGrp_Hier",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT109_MDS_MAP_GJ_Dept_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT109_MDS_MAP_GJ_PrdGrp_Hier",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -367155,6 +367296,8 @@
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT311_GJ_Department')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT311_GJ_Department')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT109_MDS_MAP_GJ_Dept_Hier')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT109_MDS_MAP_GJ_PrdGrp_Hier')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
@@ -368396,6 +368539,99 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT201_DAT667_PM_Overview')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Latest Inventory",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT667_PM_Latest_Inventory]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "CreateFact Table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Latest Inventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT667_PM_Facts_Create]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Monthly Snashot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CreateFact Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT667_Facts_History]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT202"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
 			]
 		},
 		{
@@ -408873,6 +409109,668 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT638_AA_Forecast')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AA_Daily_Sales_By_Year",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SP AA_Daily_Sales_By_Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "INT614_DAT638_AA_Daily_Sales_By_Year",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT614_DAT638_AA_Daily_Sales_By_Year",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "SP AA_Daily_Sales_By_Year",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT638_AA_Daily_Sales_By_Year]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP AA_Current_Forecasts",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "AA_Daily_Sales_By_Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT638_AA_Current_Forecasts]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "AA_Current_Forecasts",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SP AA_Current_Forecasts",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT638_AA_Current_Forecasts",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT638_AA_Current_Forecasts",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "AA_Monthly_Forecast_Fixed",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SP AA_Monthly_Forecast_Fixed",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT638_AA_Monthly_Forecast_Fixed",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT638_AA_Monthly_Forecast_Fixed",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "SP AA_Monthly_Forecast_Fixed",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "AA_Daily_Sales_By_Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT638_AA_Monthly_Forecast_Fixed]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP AA_Weekly_POS_Inventory",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "AA_Daily_Sales_By_Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT638_AA_Weekly_POS_Inventory]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "AA_Weekly_POS_Inventory",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SP AA_Weekly_POS_Inventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT638_AA_Weekly_POS_Inventory",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT638_AA_Weekly_POS_Inventory",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "AA_Weekly_POS_Volume",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SP AA_Weekly_POS_Volume",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT638_AA_Weekly_POS_Volume",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT638_AA_Weekly_POS_Volume",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "SP AA_Weekly_POS_Volume",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "AA_Weekly_POS_Inventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT638_AA_Weekly_POS_Volume]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "SP AA_Weekly_Sales",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "AA_Current_Forecasts",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT638_AA_Weekly_Sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "AA_Weekly_Sales",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SP AA_Weekly_Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT638_AA_Weekly_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT638_AA_Weekly_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "AA_Combined_ProductMaster",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "AA_Monthly_Forecast_Fixed",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT638_AA_Combined_ProductMaster",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT638_AA_Combined_ProductMaster",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "AA_Lastest_Chain_Item",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "AA_Combined_ProductMaster",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT638_AA_Lastest_Chain_Item",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT638_AA_Lastest_Chain_Item",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT614/DAT638"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/INT614_DAT638_AA_Daily_Sales_By_Year')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT614_DAT638_AA_Daily_Sales_By_Year')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT638_AA_Current_Forecasts')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT638_AA_Current_Forecasts')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT638_AA_Monthly_Forecast_Fixed')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT638_AA_Monthly_Forecast_Fixed')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT638_AA_Weekly_POS_Inventory')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT638_AA_Weekly_POS_Inventory')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT638_AA_Weekly_POS_Volume')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT638_AA_Weekly_POS_Volume')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT638_AA_Weekly_Sales')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT638_AA_Weekly_Sales')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT638_AA_Combined_ProductMaster')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT638_AA_Combined_ProductMaster')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT638_AA_Lastest_Chain_Item')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT638_AA_Lastest_Chain_Item')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT640_SAPECC_to_Analytics')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -414783,7 +415681,7 @@
 						"type": "IfCondition",
 						"dependsOn": [
 							{
-								"activity": "Take Snapshot",
+								"activity": "IC DCS Snapshot",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -414886,6 +415784,33 @@
 									]
 								}
 							]
+						}
+					},
+					{
+						"name": "IC DCS Snapshot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Take Snapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT657_SAP_Daily_Snaphot_ICDCS]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
 						}
 					}
 				],
@@ -446697,6 +447622,27 @@
 				"typeProperties": {
 					"schema": "stg_mds",
 					"table": "DAT108_MDS_CIM_HFMEntity_Leaf"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT109_GJ_PRDGRP_Hierarchy')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_mds",
+					"table": "DAT109_MDS_GJ_PrdGrp_Hierarchy"
 				}
 			},
 			"dependsOn": [
@@ -511036,6 +511982,188 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT638_AA_Combined_ProductMaster')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Combined_ProductMaster.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT638_AA_Current_Forecasts')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Current_Forecasts.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT638_AA_Lastest_Chain_Item')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Lastest_Chain_Item.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT638_AA_Monthly_Forecast_Fixed')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Monthly_Forecast_Fixed.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT638_AA_Weekly_POS_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Weekly_POS_Inventory.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT638_AA_Weekly_POS_Volume')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Weekly_POS_Volume.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT638_AA_Weekly_Sales')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Weekly_Sales.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT640_SapEccRetailPrices')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -516569,6 +517697,32 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT614_DAT638_AA_Daily_Sales_By_Year')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT638_AA_Daily_Sales_By_Year.parquet",
+						"folderPath": "DAT638",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_MDS_Forecast_China')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -521903,6 +523057,62 @@
 				"typeProperties": {
 					"schema": "salesforce",
 					"table": "DAT181_First_Receipt"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT614_DAT638_AA_Daily_Sales_By_Year')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "InvoiceDate",
+						"type": "date"
+					},
+					{
+						"name": "ProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CustomerCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BranchCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Volume",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "NetInvoiced",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "Cost",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "DAT638_AA_Daily_Sales_by_Year"
 				}
 			},
 			"dependsOn": [
@@ -538042,6 +539252,112 @@
 				"typeProperties": {
 					"schema": "mdm",
 					"table": "v_CIM_MAP_GJ_Hierarchies"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_MDS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT109_MDS_GJ_PrdGrp_Hierarchy')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_MDS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "uniqueidentifier"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Product Group segment",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product Group level 1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product Grop  level 2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "mdm",
+					"table": "v_MAP_GJ_Product_Group_Hierarchy"
 				}
 			},
 			"dependsOn": [
@@ -641732,6 +643048,665 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT638_AA_Combined_ProductMaster')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "ProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SourceSystemKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LocalProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LocalProductName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "GlobalProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "GlobalProductName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EANUPC",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MaterialTypeCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MaterialTypeName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OrganizationCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "OrganizationName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BusinessAreaCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BusinessAreaName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BusinessCategoryCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BusinessCategoryName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BusinessUnitCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BusinessUnitName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SBUCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SBUName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SubBrandCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SubBrandName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Brand",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BrandGroupInternalL2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BrandGroupInternalL1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BrandGroupExternalL2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BrandGroupExternalL1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductHierarchyCodeL3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductHierarchyNameL3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductHierarchyCodeL2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductHierarchyNameL2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductHierarchyCodeL1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductHierarchyNameL1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductLineL2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductLineL1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductSourceL3Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductSourceL3Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductSourceL2Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductSourceL2Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductSourceL1Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductSourceL1Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LifeCycleStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LifeCycleCreated",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LifeCycleRamp-up",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LifeCycleLaunch",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LifeCycleRamp-down",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LifeCycleDelisting",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LifeCycleEndOfLife",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NPDProjectTypeCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NPDProjectTypeName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ActualColour",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Quality",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HasRoyalty",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PlanningClassCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PlanningClassName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ActivityCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ActivityName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Seasonality",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ColourGroupName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductManagerCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductManagerName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Insert_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Update_AuditKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PCS_Per_Pallets",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP1",
+						"type": "nchar"
+					},
+					{
+						"name": "SPR1_Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP2",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP2_Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP3",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP3_Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP4",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP4_Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP5",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP5_Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP6",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP6_Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP7",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP7_Descr",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP8",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP8_Desc",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SRP9",
+						"type": "nchar"
+					},
+					{
+						"name": "SRP9_Desc",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "v_DAT638_AA_Combined_ProductMaster"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT638_AA_Current_Forecasts')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "EstFCCreationDate",
+						"type": "date"
+					},
+					{
+						"name": "ForecastPeriodStartDate",
+						"type": "date"
+					},
+					{
+						"name": "ForecastPeriodEndDate",
+						"type": "date"
+					},
+					{
+						"name": "WeekCommencingMon",
+						"type": "date"
+					},
+					{
+						"name": "ProductNumber",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Branch",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CustomerNumber",
+						"type": "nvarchar"
+					},
+					{
+						"name": "MeasureType",
+						"type": "varchar"
+					},
+					{
+						"name": "Volume",
+						"type": "decimal",
+						"precision": 18,
+						"scale": 6
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "DAT638_AA_Current_Forecasts"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT638_AA_Lastest_Chain_Item')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Src_CustNo",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Src_Item",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Tgt_CustNo",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Tgt_Bpno",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Tgt_Item",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Effective_Date",
+						"type": "date"
+					},
+					{
+						"name": "Filter_Source",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "v_DAT638_AA_Lastest_Chain_Item"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT638_AA_Monthly_Forecast_Fixed')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "EstFCCreationDate",
+						"type": "date"
+					},
+					{
+						"name": "ForecastPeriodStartDate",
+						"type": "date"
+					},
+					{
+						"name": "ForecastPeriodEndDate",
+						"type": "date"
+					},
+					{
+						"name": "WeekCommencingMon",
+						"type": "date"
+					},
+					{
+						"name": "ProductNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "Branch",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CustomerNumber",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Volume",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 12
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "DAT638_AA_Monthly_Forecast_Fixed"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT638_AA_Weekly_POS_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "WeekCommencingMon",
+						"type": "date"
+					},
+					{
+						"name": "ProductNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "Branch",
+						"type": "varchar"
+					},
+					{
+						"name": "Volume",
+						"type": "int",
+						"precision": 10
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "DAT638_AA_Weekly_POS_Inventory"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT638_AA_Weekly_POS_Volume')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "WeekCommencingMon",
+						"type": "date"
+					},
+					{
+						"name": "ProductNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "CustomerNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "Branch",
+						"type": "varchar"
+					},
+					{
+						"name": "Volume",
+						"type": "money",
+						"precision": 19,
+						"scale": 4
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "DAT638_AA_Weekly_POS_Volume"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT638_AA_Weekly_Sales')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "WeekCommencingMon",
+						"type": "date"
+					},
+					{
+						"name": "ProductCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CustomerCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BranchCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Volume",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "NetInvoiced",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					},
+					{
+						"name": "Cost",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 2
+					}
+				],
+				"typeProperties": {
+					"schema": "supply_chain",
+					"table": "DAT638_AA_Weekly_Sales"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT640_SapEccRetailPrices')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -661580,14 +663555,13 @@
 				"annotations": [],
 				"type": "AzureSqlDatabase",
 				"typeProperties": {
-					"connectionString": "[parameters('LS_SQLDB_REPORTING_01_connectionString')]",
-					"password": {
+					"connectionString": {
 						"type": "AzureKeyVaultSecret",
 						"store": {
 							"referenceName": "LS_KEYVAULT_01",
 							"type": "LinkedServiceReference"
 						},
-						"secretName": "SQLAdmin-FIS-DP-SQLSRV-INTERNAL-01-Password"
+						"secretName": "[parameters('LS_SQLDB_REPORTING_01_properties_typeProperties_connectionString_secretName')]"
 					}
 				}
 			},
@@ -663802,7 +665776,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -665475,6 +667449,44 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1130_INT201_DAT667_PM_Overview')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT201_DAT667_PM_Overview",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-03-16T12:56:00",
+						"timeZone": "GMT Standard Time",
+						"schedule": {
+							"minutes": [
+								30
+							],
+							"hours": [
+								11
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT201_DAT667_PM_Overview')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1201_INT604_DAT622_POS_REPORTING_ETL_001')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -666416,6 +668428,126 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT109_MASTER')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2200_INT614_DAT296_Daily')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT614_DAT296_GlobalPricingReset_Daily",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-03-15T09:04:00",
+						"timeZone": "GMT Standard Time",
+						"schedule": {
+							"minutes": [
+								3
+							],
+							"hours": [
+								22
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT296_GlobalPricingReset_Daily')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2200_INT614_DAT296_Monthly')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT614_DAT296_GlobalPricingReset_Monthly",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Month",
+						"interval": 1,
+						"startTime": "2024-03-15T09:07:00",
+						"timeZone": "GMT Standard Time",
+						"schedule": {
+							"minutes": [
+								5
+							],
+							"hours": [
+								22
+							],
+							"monthDays": [
+								10
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT296_GlobalPricingReset_Monthly')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2200_INT614_DAT296_Weekly')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT614_DAT296_GlobalPricingReset_Weekly",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 1,
+						"startTime": "2024-03-15T09:09:00",
+						"timeZone": "GMT Standard Time",
+						"schedule": {
+							"minutes": [
+								10
+							],
+							"hours": [
+								22
+							],
+							"weekDays": [
+								"Monday"
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT296_GlobalPricingReset_Weekly')]"
 			]
 		},
 		{
