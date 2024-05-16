@@ -13,6 +13,964 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_FDMEE_Account_Entries')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Src2Stg BMSSA_LEDGERTRANS",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Set Variable to last day of Prev Amount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "OracleSource",
+								"oracleReaderQuery": "select * from BMSSA.LEDGERTRANS where TRANSDATE >= ADD_MONTHS( SYSDATE, -3 )",
+								"partitionOption": "None",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT315_BMSSA_LEDGERTRANS",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT315_GJ_BMSSA_LEDGERTRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT315_GJ_AX3_BMSSA_LEDGERTRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stg2Raw BMSSA_LEDGERTRANS",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Src2Stg BMSSA_LEDGERTRANS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_BMSSA_LEDGERTRANS_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Set Variable to last day of Prev Amount",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "FiscalPeriodEnd",
+							"value": {
+								"value": "@subtractFromTime(StartofMonth(utcNow()),1,'Day','yyyy-MM-dd')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Copy to FMDEE",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Create FDMEE Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "FileServerWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT315_AX3_FDMEE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT315_AX3_FDMEE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Create FDMEE Table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stg2Raw BMSSA_LEDGERTRANS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gj].[usp_DAT315_AX3_to_FDMEE]",
+							"storedProcedureParameters": {
+								"FiscalPeriodEndDate": {
+									"value": {
+										"value": "@variables('FiscalPeriodEnd')",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy to FMDEE",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"FiscalPeriodEnd": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT316_GJ_AX3_FDMEE_JanuarytoDL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX3 backup Jan to DL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SrcFilename",
+										"value": "$$FILENAME"
+									}
+								],
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT316_FDMEE_AX3_Mapping",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT316_FDMEE_AX3_toDL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT316_GJ_AX3_FDMEE_Mapping')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Src2Stg FDMEE AX3 Mapping",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "AX3 backup to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SrcFilename",
+										"value": "$$FILENAME"
+									}
+								],
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT316_FDMEE_AX3_Mapping",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT316_FDMEE_AX3_Translations",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT316_FDMEE_AX3_Mapping",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Src2Stg FDMEE AX3 Mapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hfm].[usp_load_DAT316_GJ_FDMEE_AX3_Mapping_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "AX3 backup to DL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SrcFilename",
+										"value": "$$FILENAME"
+									}
+								],
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT316_FDMEE_AX3_Translations",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT316_FDMEE_AX3_toDL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT615_DAT649_OnlineAdsData_AccountLookup')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Account Mapping",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_consumer.DAT649_OnlineAdsData_AccountsLookup",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "017b8161-077a-4917-855c-0768372ea38c"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Account Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Account Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Platform",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Platform",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Region",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Region",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Country",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Country",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT649_AccountsLookupTable",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT649_AccountsLookupTable",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT615"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT615_DAT649_OnlineAdsData_BrandPatterns')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Brand Patterns",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_consumer.DAT649_OnlineAdsData_BrandPatterns",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "04a4eba2-914c-43d9-9ea6-2d8afee5ac50"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "brand_pattern",
+											"type": "String"
+										},
+										"sink": {
+											"name": "brand_pattern",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "brand_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "brand_name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "priority",
+											"type": "String"
+										},
+										"sink": {
+											"name": "priority"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT649_BrandPatterns",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT649_BrandPatterns",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT615"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT615_DAT649_OnlineAdsData_CampaignCategoryMapping')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy Campaign Category Mapping",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_consumer.DAT649_OnlineAdsData_CampaignCategoriesMapping",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "0519536f-9801-4705-af50-d5d1140bf662"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "extracted_category",
+											"type": "String"
+										},
+										"sink": {
+											"name": "extracted_category",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "extracted_category_full_name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "extracted_category_full_name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "display_category_group",
+											"type": "String"
+										},
+										"sink": {
+											"name": "display_category_group",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT649_CampaignCategoriesMappingTable",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT649_CampaignCategoriesMappingTable",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT615"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT615_DAT649_OnlineAdsData_CampaignCategoryPatterns')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -5874,1684 +6832,6 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_GlobalAccount_Leaf_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT104_MDS_LocalAccount_Leaf')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_mds].[DAT104_MDS_LocalAccount_Leaf];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MUID",
-											"type": "Guid"
-										},
-										"sink": {
-											"name": "MUID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Source System_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Source System_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Source System_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Source System_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Source System_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Source System_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Local Identifier",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Local Identifier",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Global Account_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Global Account_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Global Account_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Global Account_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Global Account_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Global Account_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Sign",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Sign",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Discard_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Discard_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Discard_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Discard_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Discard_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Discard_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EnterUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LastChgUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ValidationStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ValidationStatus",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT104_MDS_LocalAccount_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT104_MDS_LocalAccount_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_LocalAccount_Leaf_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT106_MDS_BusinessUnitHierarchy_Levels')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_mds].[DAT106_MDS_BusinessUnitHierachy_Levels];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Hierarchy",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Hierarchy",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ROOT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROOT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Leaf_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Leaf_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Leaf_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Leaf_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Leaf_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Leaf_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Name",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT106_MDS_BusinessUnitHierachy_Levels_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT106_MDS_BusinessUnitHierachy_Levels_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT106_MDS_BusinessUnit_Leaf')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Transfers the Business Unit data from MDS to DW stage",
-				"activities": [
-					{
-						"name": "Source to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_mds].[DAT106_MDS_BusinessUnit_Leaf];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MUID",
-											"type": "Guid"
-										},
-										"sink": {
-											"name": "MUID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Sort Key",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Sort Key",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EnterUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LastChgUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ValidationStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ValidationStatus",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT106_MDS_BusinessUnit_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT106_MDS_BusinessUnit_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Source to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT106_MDS_BusinessUnit_Leaf_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT106_MDS_CIM_BusinessArea_Leaf')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Transfers the Business Area data from MDS to DW stage",
-				"activities": [
-					{
-						"name": "source to STG",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_mds].[DAT106_MDS_CIM_BusinessArea_Leaf];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MUID",
-											"type": "Guid"
-										},
-										"sink": {
-											"name": "MUID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Sort Key",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Sort Key",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EnterUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LastChgUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ValidationStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ValidationStatus",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT106_MDS_CIM_BusinessArea_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT106_MDS_CIM_BusinessArea_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "source to STG",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT106_MDS_CIM_BusinessArea_Leaf_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT106_MDS_CIM_BusinessCategory_Leaf')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Transfers the Business Category data from MDS to DW stage",
-				"activities": [
-					{
-						"name": "source to STG",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_mds].[DAT106_MDS_CIM_BusinessCategory_Leaf];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MUID",
-											"type": "Guid"
-										},
-										"sink": {
-											"name": "MUID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Sort Key",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "Sort Key",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EnterUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LastChgUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ValidationStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ValidationStatus",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT106_MDS_CIM_BusinessCategory_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT106_MDS_CIM_BusinessCategory_Leaf_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "source to STG",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT106_MDS_CIM_BusinessCategory_Leaf_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT106_MDS_CIM_Country_Leafs')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy data1",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "TRUNCATE TABLE [stg_mds].[DAT106_MDS_CIM_Country_Leafs];",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MUID",
-											"type": "Guid"
-										},
-										"sink": {
-											"name": "MUID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ChangeTrackingMask",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Sub region_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Sub region_code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Sub region_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Sub region_name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Sub region_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Sub region_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "EnterDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EnterUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "EnterVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "LastChgDateTime",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgUserName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LastChgUserName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "LastChgVersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ValidationStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ValidationStatus",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT106_MDS_CIM_Country_Leafs_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT106_MDS_CIM_Country_Leafs_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Stored Procedure1",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Copy data1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT106_MDS_CIM_Country_Leafs_stg_to_raw]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
