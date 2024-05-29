@@ -13,6 +13,142 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/SAS_Tokens_Alerts')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_SAS_Tokens",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "Sas_Token_List",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "CheckIfTodayIsDeadline",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_SAS_Tokens",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_SAS_Tokens').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Check if expiry date -1 equal current date",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Set variable1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().Expiry_Date, 'yyyy-MM-dd'), formatDateTime(utcNow(), 'yyyy-MM-dd'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Send_Alerts",
+												"type": "WebActivity",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "0.12:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"method": "POST",
+													"headers": {},
+													"url": "https://prod-15.northeurope.logic.azure.com:443/workflows/e631a292e08f48858f493acf4ef3a270/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=SR3BXSwFgJQbu_9-xoijd4dnBci_v0pmTfuoEYy51ow",
+													"body": {
+														"value": "@json(concat('{\"message\":\"\",\"messageSubject\":\"Please renew SAS Tokens/Service Principal\",\"dataFactoryName\":\"', variables('DAT01'), '\",\"dataFactoryMonitorURL\":\"\",\"logReportUrl\":\"\",\"receiver\":\"andrei.florian.popescu@fiskars.com;himanshika.yaduv@hcl.com;HCLAppsAzureData@hcl.com\",\"pipelineName\":\"\",\"businessEntity\":\"\",\"status\":\"\",\"messageBody\":\"<html><body><p>Please renew token for:</p></body></html>\",\"attachments\":[{\"fileName\":\"Exceptions_20240108.xlsx\",\"filePath\":\"inbound/Development/SAS_Tokens/SAS_Tokens.csv\"}]}'))\n",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Set variable1",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "DAT01",
+										"value": {
+											"value": "@concat(concat(item().folder,' '),item().Service_principal)",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"DAT01": {
+						"type": "String"
+					},
+					"Test_Load": {
+						"type": "String"
+					}
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/pipeline3')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3182,265 +3318,6 @@
 				"typeProperties": {
 					"schema": "stg_infor",
 					"table": "DAT101_Infor_Oracle_chan_prods"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/DST_DAT101_Infor_Oracle_channels_SQL')]",
-			"type": "Microsoft.DataFactory/factories/datasets",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-					"type": "LinkedServiceReference"
-				},
-				"folder": {
-					"name": "INT101/DAT101"
-				},
-				"annotations": [],
-				"type": "AzureSqlDWTable",
-				"schema": [
-					{
-						"name": "CHAN_ID",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CHAN_REF",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CHAN_NAME",
-						"type": "nvarchar"
-					},
-					{
-						"name": "LAST_PD_FISCAL",
-						"type": "nvarchar"
-					},
-					{
-						"name": "COUNTRY_CD",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CURR_CD",
-						"type": "nvarchar"
-					},
-					{
-						"name": "GROUP_CD",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DEF_CHAN_TYPE",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DEM_CAL_CD",
-						"type": "nvarchar"
-					},
-					{
-						"name": "CUR_PD_FISC",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DT_DMD_LST_UPD",
-						"type": "nvarchar"
-					},
-					{
-						"name": "SELL_DAY_CAL_CD",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DT_DAY_LST_IMP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DT_WEEK_LST_IMP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DT_MTH_LST_IMP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ACC_DAY_TO_WEEK",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ACC_WEEK_TO_MTH",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ACC_DAY_TO_MTH",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FC_REV_POS",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DT_SOH_LST_UPD",
-						"type": "nvarchar"
-					},
-					{
-						"name": "OPN_STOCK_CALC",
-						"type": "nvarchar"
-					},
-					{
-						"name": "PD_BYD_FOR_OPN",
-						"type": "nvarchar"
-					},
-					{
-						"name": "NXT_OPN_ORD_REF",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FIRST_DOW",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DEP_HOR",
-						"type": "nvarchar"
-					},
-					{
-						"name": "SUP_CAL_FOR_SHP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "AUTO_CREATE_SHP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "MAX_STORE_VOL",
-						"type": "nvarchar"
-					},
-					{
-						"name": "FCAST_CONSUM",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ADD_OFFSET",
-						"type": "nvarchar"
-					},
-					{
-						"name": "ALLOW_BO",
-						"type": "nvarchar"
-					},
-					{
-						"name": "MULN",
-						"type": "nvarchar"
-					},
-					{
-						"name": "AUTO_RECO",
-						"type": "nvarchar"
-					},
-					{
-						"name": "DEL_MI_NETFCAST_IMP",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_4",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_5",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_6",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_7",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_8",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_9",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERSTRING_10",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_4",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_5",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_6",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_7",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_8",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_9",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERNUMBER_10",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERDATE_1",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERDATE_2",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERDATE_3",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERDATE_4",
-						"type": "nvarchar"
-					},
-					{
-						"name": "USERDATE_5",
-						"type": "nvarchar"
-					}
-				],
-				"typeProperties": {
-					"schema": "stg_infor",
-					"table": "DAT101_Infor_Oracle_channels"
 				}
 			},
 			"dependsOn": []
