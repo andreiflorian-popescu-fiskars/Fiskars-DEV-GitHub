@@ -1,0 +1,292 @@
+{
+	"name": "PIPE_DAT278_INT175_Load_details_categories",
+	"properties": {
+		"description": "Loads pos.DAT278_Finland_category details",
+		"activities": [
+			{
+				"name": "Get Metadata From Source Folder",
+				"description": "Gets all child items from source folder.",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DAT278_INT175_Source_Folder",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "Switch",
+				"description": "Waits if no files in source folder. Loads any files in source folder\n",
+				"type": "Switch",
+				"state": "Active",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "Set Variable FilesExist1",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"on": {
+						"value": "@variables('FilesExist1')",
+						"type": "Expression"
+					},
+					"cases": [
+						{
+							"value": "yes",
+							"activities": [
+								{
+									"name": "Copy file from DL to Staging Table",
+									"description": "Copies data from data lake DAT 278",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.00:30:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"additionalColumns": [
+												{
+													"name": "Filename",
+													"value": "$$FILEPATH"
+												}
+											],
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFolderPath": "DAT278",
+												"wildcardFileName": "*.csv",
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "SqlDWSink",
+											"preCopyScript": "Truncate Table stg_pos.DAT278_FinlandPOS_Staging\n",
+											"allowPolyBase": true,
+											"polyBaseSettings": {
+												"rejectValue": 0,
+												"rejectType": "value",
+												"useTypeDefault": true
+											},
+											"disableMetricsCollection": false
+										},
+										"enableStaging": true,
+										"stagingSettings": {
+											"linkedServiceName": {
+												"referenceName": "LS_ADLS_STAGE_01",
+												"type": "LinkedServiceReference"
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT278_INT175_FinlandPOS",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT278_INT175_FinlandPOS",
+											"type": "DatasetReference"
+										}
+									]
+								},
+								{
+									"name": "DAT278_FinlandPOS_stg_to_raw",
+									"description": "stg to raw stored procedure",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Copy file from DL to Staging Table",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[pos].[DAT278_FinlandPOS_stg_to_raw]"
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "DAT278_Copy File to Archive",
+									"description": "On success, copy file to Archive folder",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "DAT278_FinlandPOS_stg_to_raw",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "BinarySource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFileName": "*.csv",
+												"deleteFilesAfterCompletion": true
+											},
+											"formatSettings": {
+												"type": "BinaryReadSettings"
+											}
+										},
+										"sink": {
+											"type": "BinarySink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings",
+												"copyBehavior": "PreserveHierarchy"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT278_INT175_FinlandPOS_Binary",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT278_INT175_FinlandPOS_Binary",
+											"type": "DatasetReference"
+										}
+									]
+								}
+							]
+						}
+					],
+					"defaultActivities": [
+						{
+							"name": "Wait for no files",
+							"description": "Waits one second. This is reached if there are no files in the source folder.",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Filter out subfolders",
+				"description": "Counts the number of child items in the source folder. Filters out subfolders.",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get Metadata From Source Folder",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get Metadata From Source Folder').output.childItems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@equals(item().type,'File')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set Variable FilesExist1",
+				"description": "If no files in source folder, 'no'. If files exist in source folder, 'yes'.",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Filter out subfolders",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "FilesExist1",
+					"value": {
+						"value": "@if(equals(int(activity('Filter out subfolders').output.FilteredItemsCount), 0), 'no', 'yes')\n",
+						"type": "Expression"
+					}
+				}
+			}
+		],
+		"variables": {
+			"FilesExist": {
+				"type": "Boolean"
+			},
+			"DoFilesExist": {
+				"type": "String"
+			},
+			"FilesExist1": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT175"
+		},
+		"annotations": []
+	}
+}
