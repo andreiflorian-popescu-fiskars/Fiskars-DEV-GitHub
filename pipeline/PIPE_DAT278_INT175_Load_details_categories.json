@@ -36,7 +36,7 @@
 			},
 			{
 				"name": "Switch",
-				"description": "Waits if no files in source folder. Loads any files in source folder\n",
+				"description": "Waits if no files in source folder. Loads last category file in source folder.",
 				"type": "Switch",
 				"state": "Active",
 				"onInactiveMarkAs": "Succeeded",
@@ -62,7 +62,14 @@
 									"name": "Copy file from DL to Staging Table",
 									"description": "Copies data from data lake DAT 278",
 									"type": "Copy",
-									"dependsOn": [],
+									"dependsOn": [
+										{
+											"activity": "Get Last File",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
 									"policy": {
 										"timeout": "0.00:30:00",
 										"retry": 0,
@@ -85,7 +92,7 @@
 												"recursive": false,
 												"wildcardFolderPath": "DAT278/details",
 												"wildcardFileName": {
-													"value": "@activity('Filter out subfolders').output.Value",
+													"value": "@variables('LastFile')",
 													"type": "Expression"
 												},
 												"enablePartitionDiscovery": false
@@ -125,6 +132,85 @@
 											"type": "DatasetReference"
 										}
 									]
+								},
+								{
+									"name": "Copy files to Archive",
+									"description": "Moves all files to archive folder.",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy file from DL to Staging Table",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.00:30:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "BinarySource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFolderPath": "DAT278/details",
+												"wildcardFileName": {
+													"value": "*categories*",
+													"type": "Expression"
+												},
+												"deleteFilesAfterCompletion": true
+											},
+											"formatSettings": {
+												"type": "BinaryReadSettings"
+											}
+										},
+										"sink": {
+											"type": "BinarySink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings",
+												"enableMultipleWrite": false,
+												"overwrite": true,
+												"copyBehavior": "PreserveHierarchy"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT278_INT175_FinlandPOS_Binary_details",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT278_INT175_FinlandPOS_Binary_categories",
+											"type": "DatasetReference"
+										}
+									]
+								},
+								{
+									"name": "Get Last File",
+									"description": "Gets the last file from the files in the directory. Ingest only last one the rest of files are copied to archive",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "LastFile",
+										"value": {
+											"value": "@last(activity('Filter out files and subfolders').output.Value).name",
+											"type": "Expression"
+										}
+									}
 								}
 							]
 						}
@@ -144,8 +230,8 @@
 				}
 			},
 			{
-				"name": "Filter out subfolders",
-				"description": "Counts the number of child items in the source folder. Filters out subfolders.",
+				"name": "Filter out files and subfolders",
+				"description": "Filters out subfolders and file *categories*.",
 				"type": "Filter",
 				"dependsOn": [
 					{
@@ -158,11 +244,11 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Get Metadata From Source Folder').output.childItems",
+						"value": "@activity('Get Metadata From categories Folder').output.childItems",
 						"type": "Expression"
 					},
 					"condition": {
-						"value": "@and(equals(item().type, 'File'), contains(item().name,  'categories'))\n",
+						"value": "@and(equals(item().type, 'File'), contains(item().name,  'categories'))",
 						"type": "Expression"
 					}
 				}
@@ -173,7 +259,7 @@
 				"type": "SetVariable",
 				"dependsOn": [
 					{
-						"activity": "Filter out subfolders",
+						"activity": "Filter out files and subfolders",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -187,20 +273,17 @@
 				"typeProperties": {
 					"variableName": "FilesExist1",
 					"value": {
-						"value": "@if(equals(int(activity('Filter out subfolders').output.FilteredItemsCount), 0), 'no', 'yes')\n",
+						"value": "@if(equals(int(activity('Filter out files and subfolders').output.FilteredItemsCount), 0), 'no', 'yes')",
 						"type": "Expression"
 					}
 				}
 			}
 		],
 		"variables": {
-			"FilesExist": {
-				"type": "Boolean"
-			},
-			"DoFilesExist": {
+			"FilesExist1": {
 				"type": "String"
 			},
-			"FilesExist1": {
+			"LastFile": {
 				"type": "String"
 			}
 		},
