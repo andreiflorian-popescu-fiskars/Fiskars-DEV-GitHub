@@ -4,13 +4,13 @@
 		"description": "Loads pos.DAT278_Finland_category details",
 		"activities": [
 			{
-				"name": "ForEach1",
+				"name": "ForEachDetail",
 				"type": "ForEach",
 				"dependsOn": [],
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@array(['categories'])",
+						"value": "@array(['details_categories', 'details_chains', 'details_products', 'details_retailers', 'details_sites', 'details_suppliers', 'details_top_products', 'details_wholesale_unit_poms', 'details_wholesale_units'])\n",
 						"type": "Expression"
 					},
 					"activities": [
@@ -42,6 +42,79 @@
 								},
 								"formatSettings": {
 									"type": "DelimitedTextReadSettings"
+								}
+							}
+						},
+						{
+							"name": "Set Variable ForEachItem",
+							"description": "",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "ForEachItem",
+								"value": {
+									"value": "@item()",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Filter out files and subfolders",
+							"description": "Filters out subfolders and file *categories*.",
+							"type": "Filter",
+							"dependsOn": [
+								{
+									"activity": "Get Metadata From categories Folder",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								},
+								{
+									"activity": "Set Variable ForEachItem",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"items": {
+									"value": "@activity('Get Metadata From categories Folder').output.childItems",
+									"type": "Expression"
+								},
+								"condition": {
+									"value": "@and(equals(item().type, 'File'), contains(item().name,  variables('ForEachItem')))",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Set Variable FilesExist1",
+							"description": "If no files in source folder, 'no'. If files exist in source folder, 'yes'.",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "Filter out files and subfolders",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "FilesExist1",
+								"value": {
+									"value": "@if(equals(int(activity('Filter out files and subfolders').output.FilteredItemsCount), 0), 'no', 'yes')",
+									"type": "Expression"
 								}
 							}
 						},
@@ -114,16 +187,13 @@
 													},
 													"sink": {
 														"type": "SqlDWSink",
-														"preCopyScript": {
-															"value": "\"@concat('Truncate Table stg_pos.DAT278_FinlandPOS_', item())\",",
-															"type": "Expression"
-														},
 														"allowPolyBase": true,
 														"polyBaseSettings": {
 															"rejectValue": 0,
 															"rejectType": "value",
 															"useTypeDefault": true
 														},
+														"tableOption": "autoCreate",
 														"disableMetricsCollection": false
 													},
 													"enableStaging": true,
@@ -145,7 +215,10 @@
 														"referenceName": "DST_DAT278_INT175_FinlandPOS_details",
 														"type": "DatasetReference",
 														"parameters": {
-															"TableName": "@concat('stg_pos.DAT278_FinlandPOS_', item()) "
+															"TableName": {
+																"value": "@concat('DAT278_FinlandPOS_', variables('ForEachItem'))",
+																"type": "Expression"
+															}
 														}
 													}
 												]
@@ -156,7 +229,7 @@
 												"type": "Copy",
 												"dependsOn": [
 													{
-														"activity": "Copy file from DL to Staging Table",
+														"activity": "STG to RAW",
 														"dependencyConditions": [
 															"Succeeded"
 														]
@@ -178,7 +251,7 @@
 															"recursive": false,
 															"wildcardFolderPath": "DAT278/details",
 															"wildcardFileName": {
-																"value": "@concat(item(), '*')",
+																"value": "@concat(variables('ForEachItem'), '*')",
 																"type": "Expression"
 															},
 															"deleteFilesAfterCompletion": true
@@ -206,7 +279,7 @@
 												],
 												"outputs": [
 													{
-														"referenceName": "DST_DAT278_INT175_FinlandPOS_Binary_categories",
+														"referenceName": "DST_DAT278_INT175_FinlandPOS_Binary_details",
 														"type": "DatasetReference"
 													}
 												]
@@ -228,6 +301,41 @@
 														"type": "Expression"
 													}
 												}
+											},
+											{
+												"name": "STG to RAW",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Copy file from DL to Staging Table",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": "[stg_pos].[usp_DAT278_FinlandPOS_details_STG_TO_RAW]",
+													"storedProcedureParameters": {
+														"ForEachItem": {
+															"value": {
+																"value": "@variables('ForEachItem')",
+																"type": "Expression"
+															},
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
 											}
 										]
 									}
@@ -245,55 +353,6 @@
 									}
 								]
 							}
-						},
-						{
-							"name": "Filter out files and subfolders",
-							"description": "Filters out subfolders and file *categories*.",
-							"type": "Filter",
-							"dependsOn": [
-								{
-									"activity": "Get Metadata From categories Folder",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"userProperties": [],
-							"typeProperties": {
-								"items": {
-									"value": "@activity('Get Metadata From categories Folder').output.childItems",
-									"type": "Expression"
-								},
-								"condition": {
-									"value": "@and(equals(item().type, 'File'), contains(item().name,  item()))",
-									"type": "Expression"
-								}
-							}
-						},
-						{
-							"name": "Set Variable FilesExist1",
-							"description": "If no files in source folder, 'no'. If files exist in source folder, 'yes'.",
-							"type": "SetVariable",
-							"dependsOn": [
-								{
-									"activity": "Filter out files and subfolders",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"policy": {
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"variableName": "FilesExist1",
-								"value": {
-									"value": "@if(equals(int(activity('Filter out files and subfolders').output.FilteredItemsCount), 0), 'no', 'yes')",
-									"type": "Expression"
-								}
-							}
 						}
 					]
 				}
@@ -304,6 +363,9 @@
 				"type": "String"
 			},
 			"LastFile": {
+				"type": "String"
+			},
+			"ForEachItem": {
 				"type": "String"
 			}
 		},
