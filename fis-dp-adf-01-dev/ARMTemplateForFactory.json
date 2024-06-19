@@ -38114,7 +38114,7 @@
 				"description": "Loads pos.DAT278_FinlandSellOut_Profile from data lake",
 				"activities": [
 					{
-						"name": "Get Metadata From Source Folder",
+						"name": "Get Metadata From pos Folder",
 						"description": "Gets all child items from source folder.",
 						"type": "GetMetadata",
 						"dependsOn": [],
@@ -38128,7 +38128,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"dataset": {
-								"referenceName": "SRC_DAT278_INT175_Source_Folder",
+								"referenceName": "SRC_DAT278_INT175_pos_Folder",
 								"type": "DatasetReference",
 								"parameters": {}
 							},
@@ -38194,7 +38194,7 @@
 													"storeSettings": {
 														"type": "AzureBlobFSReadSettings",
 														"recursive": false,
-														"wildcardFolderPath": "DAT278",
+														"wildcardFolderPath": "DAT278/pos",
 														"wildcardFileName": "*.csv",
 														"enablePartitionDiscovery": false
 													},
@@ -38204,13 +38204,13 @@
 												},
 												"sink": {
 													"type": "SqlDWSink",
-													"preCopyScript": "Truncate Table stg_pos.DAT278_FinlandPOS_Staging\n",
 													"allowPolyBase": true,
 													"polyBaseSettings": {
 														"rejectValue": 0,
 														"rejectType": "value",
 														"useTypeDefault": true
 													},
+													"tableOption": "autoCreate",
 													"disableMetricsCollection": false
 												},
 												"enableStaging": true,
@@ -38223,7 +38223,7 @@
 											},
 											"inputs": [
 												{
-													"referenceName": "SRC_DAT278_INT175_FinlandPOS",
+													"referenceName": "SRC_DAT278_INT175_pos_Folder",
 													"type": "DatasetReference",
 													"parameters": {}
 												}
@@ -38290,6 +38290,7 @@
 													"storeSettings": {
 														"type": "AzureBlobFSReadSettings",
 														"recursive": false,
+														"wildcardFolderPath": "DAT278/pos",
 														"wildcardFileName": "*.csv",
 														"deleteFilesAfterCompletion": true
 													},
@@ -38344,7 +38345,7 @@
 						"type": "Filter",
 						"dependsOn": [
 							{
-								"activity": "Get Metadata From Source Folder",
+								"activity": "Get Metadata From pos Folder",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -38353,7 +38354,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"items": {
-								"value": "@activity('Get Metadata From Source Folder').output.childItems",
+								"value": "@activity('Get Metadata From pos Folder').output.childItems",
 								"type": "Expression"
 							},
 							"condition": {
@@ -38408,13 +38409,583 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT278_INT175_Source_Folder')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT278_INT175_FinlandPOS')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT278_INT175_pos_Folder')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT278_INT175_FinlandPOS')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT278_INT175_FinlandPOS_Binary')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT278_INT175_FinlandPOS_Binary')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT278_INT175_Load_details')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "There are several files in the details folder. These are specified in the parameters. Per every file, there are could be several versions. Only last version per every file is fully ingested to tables. After that, all files are moved to the archive. For each activity run Sequential because in parallel mode there were some hiccups. ",
+				"activities": [
+					{
+						"name": "ForEachDetail",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get Metadata From categories Folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@pipeline().parameters.startOfFileNames",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Set Variable ForEachItem",
+									"description": "",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "ForEachItem",
+										"value": {
+											"value": "@item()",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Filter out files and subfolders",
+									"description": "Filters out subfolders and file *categories*.",
+									"type": "Filter",
+									"dependsOn": [
+										{
+											"activity": "Set Variable ForEachItem",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"items": {
+											"value": "@activity('Get Metadata From categories Folder').output.childItems",
+											"type": "Expression"
+										},
+										"condition": {
+											"value": "@and(equals(item().type, 'File'), contains(item().name,  variables('ForEachItem')))",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Set Variable FilesExist1",
+									"description": "If no files in source folder, 'no'. If files exist in source folder, 'yes'.",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Filter out files and subfolders",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "FilesExist1",
+										"value": {
+											"value": "@if(equals(int(activity('Filter out files and subfolders').output.FilteredItemsCount), 0), 'no', 'yes')",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Switch",
+									"description": "Waits if no files in source folder. Loads last category file in source folder.",
+									"type": "Switch",
+									"state": "Active",
+									"onInactiveMarkAs": "Succeeded",
+									"dependsOn": [
+										{
+											"activity": "Set Variable FilesExist1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"on": {
+											"value": "@variables('FilesExist1')",
+											"type": "Expression"
+										},
+										"cases": [
+											{
+												"value": "yes",
+												"activities": [
+													{
+														"name": "Copy file from DL to Staging Table",
+														"description": "Copies data from data lake DAT 278",
+														"type": "Copy",
+														"dependsOn": [
+															{
+																"activity": "Get Last File",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "0.00:30:00",
+															"retry": 0,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"source": {
+																"type": "DelimitedTextSource",
+																"additionalColumns": [
+																	{
+																		"name": "Filename",
+																		"value": "$$FILEPATH"
+																	}
+																],
+																"storeSettings": {
+																	"type": "AzureBlobFSReadSettings",
+																	"recursive": false,
+																	"wildcardFolderPath": "DAT278/details",
+																	"wildcardFileName": {
+																		"value": "@variables('LastFile')",
+																		"type": "Expression"
+																	},
+																	"enablePartitionDiscovery": false
+																},
+																"formatSettings": {
+																	"type": "DelimitedTextReadSettings"
+																}
+															},
+															"sink": {
+																"type": "SqlDWSink",
+																"preCopyScript": {
+																	"value": "@concat('Truncate Table stg_pos.DAT278_FinlandPOS_', item())",
+																	"type": "Expression"
+																},
+																"allowPolyBase": true,
+																"polyBaseSettings": {
+																	"rejectValue": 0,
+																	"rejectType": "value",
+																	"useTypeDefault": true
+																},
+																"tableOption": "autoCreate",
+																"disableMetricsCollection": false
+															},
+															"enableStaging": true,
+															"stagingSettings": {
+																"linkedServiceName": {
+																	"referenceName": "LS_ADLS_STAGE_01",
+																	"type": "LinkedServiceReference"
+																}
+															}
+														},
+														"inputs": [
+															{
+																"referenceName": "SRC_DAT278_INT175_details_Folder",
+																"type": "DatasetReference",
+																"parameters": {}
+															}
+														],
+														"outputs": [
+															{
+																"referenceName": "DST_DAT278_INT175_FinlandPOS_details",
+																"type": "DatasetReference",
+																"parameters": {
+																	"TableName": {
+																		"value": "@concat('DAT278_FinlandPOS_', variables('ForEachItem'))",
+																		"type": "Expression"
+																	}
+																}
+															}
+														]
+													},
+													{
+														"name": "Copy files to Archive",
+														"description": "Moves all files to archive folder.",
+														"type": "Copy",
+														"dependsOn": [
+															{
+																"activity": "STG to RAW",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "0.00:30:00",
+															"retry": 0,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"source": {
+																"type": "BinarySource",
+																"storeSettings": {
+																	"type": "AzureBlobFSReadSettings",
+																	"recursive": false,
+																	"wildcardFolderPath": "DAT278/details",
+																	"wildcardFileName": {
+																		"value": "@concat(variables('ForEachItem'), '*')",
+																		"type": "Expression"
+																	},
+																	"deleteFilesAfterCompletion": true
+																},
+																"formatSettings": {
+																	"type": "BinaryReadSettings"
+																}
+															},
+															"sink": {
+																"type": "BinarySink",
+																"storeSettings": {
+																	"type": "AzureBlobFSWriteSettings",
+																	"enableMultipleWrite": false,
+																	"overwrite": true,
+																	"copyBehavior": "PreserveHierarchy"
+																}
+															},
+															"enableStaging": false
+														},
+														"inputs": [
+															{
+																"referenceName": "SRC_DAT278_INT175_FinlandPOS_Binary_details",
+																"type": "DatasetReference",
+																"parameters": {}
+															}
+														],
+														"outputs": [
+															{
+																"referenceName": "DST_DAT278_INT175_FinlandPOS_Binary_details",
+																"type": "DatasetReference",
+																"parameters": {}
+															}
+														]
+													},
+													{
+														"name": "Get Last File",
+														"description": "Gets the last file from the files in the directory. Ingest only last one the rest of files are copied to archive",
+														"type": "SetVariable",
+														"dependsOn": [],
+														"policy": {
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"variableName": "LastFile",
+															"value": {
+																"value": "@last(activity('Filter out files and subfolders').output.Value).name",
+																"type": "Expression"
+															}
+														}
+													},
+													{
+														"name": "STG to RAW",
+														"type": "SqlServerStoredProcedure",
+														"dependsOn": [
+															{
+																"activity": "Copy file from DL to Staging Table",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"retry": 0,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"storedProcedureName": "[[stg_pos].[usp_DAT278_FinlandPOS_details_STG_TO_RAW]",
+															"storedProcedureParameters": {
+																"ForEachItem": {
+																	"value": {
+																		"value": "@variables('ForEachItem')",
+																		"type": "Expression"
+																	},
+																	"type": "String"
+																}
+															}
+														},
+														"linkedServiceName": {
+															"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+															"type": "LinkedServiceReference"
+														}
+													}
+												]
+											}
+										],
+										"defaultActivities": [
+											{
+												"name": "Wait for no files",
+												"description": "Waits one second. This is reached if there are no files in the source folder.",
+												"type": "Wait",
+												"dependsOn": [],
+												"userProperties": [],
+												"typeProperties": {
+													"waitTimeInSeconds": 1
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Get Metadata From categories Folder",
+						"description": "Gets all child items from source folder.",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT278_INT175_details_Folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"startOfFileNames": {
+						"type": "array",
+						"defaultValue": [
+							"details_categories",
+							"details_chains",
+							"details_products",
+							"details_retailers",
+							"details_sites",
+							"details_suppliers",
+							"details_top_products",
+							"details_wholesale_unit_poms",
+							"details_wholesale_units"
+						]
+					}
+				},
+				"variables": {
+					"FilesExist1": {
+						"type": "String"
+					},
+					"LastFile": {
+						"type": "String"
+					},
+					"ForEachItem": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT175"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT278_INT175_details_Folder')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT278_INT175_FinlandPOS_details')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT278_INT175_FinlandPOS_Binary_details')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT278_INT175_FinlandPOS_Binary_details')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT278_INT175_Sellout_Dashboard')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Details Ingesting",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT278_INT175_Load_details",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"startOfFileNames": {
+									"value": "@pipeline().parameters.startOfFileNames",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Pos Ingesting",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT278_INT175_Load_Staging",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Update table for dashboard",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Details Ingesting",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Pos Ingesting",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[Sellout].[usp_load_DAT278_FinlandPOS_joined_categories_Dashboard]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "TriggerTableauOnlineRefresh",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Update table for dashboard",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+							"baseParameters": {
+								"name": {
+									"value": "@pipeline().parameters.name",
+									"type": "Expression"
+								},
+								"project_name": {
+									"value": "@pipeline().parameters.project_name",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"name": {
+						"type": "string",
+						"defaultValue": "BL QEHS Observation"
+					},
+					"project_name": {
+						"type": "string",
+						"defaultValue": "Certified Data Sources"
+					},
+					"startOfFileNames": {
+						"type": "array",
+						"defaultValue": [
+							"details_categories",
+							"details_chains",
+							"details_products",
+							"details_retailers",
+							"details_sites",
+							"details_suppliers",
+							"details_top_products",
+							"details_wholesale_unit_poms",
+							"details_wholesale_units"
+						]
+					}
+				},
+				"folder": {
+					"name": "INT175"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT278_INT175_Load_details')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT278_INT175_Load_Staging')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
 			]
 		},
 		{
@@ -420095,8 +420666,7 @@
 				},
 				"parameters": {
 					"StartDate": {
-						"type": "string",
-						"defaultValue": "2023-01-01"
+						"type": "string"
 					},
 					"EndDate": {
 						"type": "string"
@@ -518095,6 +518665,61 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT278_INT175_FinlandPOS_Binary_details')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Binary",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT278/Archive/details",
+						"fileSystem": "inbound"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT278_INT175_FinlandPOS_details')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"TableName": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": {
+						"value": "stg_pos",
+						"type": "Expression"
+					},
+					"table": {
+						"value": "@dataset().TableName",
+						"type": "Expression"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
 			]
 		},
 		{
@@ -645101,6 +645726,29 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT278_INT175_FinlandPOS_Binary_details')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Binary",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT278/details",
+						"fileSystem": "inbound"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT278_INT175_Source_Folder')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -645116,6 +645764,64 @@
 					"location": {
 						"type": "AzureBlobFSLocation",
 						"folderPath": "DAT278",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT278_INT175_details_Folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Points to inbound/DAT278/details",
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT278/details",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT278_INT175_pos_Folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Points to inbound/DAT278/pos, the source folder for files.",
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT278/pos",
 						"fileSystem": "inbound"
 					},
 					"columnDelimiter": ",",
@@ -678482,9 +679188,8 @@
 								0
 							],
 							"hours": [
-								10,
-								15,
-								19
+								11,
+								15
 							]
 						}
 					}
@@ -679313,6 +680018,44 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0445_INT175_DAT278')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_DAT278_INT175_Sellout_Dashboard",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-06-17T11:44:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								45
+							],
+							"hours": [
+								4
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT278_INT175_Sellout_Dashboard')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0445_INT609_DAT657_Sales_Open_Orders')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -679904,14 +680647,14 @@
 					"recurrence": {
 						"frequency": "Day",
 						"interval": 1,
-						"startTime": "2024-02-09T20:00:00Z",
-						"timeZone": "UTC",
+						"startTime": "2024-02-09T20:00:00",
+						"timeZone": "FLE Standard Time",
 						"schedule": {
 							"minutes": [
-								30
+								0
 							],
 							"hours": [
-								7
+								6
 							]
 						}
 					}
