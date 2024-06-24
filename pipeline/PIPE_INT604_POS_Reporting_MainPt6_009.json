@@ -8,7 +8,7 @@
 				"type": "Wait",
 				"dependsOn": [
 					{
-						"activity": "check for Stop",
+						"activity": "check for TableauRefresh",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -20,63 +20,10 @@
 				}
 			},
 			{
-				"name": "Get Control File",
-				"description": "reads in Excel control file from Madison File Server",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "start email POS Rpt",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_DAT247_GetControlFiles_009",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "start email POS Rpt",
-				"type": "ExecutePipeline",
-				"dependsOn": [],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_SendPOS_Email_009",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"pFunction": "JobStarted",
-						"pData1": " ",
-						"pData2": " ",
-						"pData3": " "
-					}
-				}
-			},
-			{
-				"name": "read dynamic control table - Stop",
-				"description": "reads 'POSRptngStop' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nto see if we need to do a Hard Stop\n",
+				"name": "TableauRefresh - read table",
+				"description": "reads 'TableauRefresh' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nto see if we need to do a Tableau Extract Refresh\n",
 				"type": "Lookup",
-				"dependsOn": [
-					{
-						"activity": "Get Control File",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
 					"timeout": "0.01:00:00",
 					"retry": 0,
@@ -88,7 +35,7 @@
 				"typeProperties": {
 					"source": {
 						"type": "SqlDWSource",
-						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nwhere\n[Reference] = 'POSRptngStop'\n",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nwhere\n[Reference] = 'TableauRefresh'\n",
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
@@ -104,12 +51,12 @@
 				}
 			},
 			{
-				"name": "Set variable vStop",
-				"description": "set the vStop variable from the POSRptngStop row value of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009] ",
+				"name": "Set variable vTableauRefresh",
+				"description": "set the vTableauRefresh variable from the TableauRefresh row value of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009] ",
 				"type": "SetVariable",
 				"dependsOn": [
 					{
-						"activity": "read dynamic control table - Stop",
+						"activity": "TableauRefresh - read table",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -121,20 +68,20 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"variableName": "vStop",
+					"variableName": "vTableauRefresh",
 					"value": {
-						"value": "@activity('read dynamic control table - Stop').output.firstRow.Str01",
+						"value": "@activity('TableauRefresh - read table').output.firstRow.Str01",
 						"type": "Expression"
 					}
 				}
 			},
 			{
-				"name": "check for Stop",
-				"description": "see if we need to do a Hard Stop",
+				"name": "check for TableauRefresh",
+				"description": "see if we need to do a Tableau Extract refresh",
 				"type": "IfCondition",
 				"dependsOn": [
 					{
-						"activity": "Set variable vStop",
+						"activity": "Set variable vTableauRefresh",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -143,7 +90,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"expression": {
-						"value": "@equals(variables('vStop'),'Yes')\n\n",
+						"value": "@equals(variables('vTableauRefresh'),'Yes')\n\n",
 						"type": "Expression"
 					},
 					"ifFalseActivities": [
@@ -159,13 +106,13 @@
 					],
 					"ifTrueActivities": [
 						{
-							"name": "Hard Stop",
-							"type": "Fail",
+							"name": "extract refreshes",
+							"description": "should kick off the Tableau extract refreshes",
+							"type": "Wait",
 							"dependsOn": [],
 							"userProperties": [],
 							"typeProperties": {
-								"message": "Hard Stop",
-								"errorCode": "500"
+								"waitTimeInSeconds": 1
 							}
 						}
 					]
@@ -176,7 +123,7 @@
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "check for Stop",
+						"activity": "check for TableauRefresh",
 						"dependencyConditions": [
 							"Failed"
 						]
@@ -203,10 +150,7 @@
 		],
 		"concurrency": 1,
 		"variables": {
-			"vENV": {
-				"type": "String"
-			},
-			"vStop": {
+			"vTableauRefresh": {
 				"type": "String",
 				"defaultValue": " "
 			}
