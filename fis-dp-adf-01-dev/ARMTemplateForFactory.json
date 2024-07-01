@@ -316,18 +316,6 @@
 			"type": "string",
 			"defaultValue": "FISKARS\\2cognos"
 		},
-		"TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_LIGHT_parameters_store_list": {
-			"type": "string",
-			"defaultValue": "monday"
-		},
-		"TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_LIGHT_parameters_copy_predictions_to_web_app": {
-			"type": "bool",
-			"defaultValue": true
-		},
-		"TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_LIGHT_parameters_copy_general_data": {
-			"type": "bool",
-			"defaultValue": true
-		},
 		"TRG_INT614_DAT663_Sellforte_Month_5th_properties_PIPE_INT614_DAT663_Sellforte_Master_parameters_Ecomm_MonthOffset": {
 			"type": "int",
 			"defaultValue": -1
@@ -7260,8 +7248,7 @@
 							"sink": {
 								"type": "SqlDWSink",
 								"preCopyScript": "truncate table stg_gj.DAT314_dimensionattributelevelvalue",
-								"allowCopyCommand": true,
-								"copyCommandSettings": {},
+								"writeBehavior": "Insert",
 								"disableMetricsCollection": false
 							},
 							"enableStaging": true,
@@ -7269,6 +7256,14 @@
 								"linkedServiceName": {
 									"referenceName": "LS_ADLS_STAGE_01",
 									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
 								}
 							}
 						},
@@ -9242,6 +9237,327 @@
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT650_FinnishDays')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3_FDMEE_Account_Entries')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT316_FDMEE_GJ_Trigger')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_Finnish_Holidays",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT650_FinnishDays",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "CheckIfTodayIsFinnishHoliday",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_Finnish_Holidays",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Check if current date is WD1",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD1_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute DAT 316 FDMEE Pipeline",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT316_FDMEE_Master_Pipeline",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Check if current date is WD2",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Check if current date is WD1",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD2_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute DAT 316 FDMEE Pipeline_copy1",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT316_FDMEE_Master_Pipeline",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Check if current date is WD3",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Check if current date is WD2",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD3_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute DAT 316 FDMEE Pipeline_copy2",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT316_FDMEE_Master_Pipeline",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Check if current date is WD4",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Check if current date is WD3",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD4_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute DAT 316 FDMEE Pipeline_copy3",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT316_FDMEE_Master_Pipeline",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CheckIfTodayIsFinnishHoliday",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT650_FinnishDays')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT316_FDMEE_Master_Pipeline')]"
 			]
 		},
 		{
@@ -39299,7 +39615,7 @@
 				"parameters": {
 					"name": {
 						"type": "string",
-						"defaultValue": "BL QEHS Observation"
+						"defaultValue": "v_DAT278_FinlandPOS"
 					},
 					"project_name": {
 						"type": "string",
@@ -320169,7 +320485,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_LIGHT')]",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_Lite')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -320194,9 +320510,9 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"notebookPath": "/Notebooks/INT149/DAT7006/DAT7006_SLO_run_order_calculations_light",
+							"notebookPath": "/Notebooks/INT149/DAT7006/DAT7006_SLO_run_order_calculations_lite",
 							"baseParameters": {
-								"stores": "monday"
+								"store_list": "concessions"
 							},
 							"libraries": [
 								{
@@ -320295,7 +320611,7 @@
 				"parameters": {
 					"store_list": {
 						"type": "string",
-						"defaultValue": "monday"
+						"defaultValue": "concessions"
 					},
 					"copy_predictions_to_web_app": {
 						"type": "bool",
@@ -320303,7 +320619,7 @@
 					},
 					"copy_general_data": {
 						"type": "bool",
-						"defaultValue": true
+						"defaultValue": false
 					}
 				},
 				"variables": {
@@ -374510,10 +374826,57 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "TriggerTableauOnlineRefresh DIS_DOS",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Monthly Snashot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+							"baseParameters": {
+								"name": {
+									"value": "@pipeline().parameters.name",
+									"type": "Expression"
+								},
+								"project_name": {
+									"value": "@pipeline().parameters.project_name",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"name": {
+						"type": "string",
+						"defaultValue": "DIS and DOS"
+					},
+					"project_name": {
+						"type": "string",
+						"defaultValue": "Certified Data Sources"
+					}
 				},
 				"folder": {
 					"name": "INT202"
@@ -374521,7 +374884,8 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
 			]
 		},
 		{
@@ -678665,7 +679029,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_DAT316_FDMEE_Mapping')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_DAT316_FDMEE_Mapping_0815Daily')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -678686,13 +679050,13 @@
 						"frequency": "Day",
 						"interval": 1,
 						"startTime": "2024-02-28T15:18:00",
-						"timeZone": "GTB Standard Time",
+						"timeZone": "FLE Standard Time",
 						"schedule": {
 							"minutes": [
-								30
+								15
 							],
 							"hours": [
-								10
+								8
 							]
 						}
 					}
@@ -678746,24 +679110,12 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7006_SLO_LIGHT",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"store_list": "[parameters('TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_LIGHT_parameters_store_list')]",
-							"copy_predictions_to_web_app": "[parameters('TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_LIGHT_parameters_copy_predictions_to_web_app')]",
-							"copy_general_data": "[parameters('TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_LIGHT_parameters_copy_general_data')]"
-						}
-					}
-				],
+				"runtimeState": "Stopped",
+				"pipelines": [],
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
-						"frequency": "Day",
+						"frequency": "Week",
 						"interval": 1,
 						"startTime": "2024-06-17T11:57:00",
 						"timeZone": "FLE Standard Time",
@@ -678773,14 +679125,15 @@
 							],
 							"hours": [
 								23
+							],
+							"weekDays": [
+								"Monday"
 							]
 						}
 					}
 				}
 			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7006_SLO_LIGHT')]"
-			]
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_INT101_Infor_Transactions_Monthly')]",
@@ -678991,6 +679344,46 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT124_DAT206_JDE_SD_BIDATA')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_INT200_DAT316_GJ_FDMEE_to_Azure')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "trigger for wd1, wd2, wd3, wd4",
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "INT200_DAT316_FDMEE_GJ_Trigger",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-06-26T11:50:00",
+						"timeZone": "FLE Standard Time",
+						"schedule": {
+							"minutes": [
+								15
+							],
+							"hours": [
+								13,
+								17
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT316_FDMEE_GJ_Trigger')]"
 			]
 		},
 		{
