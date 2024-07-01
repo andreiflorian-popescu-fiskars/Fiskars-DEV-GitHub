@@ -13,6 +13,120 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT130_DAT154_Hof_File_Check')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "If file exists",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Check Hof file",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@if(equals(length(activity('Check Hof file').output.childItems), 0), false, true)",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Send not found email",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.00:10:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": "https://prod-15.northeurope.logic.azure.com:443/workflows/e631a292e08f48858f493acf4ef3a270/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=SR3BXSwFgJQbu_9-xoijd4dnBci_v0pmTfuoEYy51ow",
+										"body": {
+											"messageSubject": "Missing Hof File ",
+											"messageBody": "The latest Hof file is not found.",
+											"receiver": "@{pipeline().parameters.alert_receiver}"
+										}
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Hof",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT130_DAT154_HoF",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Check Hof file",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT154_HoF",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"alert_receiver": {
+						"type": "string",
+						"defaultValue": "karen.preston@fiskars.com,helen.bourne@fiskars.com,allan.simpson@fiskars.com,raluca.stroie@fiskars.com"
+					}
+				},
+				"folder": {
+					"name": "INT130/Source to Stage and Raw/Email Alert"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT130_DAT154_Selfridges_File_Check')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -4651,7 +4765,7 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_LIGHT')]",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_Lite')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -4676,9 +4790,9 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"notebookPath": "/Notebooks/INT149/DAT7006/DAT7006_SLO_run_order_calculations_light",
+							"notebookPath": "/Notebooks/INT149/DAT7006/DAT7006_SLO_run_order_calculations_lite",
 							"baseParameters": {
-								"stores": "monday"
+								"store_list": "concessions"
 							},
 							"libraries": [
 								{
@@ -4777,7 +4891,7 @@
 				"parameters": {
 					"store_list": {
 						"type": "string",
-						"defaultValue": "monday"
+						"defaultValue": "concessions"
 					},
 					"copy_predictions_to_web_app": {
 						"type": "bool",
@@ -4785,7 +4899,7 @@
 					},
 					"copy_general_data": {
 						"type": "bool",
-						"defaultValue": true
+						"defaultValue": false
 					}
 				},
 				"variables": {
@@ -4865,227 +4979,6 @@
 				},
 				"folder": {
 					"name": "INT152"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT153_DAT269_SAPCX_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "If start date is hashtags use today else specified day",
-						"type": "IfCondition",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@and(and(equals(pipeline().parameters.load_day, '#'), equals(pipeline().parameters.load_month, '#')), equals(pipeline().parameters.load_year, '#'))",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "Set Load Year",
-									"type": "SetVariable",
-									"dependsOn": [],
-									"policy": {
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"variableName": "load_year",
-										"value": {
-											"value": "@pipeline().parameters.load_year",
-											"type": "Expression"
-										}
-									}
-								},
-								{
-									"name": "Set Load Month",
-									"type": "SetVariable",
-									"dependsOn": [],
-									"policy": {
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"variableName": "load_month",
-										"value": {
-											"value": "@pipeline().parameters.load_month",
-											"type": "Expression"
-										}
-									}
-								},
-								{
-									"name": "Set Load Day",
-									"type": "SetVariable",
-									"dependsOn": [],
-									"policy": {
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"variableName": "load_day",
-										"value": {
-											"value": "@pipeline().parameters.load_day",
-											"type": "Expression"
-										}
-									}
-								}
-							],
-							"ifTrueActivities": [
-								{
-									"name": "Set Load Year TODAY",
-									"type": "SetVariable",
-									"dependsOn": [],
-									"policy": {
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"variableName": "load_year",
-										"value": {
-											"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
-											"type": "Expression"
-										}
-									}
-								},
-								{
-									"name": "Set Load Month TODAY",
-									"type": "SetVariable",
-									"dependsOn": [],
-									"policy": {
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"variableName": "load_month",
-										"value": {
-											"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
-											"type": "Expression"
-										}
-									}
-								},
-								{
-									"name": "Set Load Day TODAY",
-									"type": "SetVariable",
-									"dependsOn": [],
-									"policy": {
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"variableName": "load_day",
-										"value": {
-											"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
-											"type": "Expression"
-										}
-									}
-								}
-							]
-						}
-					},
-					{
-						"name": "PIPE_INT153_DAT269_SAPCX_DL_STG",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "If start date is hashtags use today else specified day",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT153_DAT269_SAPCX_DL_STG",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"load_year": {
-									"value": "@variables('load_year')",
-									"type": "Expression"
-								},
-								"load_month": {
-									"value": "@variables('load_month')",
-									"type": "Expression"
-								},
-								"load_day": {
-									"value": "@variables('load_day')",
-									"type": "Expression"
-								}
-							}
-						}
-					},
-					{
-						"name": "PIPE_INT153_DAT269_SAPCX_STG_RAW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT153_DAT269_SAPCX_DL_STG",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT153_DAT269_SAPCX_STG_RAW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"load_year": {
-						"type": "string",
-						"defaultValue": "#"
-					},
-					"load_month": {
-						"type": "string",
-						"defaultValue": "#"
-					},
-					"load_day": {
-						"type": "string",
-						"defaultValue": "#"
-					}
-				},
-				"variables": {
-					"load_year": {
-						"type": "String"
-					},
-					"load_month": {
-						"type": "String"
-					},
-					"load_day": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT153"
 				},
 				"annotations": []
 			},
