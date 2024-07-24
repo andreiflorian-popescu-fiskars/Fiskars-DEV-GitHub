@@ -6,22 +6,6 @@
 			"type": "string",
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
-		},
-		"TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY_properties_PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW_parameters_year": {
-			"type": "string",
-			"defaultValue": "@formatDateTime(adddays(utcnow(), -1),'yyyy')"
-		},
-		"TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY_properties_PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW_parameters_month": {
-			"type": "string",
-			"defaultValue": "@formatDateTime(adddays(utcnow(), -1),'MM')"
-		},
-		"TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY_properties_PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW_parameters_day": {
-			"type": "string",
-			"defaultValue": "@formatDateTime(adddays(utcnow(), -1),'dd')"
-		},
-		"TRG_UTC_0900_Extract_to_Analytics_properties_PIPE_INT614_DAT296_Price_FX_Daily_Extract_parameters_NumDays": {
-			"type": "int",
-			"defaultValue": 5
 		}
 	},
 	"variables": {
@@ -29,241 +13,777 @@
 	},
 	"resources": [
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT652_Pricescrape_to_Analytics')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
+				"activities": [
 					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW",
-							"type": "PipelineReference"
+						"name": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
 						},
-						"parameters": {
-							"year": "[parameters('TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY_properties_PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW_parameters_year')]",
-							"month": "[parameters('TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY_properties_PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW_parameters_month')]",
-							"day": "[parameters('TRG_UTC_0630_INT151_SAP_CC_PROMO_API_DAILY_properties_PIPE_INT151_DAT261_DL_PROMOTIONS_AND_PRODUCTS_TO_RAW_parameters_day')]"
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
 						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-07-18T23:40:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								6
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0900_Extract_to_Analytics')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT647_CFT_to_Analytics",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
 					},
 					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT296_Price_FX_Daily_Extract",
-							"type": "PipelineReference"
+						"name": "Copy ScrapingData to DL",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
 						},
-						"parameters": {
-							"NumDays": "[parameters('TRG_UTC_0900_Extract_to_Analytics_properties_PIPE_INT614_DAT296_Price_FX_Daily_Extract_parameters_NumDays')]"
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT652_PriceMonitoring_ScrapingData_DomainPrio",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT652_PriceMonitoring_ScrapingData_DomainPrio",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy ScrapingData to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
 						}
 					}
 				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-05-28T06:12:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								9
-							]
-						}
-					}
-				}
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
 			},
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0950_DAT638_AA_Forecasting')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT653_CHECK_ETL_TIME')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
+				"activities": [
 					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT638_AA_Forecast",
-							"type": "PipelineReference"
+						"name": "Lookup last udpated",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
 						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2024-04-22T12:00:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								50
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT DATEDIFF(HOUR, last_updated, GETDATE()) AS hours_difference\nFROM (\n    SELECT MAX(ETLEndDateTime) AS last_updated\n    FROM dbo.D_Audit\n    WHERE ETLJobName = 'PIPE_INT609_DAT654_SalesOpenOrders_Master'\n) AS temp;",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT653_AUDIT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "Check hours diff",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Lookup last udpated",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@less(int(activity('Lookup last udpated').output.firstRow.hours_difference), 4)",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "no",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": "https://prod-15.northeurope.logic.azure.com:443/workflows/e631a292e08f48858f493acf4ef3a270/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=SR3BXSwFgJQbu_9-xoijd4dnBci_v0pmTfuoEYy51ow",
+										"body": {
+											"messageSubject": "Please run PIPE_INT609_DAT654_SalesOpenOrders_Master manually",
+											"messageBody": "The last run time of PIPE_INT609_DAT654_SalesOpenOrders_Master was more than 4 hours ago",
+											"receiver": "@{pipeline().parameters.alert_receiver}"
+										}
+									}
+								}
 							],
-							"hours": [
-								9
+							"ifTrueActivities": [
+								{
+									"name": "Run ETL Job",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT614_DAT653_Sales_Orders_Inventory",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
 							]
 						}
 					}
-				}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"alert_receiver": {
+						"type": "string",
+						"defaultValue": "raluca.stroie@fiskars.com"
+					}
+				},
+				"folder": {
+					"name": "INT614/DAT653"
+				},
+				"annotations": []
 			},
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1000_INT150_DentsuBigQuery_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT663_Sellforte_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
+				"activities": [
 					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT150_DAT257_Dentsu_Campaign_Metrics",
-							"type": "PipelineReference"
+						"name": "ProductMap",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
 						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-04-20T10:00:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								10
-							]
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_ProductMap",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Ecomm",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_Ecomm",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"MonthOffset": {
+									"value": "@pipeline().parameters.Ecomm_MonthOffset",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "NetSales",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_NetSales",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"MonthOffset": {
+									"value": "@pipeline().parameters.NetSales_MonthOffSet",
+									"type": "Expression"
+								}
+							}
 						}
 					}
-				}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Ecomm_MonthOffset": {
+						"type": "int",
+						"defaultValue": -1
+					},
+					"NetSales_MonthOffSet": {
+						"type": "int",
+						"defaultValue": -1
+					}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
 			},
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1000_INT195_China_Fact_Inventory')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT618_DAT657_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
+				"activities": [
 					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT195_DAT301_SCT_Fact_Inventory",
-							"type": "PipelineReference"
+						"name": "PIPE_INT618_DAT657_JDE_Snapshot",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
 						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2024-02-07T10:00:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"hours": [
-								10
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT618_DAT657_JDE_Snapshot",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Check ADI has completed",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select count(*) as Lines from sap_ecc_ae.DAT657_Trigger",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT657_Trigger",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "Execute Pipeline if successful",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Check ADI has completed",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Check ADI has completed').output.firstRow['Lines'],1)",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Reset Trigger",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[sap_ecc_ae].[usp_DAT657_Trigger_Reset]"
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Alert AMS to AecorSoft Failure",
+									"type": "Fail",
+									"dependsOn": [
+										{
+											"activity": "Reset Trigger",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"message": {
+											"value": "@pipeline().Pipeline",
+											"type": "Expression"
+										},
+										"errorCode": {
+											"value": "@Concat('DAT657_Trigger failure - check Aecorsoft Task chain')",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Reset the Trigger",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "PIPE_INT618_DAT657_SAP_Snapshot",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[sap_ecc_ae].[usp_DAT657_Trigger_Reset]"
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "PIPE_INT618_DAT657_SAP_Snapshot",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT618_DAT657_SAP_Snapshot",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
 							]
 						}
 					}
-				}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT618/Master pipelines"
+				},
+				"annotations": []
 			},
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1330_INT616_BCC_Fact_Data')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INt157_DAT267_Priceshape_LoadMappingTables')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
+				"activities": [
 					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT616_DAT650_Master",
-							"type": "PipelineReference"
+						"name": "PIPE_INT157_DAT267_Priceshape_LoadFilenamesMappingTable",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
 						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Month",
-						"interval": 1,
-						"startTime": "2022-11-15T14:29:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								13
-							],
-							"monthDays": [
-								10,
-								15,
-								11,
-								12,
-								13,
-								14
-							]
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_LoadFilenamesMappingTable",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_CurrencyMapping",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_LoadFilenamesMappingTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_CurrencyMapping",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_MissingRRPS",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_CountryCurrency",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_MissingRRPS",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_VATMappingTable",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_MissingRRPS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_VATMappingTable",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_BrandMapping",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_VATMappingTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_BrandMapping",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_CountryCurrency",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_CurrencyMapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_CountryCurrencyCombination",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_CCC",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_BrandMapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_CountryCurrencyCombination",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT157_DAT267_Priceshape_CompetitorsMapping",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT157_DAT267_Priceshape_CCC",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_CompetitorsMappingTable",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
 						}
 					}
-				}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT157/Daily run"
+				},
+				"annotations": []
 			},
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1600_INT132_Ent6')]",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_WebAppDataExport')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -272,44 +792,7 @@
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "PIPE_INT132_DAT198_Enterprise6_Inventory",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-09-03T12:52:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								16
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1715_INT999_DWU100c_SQLpool_Scale_Tue_to_Sun')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "From Tuesday to Sunday scales down to dw100c",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT999_DWU100c_SQLpool_Scale",
+							"referenceName": "PIPE_INT149_DAT7006_SLO_WebAppDataExport",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -320,21 +803,16 @@
 					"recurrence": {
 						"frequency": "Week",
 						"interval": 1,
-						"startTime": "2021-08-20T11:09:00Z",
-						"timeZone": "UTC",
+						"startTime": "2024-06-03T10:24:00",
+						"timeZone": "GTB Standard Time",
 						"schedule": {
 							"minutes": [
-								15
+								0
 							],
 							"hours": [
-								17
+								23
 							],
 							"weekDays": [
-								"Tuesday",
-								"Wednesday",
-								"Friday",
-								"Thursday",
-								"Saturday",
 								"Sunday"
 							]
 						}
@@ -344,17 +822,16 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1715_INT999_DWU200c_SQLpool_Scale_Tue_to_Sun')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_BCG_DAT644_Pricing_Weekly')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "From Tuesday to Sunday scales down to dw200c",
 				"annotations": [],
 				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "PIPE_INT999_DWU200c_SQLpool_Scale",
+							"referenceName": "PIPE_INT614_DAT644_BCG_PRICING",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -365,95 +842,17 @@
 					"recurrence": {
 						"frequency": "Week",
 						"interval": 1,
-						"startTime": "2022-02-23T08:50:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								15
-							],
-							"hours": [
-								17
-							],
-							"weekDays": [
-								"Sunday",
-								"Tuesday",
-								"Wednesday",
-								"Thursday",
-								"Friday",
-								"Saturday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1800_DAT_660_POS')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Pipeline is PIPE_DAT660_INT622_Global_POS_ETL. ",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_DAT660_INT622_Global_POS_ETL",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-06-20T12:09:00Z",
+						"startTime": "2023-06-20T08:44:00Z",
 						"timeZone": "UTC",
 						"schedule": {
 							"minutes": [
 								0
 							],
 							"hours": [
-								18
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1805_INT172_China_Smart_Spending_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "INT172_DAT275_China_Smart_Spending",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-09-28T00:16:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								5
+								19
 							],
-							"hours": [
-								18
+							"weekDays": [
+								"Monday"
 							]
 						}
 					}
@@ -462,83 +861,10 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1805_INT173_Korea_Smart_Spending_Daily')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_Copa_DAT644_SubTotals_Daily')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "INT173_DAT276_Korea_Smart_Spending",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-10-10T00:11:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								5
-							],
-							"hours": [
-								18
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1805_INT174_HK_Smart_Spending_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "INT174_DAT277_HK_Smart_Spending",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2022-10-01T00:37:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								5
-							],
-							"hours": [
-								18
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2000_INT614_DAT644_SAP_COPA')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "PIPE_INT614_DAT644_SAP_COPA_SubTotals  to execute before the pipeline PIPE_INT614_DAT644_PRD_to_DEV on GEN ",
 				"annotations": [],
 				"runtimeState": "Stopped",
 				"pipelines": [
@@ -555,14 +881,42 @@
 					"recurrence": {
 						"frequency": "Day",
 						"interval": 1,
-						"startTime": "2023-05-30T10:17:00Z",
-						"timeZone": "UTC",
+						"startTime": "2023-05-24T12:54:00Z",
+						"timeZone": "UTC"
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_DAT302_Laserfiche_InvoiceArchiving')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT189_DAT302_Laserfiche_InvoiceArchiving",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2023-06-22T13:09:00",
+						"timeZone": "GTB Standard Time",
 						"schedule": {
 							"minutes": [
 								0
 							],
 							"hours": [
-								20
+								14
 							]
 						}
 					}
@@ -571,17 +925,16 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2050_INT999_DWU100c_SQLpool_Scale_Mon')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_DAT641_Redant_FirstReceipt')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "Scales down to DWU100c on Mondays only",
 				"annotations": [],
-				"runtimeState": "Stopped",
+				"runtimeState": "Started",
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "PIPE_INT999_DWU100c_SQLpool_Scale",
+							"referenceName": "PIPE_INT614_DAT641_Redant_FirstReceipt",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -592,14 +945,11 @@
 					"recurrence": {
 						"frequency": "Week",
 						"interval": 1,
-						"startTime": "2021-08-24T07:17:00Z",
+						"startTime": "2023-07-10T13:59:00Z",
 						"timeZone": "UTC",
 						"schedule": {
-							"minutes": [
-								50
-							],
 							"hours": [
-								20
+								10
 							],
 							"weekDays": [
 								"Monday"
@@ -611,17 +961,55 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2050_INT999_DWU200c_SQLpool_Scale_Mon')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_INT109_DAT230_4_TIMES_PER_DAY')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"description": "Scales down to DWU200c on Mondays only",
 				"annotations": [],
 				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "PIPE_INT999_DWU200c_SQLpool_Scale",
+							"referenceName": "PIPE_INT109_DAT230_ADI_Extractors_MASTER",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2021-04-20T11:06:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								40
+							],
+							"hours": [
+								3,
+								9,
+								15,
+								21
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_INT121_DAT181_Contact_Satuday_Weekly')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT121_DAT181_Contact",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -632,17 +1020,17 @@
 					"recurrence": {
 						"frequency": "Week",
 						"interval": 1,
-						"startTime": "2022-02-23T08:53:00Z",
-						"timeZone": "UTC",
+						"startTime": "2023-10-27T13:31:00",
+						"timeZone": "FLE Standard Time",
 						"schedule": {
 							"minutes": [
-								50
+								30
 							],
 							"hours": [
-								20
+								16
 							],
 							"weekDays": [
-								"Monday"
+								"Saturday"
 							]
 						}
 					}
@@ -651,7 +1039,7 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2200_INT614_DAT296_Monthly')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_INT613_DAT641_Monthly')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -660,7 +1048,7 @@
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT296_GlobalPricingReset_Monthly",
+							"referenceName": "PIPE_INT613_DAT641_OrderLinesToDL",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -671,17 +1059,17 @@
 					"recurrence": {
 						"frequency": "Month",
 						"interval": 1,
-						"startTime": "2024-03-15T09:07:00",
-						"timeZone": "GMT Standard Time",
+						"startTime": "2023-01-31T09:47:00Z",
+						"timeZone": "UTC",
 						"schedule": {
 							"minutes": [
-								5
+								0
 							],
 							"hours": [
-								22
+								6
 							],
 							"monthDays": [
-								10
+								3
 							]
 						}
 					}
@@ -690,7 +1078,7 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2200_INT614_DAT296_Weekly')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_INT999_DWU400c_SQLpool_Scale_Daily')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -699,7 +1087,79 @@
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT296_GlobalPricingReset_Weekly",
+							"referenceName": "PIPE_INT999_DWU400c_SQLpool_Scale",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2023-09-11T14:45:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								30
+							],
+							"hours": [
+								17
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_INT999_DWU500c_SQLpool_Scale_Daily')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT999_DWU500c_SQLpool_Scale",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2023-09-11T14:46:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								50
+							],
+							"hours": [
+								17
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_US_POS_DAT249_EachMonday')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT611_DAT249_US_Ecom_POS",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -710,14 +1170,14 @@
 					"recurrence": {
 						"frequency": "Week",
 						"interval": 1,
-						"startTime": "2024-03-15T09:09:00",
-						"timeZone": "GMT Standard Time",
+						"startTime": "2024-02-27T12:52:00",
+						"timeZone": "GTB Standard Time",
 						"schedule": {
 							"minutes": [
-								10
+								0
 							],
 							"hours": [
-								22
+								15
 							],
 							"weekDays": [
 								"Monday"
@@ -729,16 +1189,16 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_HOURLY_INT601_Infor_move_to_RDB_hourly')]",
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC 0230_INT_142_DAT246_CustomerDataFromGEN')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
-							"referenceName": "PIPE_INT601_DAT601_Infor_Cube_to_RDB",
+							"referenceName": "PIPE_INT142_DAT246_Customer_Data_Share_Out",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -747,199 +1207,135 @@
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
-						"frequency": "Hour",
+						"frequency": "Day",
 						"interval": 1,
-						"startTime": "2024-02-14T07:27:00",
-						"timeZone": "India Standard Time"
+						"startTime": "2021-10-25T11:30:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								30
+							],
+							"hours": [
+								2
+							]
+						}
 					}
 				}
 			},
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/INT192_DAT311_GJ_Sales')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC1100_INT131_GA4')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"activities": [
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
 					{
-						"name": "Src to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
+						"pipelineReference": {
+							"referenceName": "PIPE_INT131_DAT303_GA4_Master",
+							"type": "PipelineReference"
 						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "FtpReadSettings",
-									"recursive": false,
-									"wildcardFileName": "GJ_20*",
-									"enablePartitionDiscovery": false,
-									"useBinaryTransfer": true,
-									"disableChunking": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table stg_gj.DAT311_Sales",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT311_GJ_Sales",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT311_GJ_Sales",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "StageToRaw",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Src to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gj].[usp_load_DAT311_Sales_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "BPM BL Table Creation",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "StageToRaw",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT613_FactNS_NIS_SCost_QTY_DAT311]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT192_DAT311_GJ_Masterdata",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "BPM BL Table Creation",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT192_DAT311_GJ_Masterdata",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "TriggerTableauOnlineRefresh",
-						"type": "DatabricksNotebook",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT192_DAT311_GJ_Masterdata",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-							"baseParameters": {
-								"name": "BPM Data Source PROD 3.0 Georg Jensen",
-								"project_name": "Certified Data Sources"
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_DATABRICKS_01",
-							"type": "LinkedServiceReference"
-						}
+						"parameters": {}
 					}
 				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT192"
-				},
-				"annotations": []
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2023-10-17T13:17:00",
+						"timeZone": "FLE Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								11
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC1500_INT119_BrandTracking_Cooking')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Only runs on the second Sunday of the month",
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT119_DAT219_DL_to_STG_Cooking",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Month",
+						"interval": 1,
+						"startTime": "2023-09-19T13:00:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"hours": [
+								15
+							],
+							"monthlyOccurrences": [
+								{
+									"day": "Sunday",
+									"occurrence": 2
+								}
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC2000_INT119_BrandTracking_Creating')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT119_DAT219_DL_to_STG_Creating",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 1,
+						"startTime": "2023-09-19T12:58:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								20
+							],
+							"weekDays": [
+								"Friday"
+							]
+						}
+					}
+				}
 			},
 			"dependsOn": []
 		}
