@@ -3,11 +3,52 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "AML pipeline",
+				"name": "Notebook1",
+				"type": "DatabricksNotebook",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": []
+			},
+			{
+				"name": "AML USF Pipeline",
 				"type": "AzureMLExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Process configs",
+						"activity": "USF configs",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"mlExecutionType": "pipeline",
+					"mlPipelineEndpointId": ""
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AML_01",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "USF configs",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "Notebook1",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -22,48 +63,41 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"mlPipelineParameters": {
-						"prod_feed": {
-							"value": "@string(item().prod_feed)\n",
-							"type": "Expression"
+					"source": {
+						"type": "JsonSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false,
+							"enablePartitionDiscovery": false
 						},
-						"brand": {
-							"value": "@item().brand",
-							"type": "Expression"
-						},
-						"marketing_program": {
-							"value": "@item().marketing_program",
-							"type": "Expression"
-						},
-						"experiment_name": {
-							"value": "@variables('experiment_name_var')",
-							"type": "Expression"
-						},
-						"n_recommendations": {
-							"value": "@item().n_recommendations",
-							"type": "Expression"
-						},
-						"n_neighbours": {
-							"value": "@item().n_neighbours",
-							"type": "Expression"
-						},
-						"training_tuning_steps": {
-							"value": "@item().training_tuning_steps",
-							"type": "Expression"
+						"formatSettings": {
+							"type": "JsonReadSettings"
 						}
 					},
-					"mlExecutionType": "pipeline",
-					"mlPipelineEndpointId": "e2370d8c-b354-44e6-a447-8c47b25d33b7"
-				},
-				"linkedServiceName": {
-					"referenceName": "LS_AML_01",
-					"type": "LinkedServiceReference"
+					"dataset": {
+						"referenceName": "nbo_config_w_runid",
+						"type": "DatasetReference",
+						"parameters": {
+							"run_id": {
+								"value": "@pipeline().parameters.logic_app_run_id",
+								"type": "Expression"
+							}
+						}
+					},
+					"firstRowOnly": false
 				}
 			},
 			{
-				"name": "Process configs",
-				"type": "DatabricksNotebook",
-				"dependsOn": [],
+				"name": "Success Notification",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "AML USF Pipeline",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 0,
@@ -73,25 +107,12 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"notebookPath": "/Notebooks/INT149/DAT7001/DAT7001_D2C_NBO_persist_recommendations_datalake",
-					"baseParameters": {
-						"experiment_name": {
-							"value": "@variables('experiment_name_var')",
-							"type": "Expression"
-						},
-						"brand": {
-							"value": "@item().brand",
-							"type": "Expression"
-						},
-						"prod_feed": {
-							"value": "@string(item().prod_feed)",
-							"type": "Expression"
-						}
+					"method": "POST",
+					"url": "https://fiskars365.webhook.office.com/webhookb2/ff5ded03-aa10-47c1-ba23-ddb3a2ded76e@54cc0dd4-1f08-454f-8055-66227c421fb6/IncomingWebhook/48678d83b69740ada2d66a7e35205fdc/e8fecefc-13b3-408e-8830-eb8fa97431dd",
+					"body": {
+						"value": "@concat('{\"text\": \"NBO pipeline for ', item().brand, ' brand finished successfully!\"}')\n",
+						"type": "Expression"
 					}
-				},
-				"linkedServiceName": {
-					"referenceName": "LS_DATABRICKS_01",
-					"type": "LinkedServiceReference"
 				}
 			}
 		],
