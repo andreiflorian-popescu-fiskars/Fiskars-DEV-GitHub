@@ -13,6 +13,159 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/Excel supplier spend')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "SRC_DAT300_Supplier_spend",
+								"type": "DatasetReference"
+							},
+							"name": "source1"
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT300_STG_Supplier_Spend",
+								"type": "DatasetReference"
+							},
+							"name": "sink1"
+						}
+					],
+					"transformations": [
+						{
+							"name": "SplitLocatioIids"
+						},
+						{
+							"name": "RenamingColumns"
+						},
+						{
+							"name": "AddDataSource"
+						},
+						{
+							"name": "devideSpend"
+						},
+						{
+							"name": "cast1"
+						},
+						{
+							"name": "LocationIdsFlattened"
+						}
+					],
+					"scriptLines": [
+						"source(output(",
+						"          {Vendor/supplier} as string,",
+						"          {Falcony location id} as string,",
+						"          {BA（main)} as string,",
+						"          {Sourcing Office} as string,",
+						"          {Plant description (Master table)} as string,",
+						"          {Supplier Type} as string,",
+						"          Location as string,",
+						"          {Risk country} as boolean,",
+						"          {2022 spend consolidated (EUR)} as double,",
+						"          {Status (reference only)} as string,",
+						"          {Supplier SBT status} as string,",
+						"          Region as string",
+						"     ),",
+						"     allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false,",
+						"     preferredIntegralType: 'integer',",
+						"     preferredFractionalType: 'double') ~> source1",
+						"AddDataSource derive(location_id = split(location_id, ',')) ~> SplitLocatioIids",
+						"source1 select(mapColumn(",
+						"          ss_vendor_supplier = {Vendor/supplier},",
+						"          location_id = {Falcony location id},",
+						"          ss_BA = {BA（main)},",
+						"          ss_Sourcing_Office = {Sourcing Office},",
+						"          ss_Plant_description = {Plant description (Master table)},",
+						"          ss_Supplier_Type = {Supplier Type},",
+						"          ss_Site_location = Location,",
+						"          ss_Risk_country = {Risk country},",
+						"          spend = {2022 spend consolidated (EUR)},",
+						"          ss_Status = {Status (reference only)},",
+						"          ss_Supplier_SBT_status = {Supplier SBT status},",
+						"          Region",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> RenamingColumns",
+						"RenamingColumns derive(DataSource = 'Supplier_spend') ~> AddDataSource",
+						"SplitLocatioIids derive(answer_as_float = abs(",
+						"spend /size(location_id)",
+						")) ~> devideSpend",
+						"LocationIdsFlattened cast(output(",
+						"          location_id as integer",
+						"     ),",
+						"     errors: true) ~> cast1",
+						"devideSpend foldDown(unroll(location_id),",
+						"     mapColumn(",
+						"          ss_vendor_supplier,",
+						"          location_id,",
+						"          ss_BA,",
+						"          ss_Sourcing_Office,",
+						"          ss_Plant_description,",
+						"          ss_Supplier_Type,",
+						"          ss_Site_location,",
+						"          ss_Risk_country,",
+						"          spend,",
+						"          ss_Status,",
+						"          ss_Supplier_SBT_status,",
+						"          DataSource,",
+						"          answer_as_float,",
+						"          Region",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> LocationIdsFlattened",
+						"cast1 sink(allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     input(",
+						"          ss_vendor_supplier as string,",
+						"          location_id as integer,",
+						"          ss_BA as string,",
+						"          ss_Sourcing_Office as string,",
+						"          ss_Plant_description as string,",
+						"          ss_Supplier_Type as string,",
+						"          ss_Site_location as string,",
+						"          ss_Risk_country as boolean,",
+						"          answer_as_float as double,",
+						"          ss_Status as string,",
+						"          ss_Supplier_SBT_status as string,",
+						"          data_source as string,",
+						"          region as string",
+						"     ),",
+						"     deletable:false,",
+						"     insertable:true,",
+						"     updateable:false,",
+						"     upsertable:false,",
+						"     format: 'table',",
+						"     staged: true,",
+						"     preSQLs:['truncate table stg_qehs.DAT300_Supplier_Spend'],",
+						"     errorHandlingOption: 'stopOnFirstError',",
+						"     mapColumn(",
+						"          ss_vendor_supplier,",
+						"          location_id,",
+						"          ss_BA,",
+						"          ss_Sourcing_Office,",
+						"          ss_Plant_description,",
+						"          ss_Supplier_Type,",
+						"          ss_Site_location,",
+						"          ss_Risk_country,",
+						"          answer_as_float,",
+						"          ss_Status,",
+						"          ss_Supplier_SBT_status,",
+						"          region = Region",
+						"     )) ~> sink1"
+					]
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Pricescraping')]",
 			"type": "Microsoft.DataFactory/factories/dataflows",
 			"apiVersion": "2018-06-01",
@@ -1076,7 +1229,9 @@
 				},
 				"annotations": []
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/dataflows/Excel supplier spend')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_Master_Pipeline')]",
@@ -4614,681 +4769,6 @@
 						"typeProperties": {
 							"pipeline": {
 								"referenceName": "PIPE_DAT112_MDS_SECU_SC_HFMRegionBA",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT102_Load_From_MDS_Master1')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_DAT104_MDS_GlobalAccount_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT104_MDS_GlobalAccount_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT104_MDS_GlobalAccountHierarchy_Levels",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT104_MDS_GlobalAccount_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT104_MDS_GlobalAccountHierarchy_Levels",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT104_MDS_LocalAccount_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT104_MDS_GlobalAccountHierarchy_Levels",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT104_MDS_LocalAccount_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_BusinessUnit_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT104_MDS_LocalAccount_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_BusinessUnit_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_BusinessUnitHierarchy_Levels",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_BusinessUnit_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_BusinessUnitHierarchy_Levels",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_CIM_Country_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_BusinessUnitHierarchy_Levels",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_CIM_Country_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_CIM_Region_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_CIM_Region_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Start Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_CIM_Segment_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_CIM_ReportingMonth_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_CIM_Segment_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_CIM_Subregion_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_CIM_Segment_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_CIM_Subregion_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_SourceSystem_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_CIM_Subregion_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_SourceSystem_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel1_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_SourceSystem_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel1_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel2_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel1_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel2_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel3_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel3_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel1_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel3_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel1_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel2_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel1_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel2_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel3_Leafs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel2_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel3_Leafs",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_LocalCustomer_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_GlobalChannelLevel3_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_LocalCustomer_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_Store_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_LocalCustomer_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_Store_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_GlobalCustomer_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_CIM_Country_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_GlobalCustomer_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_GlobalCustomerChannelHierarchyLevels",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_CustHierarchyLevel2_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_GlobalCustomerChannelHierarchyLevels",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_LocalCustomer_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_Store_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_LocalCustomer_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "End Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_GlobalCustomer_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "PIPE_DAT107_MDS_LocalCustomer_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "PIPE_DAT107_MDS_CIM_SalesAccountGroup_Leaf",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_DAT106_MDS_CIM_ReportingMonth_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT106_MDS_CIM_Region_Leafs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT106_MDS_CIM_ReportingMonth_Leaf",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT107_MDS_CIM_SalesAccountGroup_Leaf",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT107_MDS_GlobalCustomerChannelHierarchyLevels",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT107_MDS_CIM_SalesAccountGroup_Leaf",
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
