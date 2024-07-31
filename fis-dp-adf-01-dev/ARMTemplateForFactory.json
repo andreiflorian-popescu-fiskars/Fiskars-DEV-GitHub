@@ -6422,7 +6422,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -10930,7 +10930,7 @@
 									"referenceName": "LS_ADLS_STAGE_01",
 									"type": "LinkedServiceReference"
 								},
-								"path": "0519536f-9801-4705-af50-d5d1140bf662"
+								"path": "copyactivity-logs"
 							},
 							"translator": {
 								"type": "TabularTranslator",
@@ -77550,7 +77550,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -170438,7 +170438,7 @@
 				"activities": [
 					{
 						"name": "Source to Stage",
-						"description": "truncate table stg_sap_bw.DAT264_SNP_BPIP_C25\n",
+						"description": "\n",
 						"type": "Copy",
 						"dependsOn": [],
 						"policy": {
@@ -170456,13 +170456,13 @@
 							},
 							"sink": {
 								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_sap_bw.DAT264_SNP_BPIP_C25",
 								"allowPolyBase": true,
 								"polyBaseSettings": {
 									"rejectValue": 0,
 									"rejectType": "value",
 									"useTypeDefault": true
 								},
-								"tableOption": "autoCreate",
 								"disableMetricsCollection": false
 							},
 							"enableStaging": true,
@@ -320449,6 +320449,12 @@
 								"dependencyConditions": [
 									"Failed"
 								]
+							},
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Failed"
+								]
 							}
 						],
 						"policy": {
@@ -320475,7 +320481,7 @@
 						"type": "WebActivity",
 						"dependsOn": [
 							{
-								"activity": "Load inventory data and create stock recommendations",
+								"activity": "If data copy enabled",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -320505,7 +320511,7 @@
 						"type": "IfCondition",
 						"dependsOn": [
 							{
-								"activity": "Success notification",
+								"activity": "Load inventory data and create stock recommendations",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -320932,6 +320938,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "Success notification",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"userProperties": [],
@@ -320962,6 +320974,65 @@
 									}
 								}
 							]
+						}
+					},
+					{
+						"name": "Failure notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Failed"
+								]
+							},
+							{
+								"activity": "Create stock recommendations",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-51.northeurope.logic.azure.com:443/workflows/30d23a97c52e422e88a201db26e129dd/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=_Grrx7CIOewfiDxvbI6v7G92hL8j9cyvsqy72Ejw4KI",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Success notification",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-51.northeurope.logic.azure.com:443/workflows/30d23a97c52e422e88a201db26e129dd/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=_Grrx7CIOewfiDxvbI6v7G92hL8j9cyvsqy72Ejw4KI",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} ran successfully",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
 						}
 					}
 				],
@@ -373472,6 +373543,50 @@
 							"referenceName": "LS_DATABRICKS_01",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Delete Old Files",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "STG TO RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "DST_DAT305_Delete_old",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"modifiedDatetimeEnd": {
+									"value": "@adddays(utcnow(),-3)",
+									"type": "Expression"
+								},
+								"wildcardFileName": "*.csv",
+								"enablePartitionDiscovery": false
+							}
+						}
 					}
 				],
 				"policy": {
@@ -373491,7 +373606,9 @@
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT305_SAP_Sales_BOMs')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT305_SAP_Sales_BOMs')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT305_Delete_old')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
 		{
@@ -375199,7 +375316,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -527791,6 +527908,29 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT305_Delete_old')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Binary",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT305",
+						"fileSystem": "outbound"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
 			]
 		},
 		{
@@ -689301,6 +689441,47 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT618_DAT657_Master')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_1400_SNP_BPIP_C25')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT111_DAT264_SNP_BPIP_C25",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 1,
+						"startTime": "2024-07-30T11:48:00",
+						"timeZone": "GMT Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								14
+							],
+							"weekDays": [
+								"Monday"
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT111_DAT264_SNP_BPIP_C25')]"
 			]
 		},
 		{
