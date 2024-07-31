@@ -13,6 +13,513 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT247_GetControlFiles_009')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Loads in excel files/sheets into tables.\n",
+				"activities": [
+					{
+						"name": "read ETL Values table",
+						"description": "reads top row of \n[pos].[DAT622_POS_LoadFile_ETLValues_009]\n",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT top 1\n* from\n[pos].[DAT622_POS_LoadFile_ETLValues_009]\n\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "pos",
+									"pTheTableName": "DAT622_POS_LoadFile_ETLValues_009"
+								}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "Set variable vENV",
+						"description": "Grab stored \"Environment\" Value\n\nDEV, TST, PRD",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read ETL Values table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vENV",
+							"value": {
+								"value": "@activity('read ETL Values table').output.firstRow.Environment",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Copy-in file POS REPORTING Dynamic Control",
+						"description": "copies Excel control file (Binary) to Data Lake.\nPOS_REPORTING_Dynamic_Control.xlsx\n\nused vENV to determine which folder",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Set variable vENV",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BinarySource",
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": false,
+									"fileFilter": "POS_REPORTING_Dynamic_Control.xlsx",
+									"deleteFilesAfterCompletion": false
+								},
+								"formatSettings": {
+									"type": "BinaryReadSettings"
+								}
+							},
+							"sink": {
+								"type": "BinarySink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolderPath": {
+										"value": "@concat('Azure/',variables('vENV'))",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": "DAT247/Control"
+								}
+							}
+						]
+					},
+					{
+						"name": "Load to table Control File",
+						"description": "read control file into table:\n[stg_pos].[DAT622_POS_LOAD_Dynamic_Control_009]\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Copy-in file POS REPORTING Dynamic Control",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"wildcardFileName": "POS_REPORTING_Dynamic_Control.xlsx",
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table\n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Reference",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Reference",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str01",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str01",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str02",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str02",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str03",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str03",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str04",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str04",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str05",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str05",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str06",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str06",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str07",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str07",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str08",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str08",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str09",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str09",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str10",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str10",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str11",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str11",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str12",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str12",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str13",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str13",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str14",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str14",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str15",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str15",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str16",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str16",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str17",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str17",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str18",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str18",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str19",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str19",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str20",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str20",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str21",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str21",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str22",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str22",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str23",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str23",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str24",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str24",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str25",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str25",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Notes",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Notes"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT247_Dynamic_DataLake_EXCEL_Control",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolderPath": "DAT247/Control",
+									"pTheSheetName": "Control"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SRC_DST_DAT622_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " ",
+									"pTheTableName": " "
+								}
+							}
+						]
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vENV": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT604/v009/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_ETLWork_Report_Control_008b')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -4723,117 +5230,6 @@
 						"type": "String"
 					},
 					"vSPName_PFMaint": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT611/DAT247"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_DoRegion_ToDimStore_01')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "updates/Inserts DimStore Table from customer Region data.\n",
-				"activities": [
-					{
-						"name": "run the Region SP",
-						"description": "example:\n\n[pos].[usp_DAT637_Region_To_DimStore_01]\n",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Set variable vSPName_Region",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": {
-								"value": "@variables('vSPName_Region')",
-								"type": "Expression"
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Set variable vSPName_Region",
-						"description": "Grab stored Proc name.\n\nlike:\n[pos].[usp_DAT637_Region_To_DimStore_01]",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - Region",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vSPName_Region",
-							"value": {
-								"value": "@activity('read dynamic control table - Region').output.firstRow.Str09",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "read dynamic control table - Region",
-						"description": "reads 'Region' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'Region'\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vSPName_Region": {
 						"type": "String"
 					}
 				},
