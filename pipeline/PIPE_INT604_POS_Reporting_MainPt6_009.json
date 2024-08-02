@@ -1,0 +1,193 @@
+{
+	"name": "PIPE_INT604_POS_Reporting_MainPt6_009",
+	"properties": {
+		"description": "Tableau kick-offs",
+		"activities": [
+			{
+				"name": "YES Refresh Extracts",
+				"type": "Wait",
+				"dependsOn": [
+					{
+						"activity": "check for TableauRefresh",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitTimeInSeconds": 1
+				}
+			},
+			{
+				"name": "TableauRefresh - read table",
+				"description": "reads 'TableauRefresh' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nto see if we need to do a Tableau Extract Refresh\n",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nwhere\n[Reference] = 'TableauRefresh'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "stg_pos",
+							"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_009"
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "Set variable vTableauRefresh",
+				"description": "set the vTableauRefresh variable from the TableauRefresh row value of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009] ",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "TableauRefresh - read table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vTableauRefresh",
+					"value": {
+						"value": "@activity('TableauRefresh - read table').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "check for TableauRefresh",
+				"description": "see if we need to do a Tableau Extract refresh",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Set variable vTableauRefresh",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@equals(variables('vTableauRefresh'),'Yes')\n\n",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "do not refresh Tableau",
+							"description": "DO NOT kick off the Tableau extract refreshes",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						},
+						{
+							"name": "Fail1",
+							"description": "do not refresh extracts",
+							"type": "Fail",
+							"dependsOn": [
+								{
+									"activity": "do not refresh Tableau",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "do not refresh extracts",
+								"errorCode": "500"
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "extract refreshes",
+							"description": "should kick off the Tableau extract refreshes",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "NO do not refresh extracts",
+				"type": "Wait",
+				"dependsOn": [
+					{
+						"activity": "check for TableauRefresh",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitTimeInSeconds": 1
+				}
+			},
+			{
+				"name": "Tableau 009 refresh extracts",
+				"description": "kick off Tableau POS 009 extract refreshes.\nDepending upon what environment this is running in (DEV, TST, PRD), a different set of Tableau Extracts are targeted.",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "YES Refresh Extracts",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT604_DAT622_POS_RefreshTableauExtracts_009",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			}
+		],
+		"concurrency": 1,
+		"variables": {
+			"vTableauRefresh": {
+				"type": "String",
+				"defaultValue": " "
+			}
+		},
+		"folder": {
+			"name": "INT604/v009/Master Pipelines"
+		},
+		"annotations": []
+	}
+}

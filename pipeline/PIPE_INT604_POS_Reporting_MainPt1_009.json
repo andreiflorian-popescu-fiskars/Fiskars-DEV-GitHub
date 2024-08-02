@@ -1,0 +1,219 @@
+{
+	"name": "PIPE_INT604_POS_Reporting_MainPt1_009",
+	"properties": {
+		"description": "start of the processing.\nReads control data.",
+		"activities": [
+			{
+				"name": "Wait1",
+				"type": "Wait",
+				"dependsOn": [
+					{
+						"activity": "check for Stop",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"waitTimeInSeconds": 1
+				}
+			},
+			{
+				"name": "Get Control File",
+				"description": "reads in Excel control file from Madison File Server",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "start email POS Rpt",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT604_DAT247_GetControlFiles_009",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
+				"name": "start email POS Rpt",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT604_SendPOS_Email_009",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"pFunction": "JobStarted",
+						"pData1": " ",
+						"pData2": " ",
+						"pData3": " "
+					}
+				}
+			},
+			{
+				"name": "read dynamic control table - Stop",
+				"description": "reads 'POSRptngStop' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nto see if we need to do a Hard Stop\n",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "Get Control File",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nwhere\n[Reference] = 'POSRptngStop'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "stg_pos",
+							"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_009"
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "Set variable vStop",
+				"description": "set the vStop variable from the POSRptngStop row value of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009] ",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - Stop",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vStop",
+					"value": {
+						"value": "@activity('read dynamic control table - Stop').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "check for Stop",
+				"description": "see if we need to do a Hard Stop",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Set variable vStop",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@equals(variables('vStop'),'Yes')\n\n",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Wait2",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "Hard Stop",
+							"type": "Fail",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "Hard Stop",
+								"errorCode": "500"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Hard Stop email",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "check for Stop",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT604_SendPOS_Email_009",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": false,
+					"parameters": {
+						"pFunction": "HardStop",
+						"pData1": " ",
+						"pData2": " ",
+						"pData3": " "
+					}
+				}
+			}
+		],
+		"concurrency": 1,
+		"variables": {
+			"vENV": {
+				"type": "String"
+			},
+			"vStop": {
+				"type": "String",
+				"defaultValue": " "
+			}
+		},
+		"folder": {
+			"name": "INT604/v009/Master Pipelines"
+		},
+		"annotations": []
+	}
+}
