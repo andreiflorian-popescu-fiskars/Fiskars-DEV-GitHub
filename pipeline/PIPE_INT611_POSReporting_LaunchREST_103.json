@@ -35,7 +35,7 @@
 					"disableCertValidation": false,
 					"httpRequestTimeout": "",
 					"url": {
-						"value": "https://management.azure.com/subscriptions/@{pipeline().parameters.subscription_id}/resourceGroups/@{variables('resource_group_name')}/providers/Microsoft.DataFactory/factories/@{variables('data_factory_name')}/pipelines/@{pipeline().parameters.pipeline_name}/createRun?api-version=2018-06-01\n",
+						"value": "@variables('vLaunchURLString')",
 						"type": "Expression"
 					}
 				}
@@ -43,7 +43,14 @@
 			{
 				"name": "GET AAD Token",
 				"type": "WebActivity",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Set variable vLaunchURLString",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -58,11 +65,11 @@
 						"Content-Type": "application/x-www-form-urlencoded"
 					},
 					"url": {
-						"value": "@concat('https://login.microsoftonline.com/','54cc0dd4-1f08-454f-8055-66227c421fb6','/oauth2/token')",
+						"value": "@variables('vTokenURLString')",
 						"type": "Expression"
 					},
 					"body": {
-						"value": "resource=https://management.azure.com/&client_id=481c4174-e4f8-4ba6-afad-de8453c60ce8&client_secret=rdz8Q~H_KWajbva9BOjBmPUYLCx7WCGGhBi1dcqO&grant_type=client_credentials\n",
+						"value": "@variables('vTokenBodyString')",
 						"type": "Expression"
 					}
 				}
@@ -110,37 +117,6 @@
 						"value": "@concat('FIS-DP-',toUpper(substring(pipeline().DataFactory, add(length(pipeline().DataFactory),-3), 3)),'-RG')",
 						"type": "Expression"
 					}
-				}
-			},
-			{
-				"name": "run the POSRptngP SP",
-				"description": "( like  [pos].[usp_DAT637_For_Launching_Dynamic_Pipeline_103]  )",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "Set variable SPName_POSRptngP",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.01:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": {
-						"value": "@variables('vREST_Launch_SP_Name')",
-						"type": "Expression"
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-					"type": "LinkedServiceReference"
 				}
 			},
 			{
@@ -202,7 +178,14 @@
 			{
 				"name": "Set variable vTokenURLString",
 				"type": "SetVariable",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "POSRptngP SP results",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"secureOutput": false,
 					"secureInput": false
@@ -210,13 +193,24 @@
 				"userProperties": [],
 				"typeProperties": {
 					"variableName": "vTokenURLString",
-					"value": ""
+					"value": {
+						"value": "@activity('POSRptngP SP results').output.firstRow.TokenURLString",
+						"type": "Expression"
+					}
 				}
 			},
 			{
-				"name": "Lookup1",
+				"name": "POSRptngP SP results",
+				"description": "run the POSRptngP SP and get returned row.\n\n( like  [pos].[usp_DAT637_For_Launching_Dynamic_Pipeline_103]  )",
 				"type": "Lookup",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Set variable SPName_POSRptngP",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -224,19 +218,76 @@
 					"secureOutput": false,
 					"secureInput": false
 				},
-				"userProperties": []
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderStoredProcedureName": {
+							"value": "@variables('vREST_Launch_SP_Name')",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " ",
+							"pTheTableName": " "
+						}
+					}
+				}
+			},
+			{
+				"name": "Set variable vTokenBodyString",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Set variable vTokenURLString",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vTokenBodyString",
+					"value": {
+						"value": "@activity('POSRptngP SP results').output.firstRow.TokenBodyString",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vLaunchURLString",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Set variable vTokenBodyString",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vLaunchURLString",
+					"value": {
+						"value": "@activity('POSRptngP SP results').output.firstRow.LaunchURLString",
+						"type": "Expression"
+					}
+				}
 			}
 		],
-		"parameters": {
-			"pipeline_name": {
-				"type": "string",
-				"defaultValue": "PIPE_INT611_DAT177_POSDW_DimStore_01"
-			},
-			"subscription_id": {
-				"type": "string",
-				"defaultValue": "ccbeaec1-42f2-421d-9de5-be20a9245181"
-			}
-		},
 		"variables": {
 			"vREST_Launch_SP_Name": {
 				"type": "String"
