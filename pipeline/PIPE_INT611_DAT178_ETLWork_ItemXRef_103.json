@@ -1,0 +1,227 @@
+{
+	"name": "PIPE_INT611_DAT178_ETLWork_ItemXRef_103",
+	"properties": {
+		"description": "does NOT load table [forAzure].[POS_ItemXRef_Azure] from Madison server. Instead, reads MDS table\n",
+		"activities": [
+			{
+				"name": "Copy data from ItemXRef table",
+				"description": "[forAzure].[POS_ItemXRef_Azure]\n",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlServerSource",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": "truncate table \n[stg_pos].[DAT178_BIDATA_POS_ItemXRef_Azure]\n\n\n\n",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						},
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_STAGE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "Parent_No",
+									"type": "String"
+								},
+								"sink": {
+									"name": "Parent_No",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "RIN",
+									"type": "String"
+								},
+								"sink": {
+									"name": "RIN",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "FIN",
+									"type": "String"
+								},
+								"sink": {
+									"name": "FIN",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "FROM_EFFECTIVE_DT",
+									"type": "String"
+								},
+								"sink": {
+									"name": "FROM_EFFECTIVE_DT",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "EXPIRES_DT",
+									"type": "String"
+								},
+								"sink": {
+									"name": "EXPIRES_DT",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "BusArea",
+									"type": "String"
+								},
+								"sink": {
+									"name": "BusArea",
+									"type": "String"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT178_ETLWork_POS_ItemXRef_Azure",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT178_ETLWork_POS_ItemXRef_Azure_01",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "ItemXRef processing",
+				"description": "populated Dim ItemXRef table:\n\n[pos].[DAT637_POS_DimItemXRef_01]",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Set variable vItemXRefSP",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.1:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": {
+						"value": "@variables('vXRefSP')",
+						"type": "Expression"
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "read dynamic control table - ItemXRef",
+				"description": "reads 'ItemXRef' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "Copy data from ItemXRef table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'ItemXRef'\n\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "stg_pos",
+							"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "Set variable vItemXRefSP",
+				"description": "Grab Item SP name value",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - ItemXRef",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vXRefSP",
+					"value": {
+						"value": "@activity('read dynamic control table - ItemXRef').output.firstRow.Str09",
+						"type": "Expression"
+					}
+				}
+			}
+		],
+		"variables": {
+			"vXRefSP": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT611/DAT178"
+		},
+		"annotations": []
+	}
+}
