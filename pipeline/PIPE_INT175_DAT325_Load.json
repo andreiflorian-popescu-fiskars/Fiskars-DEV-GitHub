@@ -1,0 +1,219 @@
+{
+	"name": "PIPE_INT175_DAT325_Load",
+	"properties": {
+		"activities": [
+			{
+				"name": "Get Metadata From pos Folder",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_INT175_DAT325_POS_Folder",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "Filter out subfolders",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get Metadata From pos Folder",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get Metadata From pos Folder').output.childItems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@equals(item().type,'File')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set Variable FilesExist1",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Filter out subfolders",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "FilesExist1",
+					"value": {
+						"value": "@if(equals(int(activity('Filter out subfolders').output.FilteredItemsCount), 0), 'no', 'yes')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Switch",
+				"description": "Waits if no files in source folder. Loads any files in source folder\n",
+				"type": "Switch",
+				"state": "Active",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "Set Variable FilesExist1",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"on": {
+						"value": "@variables('FilesExist1')",
+						"type": "Expression"
+					},
+					"cases": [
+						{
+							"value": "yes",
+							"activities": [
+								{
+									"name": "DAT278_Copy File to Archive",
+									"description": "On success, copy file to Archive folder",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Source to Stage to Raw",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": false,
+												"wildcardFileName": "*.csv"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings",
+												"copyBehavior": "PreserveHierarchy"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": ".txt"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_INT175_DAT325_EuropeanPOS_to_archive",
+											"type": "DatasetReference"
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_INT175_DAT325_EuropeanPOS_backup",
+											"type": "DatasetReference"
+										}
+									]
+								},
+								{
+									"name": "Source to Stage to Raw",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT175_DAT325_Load_Staging",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true
+									}
+								}
+							]
+						}
+					],
+					"defaultActivities": [
+						{
+							"name": "Wait for no files",
+							"description": "Waits one second. This is reached if there are no files in the source folder.",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						}
+					]
+				}
+			}
+		],
+		"variables": {
+			"FileExists": {
+				"type": "String"
+			},
+			"FilesExist1": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT175/DAT325"
+		},
+		"annotations": []
+	}
+}
