@@ -7,6 +7,11 @@
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
 		},
+		"LS_SQL_INFOR_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'LS_SQL_INFOR'",
+			"defaultValue": "host=FisinforDB01.fiskars.com;port=1521;sid=WWL;user id=m_lincs"
+		},
 		"LS_SQL_JDE_Share_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_JDE_Share'",
@@ -80,6 +85,32 @@
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_SQL_INFOR')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Infor Oracle database",
+				"annotations": [],
+				"type": "Oracle",
+				"typeProperties": {
+					"connectionString": "[parameters('LS_SQL_INFOR_connectionString')]",
+					"password": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "LS-SQL-INFOR-Password"
+					}
+				},
+				"connectVia": {
+					"referenceName": "IR-Self-Hosted-Fujitsu-Linked",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/LS_SQL_JDE_Share')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
@@ -594,6 +625,97 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/INT114_DAT150_Build_Business_Layer')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Consolidate Sales History",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[demantra].[usp_DAT150_Demantra_PA_Actual_Sales_History]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "BuildBusinessLayer",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Open Orders CM Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[demantra].[usp_DAT150_Demantra_PA_Build_Business_Layer]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Open Orders CM Sales",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Consolidate Sales History",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[demantra].[usp_Demantra_PA_Open_Orders_CM_Sales]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT114/Post_Apollo"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT183_BOM_NAFTA')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1032,197 +1154,6 @@
 				},
 				"folder": {
 					"name": "INT153/History"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT272_Cust_Allocation_History')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Customer Allocation Historization Process",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT272_Cust_Allocation_History]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT170"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT602_DimCustomer')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "DimCustomer",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[gmd].[usp_DAT602_DimCustomer]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Start Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": "gmd.DAT602_DimCustomer",
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "End Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "DimCustomer",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Dimensions"
 				},
 				"annotations": []
 			},
