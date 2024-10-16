@@ -1,0 +1,156 @@
+{
+	"name": "SLO_Mod_DemandForecasting",
+	"properties": {
+		"description": "Demand forecasting model for Stock Level Optimization",
+		"activities": [
+			{
+				"name": "dem_hist",
+				"type": "AzureMLExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"mlExecutionType": "pipeline",
+					"mlPipelineId": "c5808cb5-305f-403c-bae5-9742721d1dbc"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AML_01",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "train_model",
+				"type": "AzureMLExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "dem_hist",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"mlPipelineParameters": {
+						"fh_start_date": {
+							"value": "@pipeline().parameters.fh_start_date",
+							"type": "Expression"
+						},
+						"fh_start": {
+							"value": "@pipeline().parameters.fh_start",
+							"type": "Expression"
+						},
+						"fh_length": {
+							"value": "@pipeline().parameters.fh_length",
+							"type": "Expression"
+						},
+						"model_name": {
+							"value": "@concat(pipeline().parameters.model_name,'_',formatDateTime(utcNow(),'yyMMdd_HHmm'))",
+							"type": "Expression"
+						}
+					},
+					"mlExecutionType": "pipeline",
+					"mlPipelineEndpointId": "72ff3d4f-c7cc-4986-a1e8-5b0840ff3c25",
+					"version": "4"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_AML_01",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Failure notification",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "train_model",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"url": "https://prod-61.northeurope.logic.azure.com:443/workflows/50e74797a8254a10babb89deb930db69/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=hnAR6g7jrA7mFnGgyu5WAqzHhLvG27YxApUBZvuiafo",
+					"body": {
+						"message": "Pipeline with run ID @{pipeline().RunId} failed",
+						"dataFactoryName": "@{pipeline().DataFactory}",
+						"pipelineName": "@{pipeline().Pipeline}"
+					}
+				}
+			},
+			{
+				"name": "Success notification",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "train_model",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"url": "https://prod-61.northeurope.logic.azure.com:443/workflows/50e74797a8254a10babb89deb930db69/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=hnAR6g7jrA7mFnGgyu5WAqzHhLvG27YxApUBZvuiafo",
+					"body": {
+						"message": "Pipeline with run ID @{pipeline().RunId} ran successfully",
+						"dataFactoryName": "@{pipeline().DataFactory}",
+						"pipelineName": "@{pipeline().Pipeline}"
+					}
+				}
+			}
+		],
+		"parameters": {
+			"fh_start_date": {
+				"type": "string",
+				"defaultValue": "today"
+			},
+			"fh_start": {
+				"type": "int",
+				"defaultValue": 0
+			},
+			"fh_length": {
+				"type": "int",
+				"defaultValue": 1
+			},
+			"model_name": {
+				"type": "string",
+				"defaultValue": "model"
+			}
+		},
+		"folder": {
+			"name": "INT149/DAT7006"
+		},
+		"annotations": []
+	}
+}
