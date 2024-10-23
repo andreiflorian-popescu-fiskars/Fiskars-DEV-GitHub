@@ -6,16 +6,3405 @@
 			"type": "string",
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
-		},
-		"TRG_UTC2300_DAT652PriceScrapingExport_properties_PIPE_INT614_DAT652_PRD_to_DEV_parameters_end_date": {
-			"type": "string",
-			"defaultValue": "####-##-##"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_LoadFiles_Dynamic_TXT_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Load TXT files into [stg_pos].[DAT637_TXT_Landing_Generic_01] table.\n(one TXT row in control table)",
+				"activities": [
+					{
+						"name": "Delete old TXT files",
+						"description": "Delete old files from Data Lake TXT folder.",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Set variable vDataLakeTXTPath",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vFileServerSrcTXTPath",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable SPName_FileListTables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable SP Data to Tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vSPName_FileLoadErrorLog",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vSPName_LoadFileAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": {
+										"value": "@variables('vDataLakeTXTPath')",
+										"type": "Expression"
+									}
+								}
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": false,
+								"wildcardFileName": "*.txt",
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "read dynamic control table - TXT",
+						"description": "reads TXT row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set vETL_TimeStamp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set vETL_RunID",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'TXT'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
+								}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "Set variable vDataLakeTXTPath",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataLakeTXTPath",
+							"value": {
+								"value": "@activity('read dynamic control table - TXT').output.firstRow.Str01",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vFileServerSrcTXTPath",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vFileServerSrcTXTPath",
+							"value": {
+								"value": "@activity('read dynamic control table - TXT').output.firstRow.Str02",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Copy-in files-TXT to DataLake",
+						"description": "Copies TXT files to Data Lake (BIN)\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Delete old TXT files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BinarySource",
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": false,
+									"wildcardFileName": "*.txt",
+									"deleteFilesAfterCompletion": false
+								},
+								"formatSettings": {
+									"type": "BinaryReadSettings"
+								}
+							},
+							"sink": {
+								"type": "BinarySink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": false,
+							"skipErrorFile": {
+								"fileMissing": false,
+								"dataInconsistency": false
+							},
+							"validateDataConsistency": true
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolderPath": {
+										"value": "@variables('vFileServerSrcTXTPath')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": {
+										"value": "@variables('vDataLakeTXTPath')",
+										"type": "Expression"
+									}
+								}
+							}
+						]
+					},
+					{
+						"name": "Set variable SPName_FileListTables",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_FileListTables",
+							"value": {
+								"value": "@activity('read dynamic control table - TXT').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Truncate TXT File List table",
+						"description": "Truncates TXT File list table by calling the Stored Procedure",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy-in files-TXT to DataLake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": {
+								"value": "@variables('vSPName_FileListTables')",
+								"type": "Expression"
+							},
+							"storedProcedureParameters": {
+								"Function": {
+									"value": "Truncate",
+									"type": "String"
+								},
+								"FileName": {
+									"value": " ",
+									"type": "String"
+								},
+								"Table": {
+									"value": "TXT",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Get FileNames TXT",
+						"description": "uses 'txt' dataset type",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "Truncate TXT File List table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": {
+										"value": "@variables('vDataLakeTXTPath')",
+										"type": "Expression"
+									}
+								}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "BinaryReadSettings"
+							}
+						}
+					},
+					{
+						"name": "Filter TXT files",
+						"description": "make sure they are TXT files",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "Get FileNames TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get FileNames TXT').output.childitems",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@and(\nequals( item().type , 'File' )\n,\nendswith(   item().name  , '.txt' )\n)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "ForEach TXT File Insert name to TXT File List",
+						"description": "uses stored procedure to list the TXT files into the TXT file list table.",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Filter TXT files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Filter TXT files').output.Value\n",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "Populate TXT File List table",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": {
+											"value": "@variables('vSPName_FileListTables')",
+											"type": "Expression"
+										},
+										"storedProcedureParameters": {
+											"Function": {
+												"value": "Insert",
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@item().name",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"Table": {
+												"value": "TXT",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Truncate dest data table",
+						"description": "This stored Proc takes three input parameters:\n@Function    ('Truncate', 'CopyData')\n@FileName\n@Type  ('Excel', 'TXT','CSV')\n\nmakes parameters: \nRtn_Schema\nRtn_TableName \navailable.",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "ForEach TXT File Insert name to TXT File List",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": {
+									"value": "@variables('vSPName_DataToTables')",
+									"type": "Expression"
+								},
+								"storedProcedureParameters": {
+									"Function": {
+										"type": "String",
+										"value": "Truncate"
+									},
+									"FileName": {
+										"type": "String",
+										"value": " "
+									},
+									"Type": {
+										"type": "String",
+										"value": "TXT"
+									}
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " ",
+									"pTheTableName": " "
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable SP Data to Tables",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_DataToTables",
+							"value": {
+								"value": "@activity('read dynamic control table - TXT').output.firstRow.Str06",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Lookup TXT Files in Table",
+						"description": "Gets list of source filenames for the following \"ForEach\" loop.",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set variable vDataDest_TXT_Schema",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vDataDest_TXT_TableName",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vFileListTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vDataSRC_TXT_Schema",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vDataDest_TXT_FileCategory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+								"type": "DatasetReference",
+								"parameters": {
+									"pSchema": {
+										"value": "@variables('vDataSRC_TXT_Schema')",
+										"type": "Expression"
+									},
+									"pTableName": {
+										"value": "@variables('vFileListTable')",
+										"type": "Expression"
+									}
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "Set variable vDataDest_TXT_Schema",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataDest_TXT_Schema",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_Schema",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vDataDest_TXT_TableName",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataDest_TXT_TableName",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_TableName",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "ForEach TXT File in List do copy data",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup TXT Files in Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup TXT Files in Table').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Find file info",
+									"description": "Business logic to find match against table of filename patterns. Get file info.",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Set variable vFileName_TXT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderStoredProcedureName": {
+												"value": "@variables('vSPName_DataToTables')\n",
+												"type": "Expression"
+											},
+											"storedProcedureParameters": {
+												"Function": {
+													"type": "String",
+													"value": "copyData"
+												},
+												"FileName": {
+													"type": "String",
+													"value": {
+														"value": "@item().FileName",
+														"type": "Expression"
+													}
+												},
+												"Type": {
+													"type": "String",
+													"value": "TXT"
+												}
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+											"type": "DatasetReference",
+											"parameters": {
+												"pSchema": " ",
+												"pTableName": " "
+											}
+										}
+									}
+								},
+								{
+									"name": "If pattern match found",
+									"description": "If Filename matches a Pattern in the table.\nChecks Rtn_RetailerExtractKey value returned from stored procedure... if 0, then no match was found.",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Find file info",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@not(equals(0, activity('Find file info').output.firstRow.Rtn_RetailerExtractKey ))",
+											"type": "Expression"
+										},
+										"ifFalseActivities": [
+											{
+												"name": "Bad File",
+												"description": "no pattern match found",
+												"type": "Wait",
+												"dependsOn": [],
+												"userProperties": [],
+												"typeProperties": {
+													"waitTimeInSeconds": 1
+												}
+											}
+										],
+										"ifTrueActivities": [
+											{
+												"name": "Bad - update file list",
+												"description": "update row in file list table to show file was NOT loaded\n(B)",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Load TXT file data into Table",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_FileListTables')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"Function": {
+															"value": "Load-Bad",
+															"type": "String"
+														},
+														"FileName": {
+															"value": {
+																"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Table": {
+															"value": "TXT",
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Load TXT file data into Table",
+												"description": "Load file contents into generic table",
+												"type": "Copy",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"source": {
+														"type": "DelimitedTextSource",
+														"additionalColumns": [
+															{
+																"name": "ETL_TimeStamp",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.RTN_ETL_TimeStamp",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "ETL_RunID",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_ETL_RunID",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "Date",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_Date",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "Time",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_Time",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "FileCategory",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_FileCategory",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "FileName",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "RetailerExtractKey",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_RetailerExtractKey",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "RetailerInfoID",
+																"value": {
+																	"value": "@activity('Find file info').output.firstRow.Rtn_ID",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "DestinationTableName",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_DestTblName",
+																	"type": "Expression"
+																}
+															}
+														],
+														"storeSettings": {
+															"type": "AzureBlobFSReadSettings",
+															"recursive": false,
+															"wildcardFileName": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"enablePartitionDiscovery": false
+														},
+														"formatSettings": {
+															"type": "DelimitedTextReadSettings",
+															"skipLineCount": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_SkipRows",
+																"type": "Expression"
+															}
+														}
+													},
+													"sink": {
+														"type": "SqlDWSink",
+														"allowPolyBase": true,
+														"polyBaseSettings": {
+															"rejectValue": 0,
+															"rejectType": "value",
+															"useTypeDefault": true
+														}
+													},
+													"enableStaging": true,
+													"stagingSettings": {
+														"linkedServiceName": {
+															"referenceName": "LS_ADLS_01",
+															"type": "LinkedServiceReference"
+														}
+													},
+													"enableSkipIncompatibleRow": false,
+													"translator": {
+														"value": "@json(activity('Find file info').output.firstRow.Rtn_json_mapping)",
+														"type": "Expression"
+													}
+												},
+												"inputs": [
+													{
+														"referenceName": "SRC_DAT247_Dynamic_DataLake_DelimText",
+														"type": "DatasetReference",
+														"parameters": {
+															"pTheFolderPath": {
+																"value": "@variables('vDataLakeTXTPath')",
+																"type": "Expression"
+															},
+															"pEscapeCharacter": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_EscapeChr",
+																"type": "Expression"
+															},
+															"pColumnDelim": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_ColumnDelim",
+																"type": "Expression"
+															},
+															"pQuoteCharacter": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_QuoteChr",
+																"type": "Expression"
+															}
+														}
+													}
+												],
+												"outputs": [
+													{
+														"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+														"type": "DatasetReference",
+														"parameters": {
+															"pTheSchema": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_Schema\n",
+																"type": "Expression"
+															},
+															"pTheTableName": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_TableName\n",
+																"type": "Expression"
+															}
+														}
+													}
+												]
+											},
+											{
+												"name": "Good - update file list",
+												"description": "update row in file list table to show file was loaded OK\n(L)",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Load TXT file data into Table",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_FileListTables')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"Function": {
+															"value": "Loaded-File",
+															"type": "String"
+														},
+														"FileName": {
+															"value": {
+																"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Table": {
+															"value": "TXT",
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Wait dummy on-skipped",
+												"type": "Wait",
+												"dependsOn": [
+													{
+														"activity": "Good - update file list",
+														"dependencyConditions": [
+															"Skipped"
+														]
+													},
+													{
+														"activity": "Good - write Audit row",
+														"dependencyConditions": [
+															"Skipped"
+														]
+													},
+													{
+														"activity": "log- files copied",
+														"dependencyConditions": [
+															"Skipped"
+														]
+													}
+												],
+												"userProperties": [],
+												"typeProperties": {
+													"waitTimeInSeconds": 1
+												}
+											},
+											{
+												"name": "Bad - Log error to table",
+												"description": "",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Load TXT file data into Table",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_FileLoadErrorLog')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"FileType": {
+															"value": "TXT",
+															"type": "String"
+														},
+														"RunID": {
+															"value": {
+																"value": "@{pipeline().RunId}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Source": {
+															"value": {
+																"value": "@{item().FileName}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Execution_Status": {
+															"value": {
+																"value": "@{activity('Load TXT file data into Table').output.executionDetails[0].status}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"ErrorDescription": {
+															"value": {
+																"value": "@{activity('Load TXT file data into Table').error.message}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"ErrorCode": {
+															"value": {
+																"value": "@{activity('Load TXT file data into Table').error.errorCode}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"FailureType": {
+															"value": {
+																"value": "@activity('Load TXT file data into Table').error.failureType\n",
+																"type": "Expression"
+															},
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Good - write Audit row",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Load TXT file data into Table",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_LoadFileAudit')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"FileName": {
+															"value": {
+																"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Type": {
+															"value": "TXT",
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "log- files copied",
+												"description": "files copied to data lake",
+												"type": "Script",
+												"dependsOn": [
+													{
+														"activity": "Load TXT file data into Table",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												},
+												"typeProperties": {
+													"scripts": [
+														{
+															"type": "Query",
+															"text": {
+																"value": "execute [pos].[usp_DAT637_POS_LOG_PROGRESS_01]  '-------------------- pipeline --------------------', 0, 'TXT file copied to data lake', '@{activity('Find file info').output.FirstRow.Rtn_FileName}';",
+																"type": "Expression"
+															}
+														}
+													],
+													"scriptBlockExecutionTimeout": "02:00:00"
+												}
+											},
+											{
+												"name": "send TXT File failure email",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "Load TXT file data into Table",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT611_SendPOSEmail_01",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"pFunction": "FileLoadFailure",
+														"pData1": {
+															"value": "@variables('vFileName_TXT')",
+															"type": "Expression"
+														},
+														"pData2": " ",
+														"pData3": " "
+													}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Set variable vFileName_TXT",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vFileName_TXT",
+										"value": {
+											"value": "@item().FileName",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Set variable vFileListTable",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vFileListTable",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_SrcTableName",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vSPName_FileLoadErrorLog",
+						"description": "str04",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_FileLoadErrorLog",
+							"value": {
+								"value": "@activity('read dynamic control table - TXT').output.firstRow.Str04",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set vETL_TimeStamp",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "GRAB ETL Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vETL_TimeStamp",
+							"value": {
+								"value": "@activity('GRAB ETL Values').output.firstRow.RTN_ETL_TimeStamp",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set vETL_RunID",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "GRAB ETL Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vETL_RunID",
+							"value": {
+								"value": "@activity('GRAB ETL Values').output.firstRow.RTN_RunId",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "GRAB ETL Values",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[[pos].[usp_DAT637_POS_LoadFile_ETLValues_01]",
+								"storedProcedureParameters": {
+									"Function": {
+										"type": "String",
+										"value": "GRAB"
+									},
+									"RunID": {
+										"type": "String",
+										"value": " "
+									},
+									"UTCNow": {
+										"type": "String",
+										"value": " "
+									},
+									"ADFName": {
+										"type": "String",
+										"value": "dummy"
+									},
+									"ETLPipeline": {
+										"type": "String",
+										"value": " "
+									}
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+								"type": "DatasetReference",
+								"parameters": {
+									"pSchema": " ",
+									"pTableName": " "
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vSPName_LoadFileAudit",
+						"description": "str05",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_LoadFileAudit",
+							"value": {
+								"value": "@activity('read dynamic control table - TXT').output.firstRow.Str05",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Done Loading TXT files",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "ForEach TXT File in List do copy data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "Set variable vDataSRC_TXT_Schema",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataSRC_TXT_Schema",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_SrcSchema",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vDataDest_TXT_FileCategory",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataDest_TXT_FileCategory",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_FileCategory",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vDataLakeTXTPath": {
+						"type": "String"
+					},
+					"vFileServerSrcTXTPath": {
+						"type": "String"
+					},
+					"vSPName_FileListTables": {
+						"type": "String"
+					},
+					"vSPName_DataToTables": {
+						"type": "String"
+					},
+					"vDataDest_TXT_Schema": {
+						"type": "String"
+					},
+					"vDataDest_TXT_TableName": {
+						"type": "String"
+					},
+					"vFileListTable": {
+						"type": "String"
+					},
+					"vSPName_FileLoadErrorLog": {
+						"type": "String"
+					},
+					"vETL_TimeStamp": {
+						"type": "String"
+					},
+					"vETL_RunID": {
+						"type": "String"
+					},
+					"vETL_UTCNow": {
+						"type": "String"
+					},
+					"vSPName_LoadFileAudit": {
+						"type": "String"
+					},
+					"vDataSRC_TXT_Schema": {
+						"type": "String"
+					},
+					"vDataDest_TXT_FileCategory": {
+						"type": "String"
+					},
+					"vFileName_TXT": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_PreInterim_Handlers_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "calls handler SP for each file in LandingDetail.\nLoops through [pos].[DAT637_POS_PreInterim_List_01] and calls appropriate SP.\nPopulates [pos].[DAT637_PreInterimDetail_Common_01]",
+				"activities": [
+					{
+						"name": "PreInterim List",
+						"description": "Gets list of detail filenames for the following \"ForEach\" loop.\n\n[pos].[DAT637_POS_PreInterim_List_01]\n",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n[FileName]\n,[RetailerInfoID]\n,[DestinationTableName]\n,[RetailerName]\n,[RetailerDateID]\n,[LandingDetailSP]\n,[FileCategory]\nFROM [pos].[DAT637_POS_PreInterim_List_01]\norder by\n[FileCategory] desc,\n[FileName],\n[RetailerInfoID],\n[DestinationTableName],\n[RetailerDateID]\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+								"type": "DatasetReference",
+								"parameters": {
+									"pSchema": " ",
+									"pTableName": " "
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "ForEach filename",
+						"description": "Loop through PreIterim List. call the stored procedure denoted for each one.\n\nPOS_LOAD_File_Info.xlsx\nInfo sheet\ncolumn: LandingDetailSP\n",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "PreInterim List",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('PreInterim List').output.value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Set variable ID",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vID",
+										"value": {
+											"value": "@string(item().RetailerInfoID)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Wait1",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								},
+								{
+									"name": "Set variable FileName",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vFileName",
+										"value": {
+											"value": "@string(item().FileName)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Set variable DestinationTableName",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vDestinationTableName",
+										"value": {
+											"value": "@string(item().DestinationTableName)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Set variable RetailerDateID",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vRetailerDateID",
+										"value": {
+											"value": "@string(item().RetailerDateID)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Wait2",
+									"type": "Wait",
+									"dependsOn": [
+										{
+											"activity": "Set variable RetailerDateID",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "Set variable DestinationTableName",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "Set variable FileName",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "Set variable ID",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "Set variable vLandingDetailSP",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "Set variable vRetailerName",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										},
+										{
+											"activity": "Set variable vFileCategory",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								},
+								{
+									"name": "Set variable vLandingDetailSP",
+									"description": "this is the name of the SP that will be called",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vLandingDetailSP",
+										"value": {
+											"value": "@string(item().LandingDetailSP)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Set variable vRetailerName",
+									"description": "RetailerName",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vRetailerName",
+										"value": {
+											"value": "@string(item().RetailerName)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Set variable vFileCategory",
+									"description": "FileCategory\n\nd = data\nr = region",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vFileCategory",
+										"value": {
+											"value": "@string(item().FileCategory)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "do Handler Stored procedure",
+									"description": "dynamic.\n\nreturns:\n[Ret_wasError]\n\n",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Wait2",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.02:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderStoredProcedureName": {
+												"value": "@variables('vLandingDetailSP')",
+												"type": "Expression"
+											},
+											"storedProcedureParameters": {
+												"Function": {
+													"type": "String",
+													"value": "Data"
+												},
+												"ID": {
+													"type": "String",
+													"value": {
+														"value": "@int(variables('vID'))",
+														"type": "Expression"
+													}
+												},
+												"FileName": {
+													"type": "String",
+													"value": {
+														"value": "@variables('vFileName')",
+														"type": "Expression"
+													}
+												},
+												"FileCategory": {
+													"type": "String",
+													"value": {
+														"value": "@variables('vFileCategory')",
+														"type": "Expression"
+													}
+												}
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+											"type": "DatasetReference",
+											"parameters": {
+												"pTheSchema": " ",
+												"pTheTableName": " "
+											}
+										}
+									}
+								},
+								{
+									"name": "If error",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "do Handler Stored procedure",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals( activity('do Handler Stored procedure').output.firstRow.Ret_wasError, 1 )\n\n\n",
+											"type": "Expression"
+										},
+										"ifFalseActivities": [
+											{
+												"name": "no Handler error",
+												"type": "Wait",
+												"dependsOn": [],
+												"userProperties": [],
+												"typeProperties": {
+													"waitTimeInSeconds": 1
+												}
+											}
+										],
+										"ifTrueActivities": [
+											{
+												"name": "send DoHandler failure email",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT611_SendPOSEmail_01",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"pFunction": "HandlerFailure",
+														"pData1": {
+															"value": "@variables('vFileName')",
+															"type": "Expression"
+														},
+														"pData2": {
+															"value": "@variables('vLandingDetailSP')",
+															"type": "Expression"
+														},
+														"pData3": {
+															"value": "@int(variables('vID'))",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Fix FA-GBR Crossover Items",
+						"description": "reads 'UFixFAGBRItms' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n\nGets stores Proc name for Fixing Crossover Items.\n[pos].[usp_DAT637_PreInterim_ItemCrossover_Logic_01]",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "ForEach filename",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'FixFAGBRItms'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
+								}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "Set variable SPName_DoUtility1",
+						"description": "Grab stored Proc name",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Fix FA-GBR Crossover Items",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_DoFixCrossover",
+							"value": {
+								"value": "@activity('Fix FA-GBR Crossover Items').output.firstRow.Str09",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "run the Fix Crossover Items FA-GBR SP",
+						"description": "example:\n[pos].[usp_DAT637_PreInterim_ItemCrossover_Logic_01]\n",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Set variable SPName_DoUtility1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": {
+								"value": "@variables('vSPName_DoFixCrossover')",
+								"type": "Expression"
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vSPName_SaveRunning": {
+						"type": "String"
+					},
+					"vID": {
+						"type": "String"
+					},
+					"vFileName": {
+						"type": "String"
+					},
+					"vDestinationTableName": {
+						"type": "String"
+					},
+					"vRetailerDateID": {
+						"type": "String"
+					},
+					"vLandingDetailSP": {
+						"type": "String"
+					},
+					"vRetailerName": {
+						"type": "String"
+					},
+					"vSPName_DoFixCrossover": {
+						"type": "String"
+					},
+					"vFileCategory": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_Move_Processed_Files_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Moves processed data files to appropriate folders on file server",
+				"activities": [
+					{
+						"name": "Before",
+						"type": "Wait",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "After",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "Move POS files CSV",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Move POS files TXT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Move POS files Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "Move POS files CSV",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Before",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_CSV_01",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Move POS files TXT",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Before",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_TXT_01",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Move POS files Excel",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Before",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT611_DAT247_MoveFiles_Dynamic_Excel_01",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_Analytics_Masterdata_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT614_DAT603_Currency_to_Analytics",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT603_Currency_to_Analytics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT614_DAT617_Avg_StdCost_SAP_to_Analytics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT603_Currency_to_Analytics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT617_Avg_StdCost_SAP_to_Analytics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "DAT606_Dim_Product",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT617_Avg_StdCost_SAP_to_Analytics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT606_Dim_Product",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT606_Dim_Product_DL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "DAT603_Dim_Customer",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DAT606_Dim_Product",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT602_Dim_Customer",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT602_Dim_Customer",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Dim Store",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "DAT603_Dim_Customer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT602_Dim_Store",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT602_Dim_Store",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "PIPE_INT614_DAT129_SAPECC_to_Analytics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Dim Store",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT129_SAPECC_to_Analytics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT614_DAT614_BPMSopDemandForecast_to_Analytics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT129_SAPECC_to_Analytics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT614_BPMSopDemandForecast_to_Analytics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT614_DAT610_gmd_to_Analytics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT246_CustomerDataShare_to_Analytics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT610_gmd_to_Analytics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT614_DAT640_SAPECC_to_Analytics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT610_gmd_to_Analytics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT640_SAPECC_to_Analytics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT614_DAT246_CustomerDataShare_to_Analytics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT614_BPMSopDemandForecast_to_Analytics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT246_CustomerDataShare_to_Analytics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT614_DAT261_SapCx",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT640_SAPECC_to_Analytics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT261_SapCx",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT296_GlobalPricingReset_Daily')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "RRPs",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "GenerateRRPs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT296_RRPs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT296_RRPs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Displays Sets",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "RRPs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT296_DisplaysSets",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT296_DisplaysSets",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "GenerateListPrices",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "LocalGlobal",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[BL_bpm].[usp_DAT640_sap_ecc_List_Validity_Periods]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "ListPrices",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "GenerateListPrices",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT296_ListPrices",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT296_ListPrices",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "GenerateRRPs",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ListPrices",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[BL_bpm].[usp_DAT640_sap_ecc_Price_Validity_Periods]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "LocalGlobal",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT102_DAT111_PriceFX_RRPsList",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select \nsourcesystemcode\n,localproductcode\n,globalproductcode\nfrom bpm.v_DAT296_PriceFX_LocalToGlobal",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT296_LocalGlobal",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT296_LocalGlobal",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "LocalProducts",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Displays Sets",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "select [sku]\n      ,[label]\n      ,[currency]\n      ,[unitOfMeasure]\n      ,[EANCode]\n      ,[BusinessArea]\n      ,[Brand]\n      ,[SubBrand]\n      ,[ProductLine]\n      ,[SubProductLine]\n      ,[ProductHierarchyL1]\n      ,[ProductHierarchyL2]\n      ,[ProductHierarchyL3]\n      ,[ProductDeliveryStartDate]\n      ,[ProductDelistingDate]\n      ,[ProductLifeCycleStage]\n      ,[MaterialType]\n      ,[Quality]\n      ,[RBX]\n      ,[DivisionInternal]\n      ,[PlanningClass]\n      ,[MinMaxStockGroup]\n      ,[SourceSystemCode]\n      ,[SourceSystemName]\n      ,[GlobalProductCode]\n      ,[GlobalProductName]\n      ,[LegacyCode]\n      ,[GrossWeight]\n      ,[NetWeight]\n      ,[Volume]\n      ,[Size/dimensions]\n      ,[WeightUnit]\n      ,[VolumeUnit]\n      ,[EANCategory]\n      ,[MappedTo]\n      ,[SourceSystemSelection]\n      ,[MaterialTypeSelection]\n      ,[SourceOnSAP]\n      ,'Local' as LocalProduct\n  FROM [bpm].[v_DAT296_PriceFX_Material_Master]\nwhere SourceSystemSelection = 'Yes'\nand MaterialTypeSelection = 'Yes'\nand MappedTo not in (0,1,2,3,6,102,103,105,116)\nand sku not in (select distinct globalproductcode from [bpm].[v_DAT296_PriceFX_LocalToGlobal])",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT296_LocalProducts",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT296_LocalProducts",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "PIPE_INT102_DAT111_PriceFX_RRPsList",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT102_DAT111_PriceFX_RRPsList",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT614/DAT296 Price FX"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT652_Pricescrape_to_Analytics')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Copy ScrapingData to DL",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT614_DAT652_Pricescrape_DomainPrioritization",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT652_PriceMonitoring_ScrapingData_DomainPrio",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT652_PriceMonitoring_ScrapingData_DomainPrio",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy ScrapingData to DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT653_CHECK_ETL_TIME')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup last udpated",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT DATEDIFF(HOUR, last_updated, GETDATE()) AS hours_difference\nFROM (\n    SELECT MAX(ETLEndDateTime) AS last_updated\n    FROM dbo.D_Audit\n    WHERE ETLJobName = 'PIPE_INT609_DAT654_SalesOpenOrders_Master'\n) AS temp;",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT653_AUDIT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "Check hours diff",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Lookup last udpated",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@less(int(activity('Lookup last udpated').output.firstRow.hours_difference), 4)",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "no",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": "https://prod-15.northeurope.logic.azure.com:443/workflows/e631a292e08f48858f493acf4ef3a270/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=SR3BXSwFgJQbu_9-xoijd4dnBci_v0pmTfuoEYy51ow",
+										"body": {
+											"messageSubject": "Please run PIPE_INT609_DAT654_SalesOpenOrders_Master manually",
+											"messageBody": "The last run time of PIPE_INT609_DAT654_SalesOpenOrders_Master was more than 4 hours ago",
+											"receiver": "@{pipeline().parameters.alert_receiver}"
+										}
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Run ETL Job",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT614_DAT653_Sales_Orders_Inventory",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"alert_receiver": {
+						"type": "string",
+						"defaultValue": "raluca.stroie@fiskars.com"
+					}
+				},
+				"folder": {
+					"name": "INT614/DAT653"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT663_Sellforte_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ProductMap",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_ProductMap",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Ecomm",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_Ecomm",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"MonthOffset": {
+									"value": "@pipeline().parameters.Ecomm_MonthOffset",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "NetSales",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_NetSales",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"MonthOffset": {
+									"value": "@pipeline().parameters.NetSales_MonthOffSet",
+									"type": "Expression"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Ecomm_MonthOffset": {
+						"type": "int",
+						"defaultValue": -1
+					},
+					"NetSales_MonthOffSet": {
+						"type": "int",
+						"defaultValue": -1
+					}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT618_DAT657_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -744,309 +4133,6 @@
 							],
 							"monthDays": [
 								3
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_INT999_DWU400c_SQLpool_Scale_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT999_DWU400c_SQLpool_Scale",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-09-11T14:45:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								17
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_INT999_DWU500c_SQLpool_Scale_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT999_DWU500c_SQLpool_Scale",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-09-11T14:46:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								50
-							],
-							"hours": [
-								17
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_US_POS_DAT249_EachMonday')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT611_DAT249_US_Ecom_POS",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2024-02-27T12:52:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								15
-							],
-							"weekDays": [
-								"Monday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC 0230_INT_142_DAT246_CustomerDataFromGEN')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT142_DAT246_Customer_Data_Share_Out",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-10-25T11:30:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								2
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC1100_INT131_GA4')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT131_DAT303_GA4_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-10-17T13:17:00",
-						"timeZone": "FLE Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								11
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC1500_INT119_BrandTracking_Cooking')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Only runs on the second Sunday of the month",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT119_DAT219_DL_to_STG_Cooking",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Month",
-						"interval": 1,
-						"startTime": "2023-09-19T13:00:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"hours": [
-								15
-							],
-							"monthlyOccurrences": [
-								{
-									"day": "Sunday",
-									"occurrence": 2
-								}
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC2000_INT119_BrandTracking_Creating')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT119_DAT219_DL_to_STG_Creating",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2023-09-19T12:58:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								20
-							],
-							"weekDays": [
-								"Friday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC2300_DAT652PriceScrapingExport')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT652_PRD_to_DEV",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"end_date": "[parameters('TRG_UTC2300_DAT652PriceScrapingExport_properties_PIPE_INT614_DAT652_PRD_to_DEV_parameters_end_date')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2023-06-05T14:52:00",
-						"timeZone": "FLE Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								23
-							],
-							"weekDays": [
-								"Monday"
 							]
 						}
 					}
