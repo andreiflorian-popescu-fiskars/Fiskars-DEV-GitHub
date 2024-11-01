@@ -3,9 +3,16 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "ForEach2",
+				"name": "For reach ROP country File",
 				"type": "ForEach",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "truncate the raw table once",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
@@ -14,7 +21,7 @@
 					},
 					"activities": [
 						{
-							"name": "List ROP files_copy1",
+							"name": "List ROP files",
 							"type": "GetMetadata",
 							"dependsOn": [],
 							"policy": {
@@ -31,7 +38,7 @@
 									"type": "DatasetReference",
 									"parameters": {
 										"country": {
-											"value": "@pipeline().parameters.country_code",
+											"value": "@item()",
 											"type": "Expression"
 										}
 									}
@@ -47,11 +54,11 @@
 							}
 						},
 						{
-							"name": "Filter ROP files_copy1",
+							"name": "Filter ROP files",
 							"type": "Filter",
 							"dependsOn": [
 								{
-									"activity": "List ROP files_copy1",
+									"activity": "List ROP files",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -70,11 +77,11 @@
 							}
 						},
 						{
-							"name": "ForEach1_copy1",
+							"name": "Find most recent file",
 							"type": "ForEach",
 							"dependsOn": [
 								{
-									"activity": "Filter ROP files_copy1",
+									"activity": "Filter ROP files",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -183,11 +190,11 @@
 							}
 						},
 						{
-							"name": "Copy ROP file to stg_copy1",
+							"name": "Copy ROP file to stg",
 							"type": "Copy",
 							"dependsOn": [
 								{
-									"activity": "ForEach1_copy1",
+									"activity": "Find most recent file",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -212,10 +219,6 @@
 								},
 								"sink": {
 									"type": "AzureSqlSink",
-									"preCopyScript": {
-										"value": "@concat('drop table replenishment.ROP_', pipeline().parameters.country_code)",
-										"type": "Expression"
-									},
 									"writeBehavior": "insert",
 									"sqlWriterUseTableLock": false,
 									"tableOption": "autoCreate",
@@ -237,7 +240,7 @@
 									"type": "DatasetReference",
 									"parameters": {
 										"country": {
-											"value": "@pipeline().parameters.country_code",
+											"value": "@item()",
 											"type": "Expression"
 										},
 										"filename": {
@@ -255,11 +258,11 @@
 							]
 						},
 						{
-							"name": "Unpivot data and insert into table_copy1",
+							"name": "Unpivot data and insert into table",
 							"type": "Script",
 							"dependsOn": [
 								{
-									"activity": "Copy ROP file to stg_copy1",
+									"activity": "Copy ROP file to stg",
 									"dependencyConditions": [
 										"Succeeded"
 									]
@@ -281,13 +284,39 @@
 								"scripts": [
 									{
 										"type": "Query",
-										"text": "DECLARE @columns NVARCHAR(MAX);\nDECLARE @sql NVARCHAR(MAX);\n\n-- Step 1: Retrieve all columns starting with '1_' / '2_'\nSELECT \n    @columns = STRING_AGG(QUOTENAME(name), ', ')\nFROM \n    sys.columns\nWHERE \n    object_id = OBJECT_ID('[replenishment].[ROP_FI]') AND \n    (name LIKE '1_%' OR name LIKE '2_%');\n\n-- Step 2: Construct the dynamic SQL query\nSET @sql = N'\nSELECT \n    [Brand],\n    [ProductLineL1],\n    [Material],\n    [Global Product Code],\n    [Launch date],\n    [Delisting date],\n    [Seasonal],\n    [Global Product Name],\n    REPLACE(REPLACE(store_number, ''1_'', ''''), ''2_'', '''') AS Store_Number, -- Remove \"1_\" prefix\n    ROP\nINTO \n    [replenishment].[ROP]\nFROM \n    [stg_replenishment].[ROP]\nUNPIVOT\n(\n    ROP FOR store_number IN (' + @columns + ')\n) AS unpvt;\n';\n\n-- Step 3: Execute the dynamic SQL\nEXEC sp_executesql @sql;"
+										"text": "DECLARE @columns NVARCHAR(MAX);\nDECLARE @sql NVARCHAR(MAX);\n\n-- Step 1: Retrieve all columns starting with '1_' / '2_'\nSELECT \n    @columns = STRING_AGG(QUOTENAME(name), ', ')\nFROM \n    sys.columns\nWHERE \n    object_id = OBJECT_ID('[stg_replenishment].[ROP]') AND \n    (name LIKE '1_%' OR name LIKE '2_%');\n\n-- Step 2: Construct the dynamic SQL query\nSET @sql = N'\nSELECT \n    [Brand],\n    [ProductLineL1],\n    [Material],\n    [Global Product Code],\n    [Launch date],\n    [Delisting date],\n    [Seasonal],\n    [Global Product Name],\n    REPLACE(REPLACE(store_number, ''1_'', ''''), ''2_'', '''') AS Store_Number, -- Remove \"1_\" prefix\n    ROP\nINTO \n    [replenishment].[ROP]\nFROM \n    [stg_replenishment].[ROP]\nUNPIVOT\n(\n    ROP FOR store_number IN (' + @columns + ')\n) AS unpvt;\n';\n\n-- Step 3: Execute the dynamic SQL\nEXEC sp_executesql @sql;"
 									}
 								],
 								"scriptBlockExecutionTimeout": "02:00:00"
 							}
 						}
 					]
+				}
+			},
+			{
+				"name": "truncate the raw table once",
+				"type": "Script",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "LS_SQLDB_REPORTING_01",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": "truncate table replenishment.ROP"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
 				}
 			}
 		],
