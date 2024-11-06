@@ -372,18 +372,6 @@
 			"type": "string",
 			"defaultValue": "####-##-##"
 		},
-		"TRG_UTC_0000_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start": {
-			"type": "string",
-			"defaultValue": "0"
-		},
-		"TRG_UTC_0000_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length": {
-			"type": "string",
-			"defaultValue": "1"
-		},
-		"TRG_UTC_0000_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc": {
-			"type": "string",
-			"defaultValue": "DAT7006/res/A/"
-		},
 		"TRG_UTC_0030_Sunday_INT149_Weekly_properties_PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND_parameters_run_type": {
 			"type": "string",
 			"defaultValue": "weekly"
@@ -7728,7 +7716,7 @@
 						],
 						"policy": {
 							"timeout": "0.00:05:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -324487,6 +324475,30 @@
 											"type": "String",
 											"physicalType": "nvarchar"
 										}
+									},
+									{
+										"source": {
+											"name": "Total sales in last 2 weeks"
+										},
+										"sink": {
+											"name": "total_sales_in_last_2_weeks"
+										}
+									},
+									{
+										"source": {
+											"name": "Inventory level in distribution center"
+										},
+										"sink": {
+											"name": "inventory_level_in_distribution_center"
+										}
+									},
+									{
+										"source": {
+											"name": "Product availability in distribution center"
+										},
+										"sink": {
+											"name": "product_availability_in_distribution_center"
+										}
 									}
 								],
 								"typeConversion": true,
@@ -324593,6 +324605,423 @@
 				"[concat(variables('factoryId'), '/datasets/DST_DAT7006_ReplenishmentPredictions_stg')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_CopyROP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "List ROP files",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_INT149_DAT7006_SLO_ROP_folder",
+								"type": "DatasetReference",
+								"parameters": {
+									"country": {
+										"value": "@pipeline().parameters.country_code",
+										"type": "Expression"
+									}
+								}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Filter ROP files",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "List ROP files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('List ROP files').output.childItems",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@and(equals(item()['type'],'File'), contains(item()['name'], 'assortments_'))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Find most recent file",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Filter ROP files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Filter ROP files').output.Value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Get lastModified",
+									"type": "GetMetadata",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataset": {
+											"referenceName": "SRC_INT149_DAT7006_SLO_ROP",
+											"type": "DatasetReference",
+											"parameters": {
+												"country": {
+													"value": "@pipeline().parameters.country_code",
+													"type": "Expression"
+												},
+												"filename": {
+													"value": "@item()['name']",
+													"type": "Expression"
+												}
+											}
+										},
+										"fieldList": [
+											"lastModified"
+										],
+										"storeSettings": {
+											"type": "AzureBlobFSReadSettings",
+											"recursive": true,
+											"enablePartitionDiscovery": false
+										}
+									}
+								},
+								{
+									"name": "If Condition1",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Get lastModified",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@greater(activity('Get lastModified').output['lastModified'],variables('ref_date'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Set filename",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "filename",
+													"value": {
+														"value": "@item()['name']",
+														"type": "Expression"
+													}
+												}
+											},
+											{
+												"name": "Set ref_date",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "ref_date",
+													"value": {
+														"value": "@activity('Get lastModified').output.lastModified",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Copy ROP file to stg",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Find most recent file",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "AzureSqlSink",
+								"preCopyScript": "drop table stg_replenishment.ROP",
+								"writeBehavior": "insert",
+								"sqlWriterUseTableLock": false,
+								"tableOption": "autoCreate",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT149_DAT7006_SLO_ROP",
+								"type": "DatasetReference",
+								"parameters": {
+									"country": {
+										"value": "@pipeline().parameters.country_code",
+										"type": "Expression"
+									},
+									"filename": {
+										"value": "@variables('filename')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT149_DAT7006_SLO_ROP",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Unpivot data and insert into table",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "Copy ROP file to stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "LS_SQLDB_REPORTING_01",
+							"type": "LinkedServiceReference"
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": "DECLARE @columns NVARCHAR(MAX);\nDECLARE @sql NVARCHAR(MAX);\n\n-- Step 1: Retrieve all columns starting with '1_' / '2_'\nSELECT \n    @columns = STRING_AGG(QUOTENAME(name), ', ')\nFROM \n    sys.columns\nWHERE \n    object_id = OBJECT_ID('[stg_replenishment].[ROP]') AND \n    (name LIKE '1_%' OR name LIKE '2_%');\n\n-- Step 2: Construct the dynamic SQL query\nSET @sql = N'\nINSERT INTO \n    [replenishment].[ROP]\nSELECT \n    [Brand],\n    [ProductLineL1],\n    [Material],\n    [Global Product Code],\n    [Launch date],\n    [Delisting date],\n    [Seasonal],\n    [Global Product Name],\n    REPLACE(REPLACE(store_number, ''1_'', ''''), ''2_'', '''') AS Store_Number, -- Remove \"1_\" prefix\n    ROP\nFROM \n    [stg_replenishment].[ROP]\nUNPIVOT\n(\n    ROP FOR store_number IN (' + @columns + ')\n) AS unpvt;\n';\n\n-- Step 3: Execute the dynamic SQL\nEXEC sp_executesql @sql;"
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"country_code": {
+						"type": "string",
+						"defaultValue": "FI"
+					}
+				},
+				"variables": {
+					"filename": {
+						"type": "String"
+					},
+					"ref_date": {
+						"type": "String",
+						"defaultValue": "1970-01-01T01:00:00Z"
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7006"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_INT149_DAT7006_SLO_ROP_folder')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_INT149_DAT7006_SLO_ROP')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT149_DAT7006_SLO_ROP')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_CopyROP_wrapper')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "For reach ROP country File",
+						"description": "NEEDS TO BE SEQUENTIAL",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "truncate the raw table once",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@pipeline().parameters.country_codes",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "PIPE_INT149_DAT7006_SLO_CopyROP",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT149_DAT7006_SLO_CopyROP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"country_code": {
+												"value": "@if(equals(item(),'SE'), 'SW', item())",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "truncate the raw table once",
+						"type": "Script",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "LS_SQLDB_REPORTING_01",
+							"type": "LinkedServiceReference"
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "Query",
+									"text": "truncate table replenishment.ROP"
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"country_codes": {
+						"type": "array",
+						"defaultValue": [
+							"FI"
+						]
+					}
+				},
+				"variables": {
+					"filename": {
+						"type": "String"
+					},
+					"ref_date": {
+						"type": "String",
+						"defaultValue": "1970-01-01T01:00:00Z"
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7006"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7006_SLO_CopyROP')]"
 			]
 		},
 		{
@@ -398255,7 +398684,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 3,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -398991,6 +399420,30 @@
 							"referenceName": "LS_DATABRICKS_01",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "SAP Open Orders",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -399013,7 +399466,80 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "CopytoBlob",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT609_DAT654_SAP_OpenOrders_Snapshot",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT609_DAT654_SAP_Open_Orders",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT609"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_INT609_DAT654_SAP_OpenOrders_Snapshot')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT609_DAT654_SAP_Open_Orders')]"
 			]
 		},
 		{
@@ -399142,7 +399668,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.00:05:00",
-							"retry": 0,
+							"retry": 2,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -440828,7 +441354,14 @@
 					{
 						"name": "Set environment",
 						"type": "SetVariable",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Copy SLO ROPs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"secureOutput": false,
 							"secureInput": false
@@ -440895,6 +441428,28 @@
 							"referenceName": "LS_SQLDB_REPORTING_01",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Copy SLO ROPs",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT149_DAT7006_SLO_CopyROP_wrapper",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"country_codes": {
+									"value": "@createArray('SE', 'FI')",
+									"type": "Expression"
+								}
+							}
+						}
 					}
 				],
 				"policy": {
@@ -440912,6 +441467,7 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7006_SLO_CopyROP_wrapper')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_SLO_dimProductDevAnalytics_DL')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT606_DimProduct')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_SLO_OpenOrdersDevAnalytics_DL')]",
@@ -444489,7 +445045,7 @@
 						"userProperties": [],
 						"typeProperties": {
 							"mlExecutionType": "pipeline",
-							"mlPipelineId": "c5808cb5-305f-403c-bae5-9742721d1dbc"
+							"mlPipelineEndpointId": "4ae44fda-1a14-4c66-b19f-b6544497cbec"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_AML_01",
@@ -444535,8 +445091,7 @@
 								}
 							},
 							"mlExecutionType": "pipeline",
-							"mlPipelineEndpointId": "72ff3d4f-c7cc-4986-a1e8-5b0840ff3c25",
-							"version": "4"
+							"mlPipelineEndpointId": "72ff3d4f-c7cc-4986-a1e8-5b0840ff3c25"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_AML_01",
@@ -444663,8 +445218,7 @@
 						"typeProperties": {
 							"mlExecutionType": "pipeline",
 							"continueOnStepFailure": true,
-							"mlPipelineEndpointId": "094a82ec-1b9f-44a2-9638-5fb5ed80c841",
-							"version": "3"
+							"mlPipelineEndpointId": "094a82ec-1b9f-44a2-9638-5fb5ed80c841"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_AML_01",
@@ -444699,8 +445253,7 @@
 								}
 							},
 							"mlExecutionType": "pipeline",
-							"mlPipelineEndpointId": "89fadc71-004a-4b70-9825-819e86ef1d1b",
-							"version": "2"
+							"mlPipelineEndpointId": "89fadc71-004a-4b70-9825-819e86ef1d1b"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_AML_01",
@@ -444733,13 +445286,12 @@
 								},
 								"model_path": "SLO_Mod/res/dem_fcast_model",
 								"model_name": {
-									"value": "model_241007_1216",
+									"value": "none",
 									"type": "Expression"
 								}
 							},
 							"mlExecutionType": "pipeline",
-							"mlPipelineEndpointId": "d8709b8d-bf10-4827-94fc-3c50a5c5d50b",
-							"version": "3"
+							"mlPipelineEndpointId": "d8709b8d-bf10-4827-94fc-3c50a5c5d50b"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_AML_01",
@@ -546132,6 +546684,30 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT149_DAT7006_SLO_ROP')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQLDB_REPORTING_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT620"
+				},
+				"annotations": [],
+				"type": "AzureSqlTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_replenishment",
+					"table": "ROP"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_INT158_MetaAds_AdSet')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -546320,6 +546896,35 @@
 					"escapeChar": "\\",
 					"firstRowAsHeader": true,
 					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT609_DAT654_SAP_Open_Orders')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@concat('DAT654_SAP_Open_Orders',formatDateTime(utcnow(),'yyyy-MM-dd-HH-mm'),'.parquet')",
+							"type": "Expression"
+						},
+						"folderPath": "DAT654",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
 				},
 				"schema": []
 			},
@@ -689073,6 +689678,10 @@
 						"type": "String"
 					},
 					{
+						"name": "Total sales in last 2 weeks",
+						"type": "String"
+					},
+					{
 						"name": "RBX",
 						"type": "String"
 					},
@@ -689082,6 +689691,10 @@
 					},
 					{
 						"name": "Recommended order (units)",
+						"type": "String"
+					},
+					{
+						"name": "Inventory level in distribution center",
 						"type": "String"
 					},
 					{
@@ -691153,6 +691766,131 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_INT149_DAT7006_SLO_ROP')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"country": {
+						"type": "string"
+					},
+					"filename": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT620"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": {
+						"value": "ROP STORES",
+						"type": "Expression"
+					},
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@dataset().filename",
+							"type": "Expression"
+						},
+						"folderPath": {
+							"value": "@concat('DAT7006/resources/assortments/', dataset().country)",
+							"type": "Expression"
+						},
+						"fileSystem": "inbound"
+					},
+					"range": "A3",
+					"firstRowAsHeader": true
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_INT149_DAT7006_SLO_ROP_folder')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"country": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT620"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "vfgsfsdsd",
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": {
+							"value": "@concat('DAT7006/resources/assortments/', dataset().country)",
+							"type": "Expression"
+						},
+						"fileSystem": "inbound"
+					},
+					"range": "A3",
+					"firstRowAsHeader": true
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_INT149_DAT7006_SLO_ROP_folder2')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"country": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT620"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": {
+							"value": "@concat('DAT7006/resources/assortments/', dataset().country)",
+							"type": "Expression"
+						},
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_INT158_MetaAds_AdSet')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -691451,6 +692189,319 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_INT609_DAT654_SAP_OpenOrders_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "LineSource",
+						"type": "varchar"
+					},
+					{
+						"name": "Client",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesDocument",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesDocumentItem",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ScheduleLineNumber",
+						"type": "varchar"
+					},
+					{
+						"name": "ScheduleLineDate",
+						"type": "date"
+					},
+					{
+						"name": "DeliveryDate",
+						"type": "date"
+					},
+					{
+						"name": "GoodsIssueDate",
+						"type": "date"
+					},
+					{
+						"name": "BillingDate",
+						"type": "date"
+					},
+					{
+						"name": "EstimatedInvoiceDate",
+						"type": "date"
+					},
+					{
+						"name": "UnConfirmedQuantity",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ConfirmedQuantity",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "InDeliveryQuantity",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "GIdNotInvoicedQuantity",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "IncoTerms",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PricingDate",
+						"type": "date"
+					},
+					{
+						"name": "NetPrice",
+						"type": "decimal",
+						"precision": 37,
+						"scale": 8
+					},
+					{
+						"name": "ExtNetPrice",
+						"type": "decimal",
+						"precision": 38,
+						"scale": 6
+					},
+					{
+						"name": "Material",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ProductKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SalesDocumentItemCategory",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BaseUnitOfMeasure",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesUnit",
+						"type": "nvarchar"
+					},
+					{
+						"name": "UoMNumerator",
+						"type": "decimal",
+						"precision": 6,
+						"scale": 0
+					},
+					{
+						"name": "UoMDenominator",
+						"type": "decimal",
+						"precision": 6,
+						"scale": 0
+					},
+					{
+						"name": "DeliveryPriority",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NetValueInDocCurrency",
+						"type": "decimal",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "DocumentCurrency",
+						"type": "nvarchar"
+					},
+					{
+						"name": "TotalOrderQuantity",
+						"type": "decimal",
+						"precision": 19,
+						"scale": 3
+					},
+					{
+						"name": "ConfirmedQuantityInBaseUnit",
+						"type": "decimal",
+						"precision": 19,
+						"scale": 3
+					},
+					{
+						"name": "Plant",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesDeal",
+						"type": "nvarchar"
+					},
+					{
+						"name": "L_CreatedOnDate",
+						"type": "date"
+					},
+					{
+						"name": "L_CreatedOnTime",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NotinPLCdaterange",
+						"type": "nvarchar"
+					},
+					{
+						"name": "NotinAssortment",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ReferenceDocument",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ReferenceItem",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SoldToCustomer",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sold_To_CustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesDocumentType",
+						"type": "nvarchar"
+					},
+					{
+						"name": "CustomerPO",
+						"type": "nvarchar"
+					},
+					{
+						"name": "RequestedDeliveryDate",
+						"type": "date"
+					},
+					{
+						"name": "H_CreatedOnDate",
+						"type": "date"
+					},
+					{
+						"name": "H_DeliveryBlock",
+						"type": "nvarchar"
+					},
+					{
+						"name": "H_BillingBlock",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PricingPeriod",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "H_OverallDeliveryStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "H_BillingStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "H_OrderRelatedBillingStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "L_OverallDeliveryStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "L_BillingStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "L_OrderRelatedBillingStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ShipToCustomer",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Ship_To_CustomerKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ItemDataStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ItemDataforDeliveryStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ItemBillingDataStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PricingStatus",
+						"type": "nvarchar"
+					},
+					{
+						"name": "AUFSD",
+						"type": "nvarchar"
+					},
+					{
+						"name": "HFMEntityKEY",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "SecurityKEY",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SalesHierKEY",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LDTS",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					},
+					{
+						"name": "NSvsNiV",
+						"type": "decimal",
+						"precision": 15,
+						"scale": 5
+					}
+				],
+				"typeProperties": {
+					"schema": "BL_bpm",
+					"table": "v_DAT654_SAP_Open_Orders"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
 			]
 		},
 		{
@@ -704308,52 +705359,6 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3_Trigger')]",
 				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_AX12_Trigger')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0000_INT149_DAT7006_Weekly_Mondays')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Trigger weekly demand forecasting run on Mondays",
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7006_DEMAND_FORECAST",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"fh_start": "[parameters('TRG_UTC_0000_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start')]",
-							"fh_length": "[parameters('TRG_UTC_0000_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length')]",
-							"save_loc": "[parameters('TRG_UTC_0000_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2023-11-14T11:21:00",
-						"timeZone": "W. Europe Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								2
-							],
-							"weekDays": [
-								"Monday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7006_DEMAND_FORECAST')]"
 			]
 		},
 		{
