@@ -352,6 +352,14 @@
 			"type": "string",
 			"defaultValue": "FISKARS\\2cognos"
 		},
+		"TRG_EET0300_INT203_Vemcount_properties_PIPE_INT203_DAT319_Vemcount_Footfall_parameters_stores": {
+			"type": "string",
+			"defaultValue": "22447,22394,22403,22396,22444,22449,22408,22446,22404,22448,19439,22378,22405,22377,22445,22442"
+		},
+		"TRG_EET0300_INT203_Vemcount_properties_PIPE_INT203_DAT319_Vemcount_Footfall_parameters_num_days": {
+			"type": "int",
+			"defaultValue": 3
+		},
 		"TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_Lite_parameters_store_list": {
 			"type": "string",
 			"defaultValue": "concessions"
@@ -359,6 +367,10 @@
 		"TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_Lite_parameters_copy_predictions_to_web_app": {
 			"type": "bool",
 			"defaultValue": true
+		},
+		"TRG_INT149_DAT7009_pricing_properties_PIPE_INT149_DAT7009_Pricing_v1_parameters_nr_of_runs": {
+			"type": "string",
+			"defaultValue": "2"
 		},
 		"TRG_INT614_DAT663_Sellforte_Month_5th_properties_PIPE_INT614_DAT663_Sellforte_Master_parameters_Ecomm_MonthOffset": {
 			"type": "int",
@@ -384125,12 +384137,6 @@
 								]
 							},
 							{
-								"activity": "Set end_date",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
 								"activity": "Set today date",
 								"dependencyConditions": [
 									"Succeeded"
@@ -384321,7 +384327,14 @@
 					{
 						"name": "Set start_date",
 						"type": "SetVariable",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Set end_date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"secureOutput": false,
 							"secureInput": false
@@ -384330,7 +384343,7 @@
 						"typeProperties": {
 							"variableName": "start_date",
 							"value": {
-								"value": "@formatDateTime(addDays(utcNow(), mul(-1, pipeline().parameters.num_days)),'yyyy-MM-dd')",
+								"value": "@formatDateTime(addDays(variables('end_date'),mul(-1, add(pipeline().parameters.num_days,-1))),'yyyy-MM-dd')",
 								"type": "Expression"
 							}
 						}
@@ -384347,7 +384360,7 @@
 						"typeProperties": {
 							"variableName": "end_date",
 							"value": {
-								"value": "@formatDateTime(addDays(utcNow(), -1),'yyyy-MM-dd')",
+								"value": "@if(equals(pipeline().parameters.end_date, '####-##-##'),formatDateTime(addDays(utcNow(), -1),'yyyy-MM-dd'),pipeline().parameters.end_date)",
 								"type": "Expression"
 							}
 						}
@@ -384409,6 +384422,10 @@
 					"num_days": {
 						"type": "int",
 						"defaultValue": 3
+					},
+					"end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
 					}
 				},
 				"variables": {
@@ -384432,6 +384449,147 @@
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT319_Vemcount_Footfall')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT319_Vemcount_Footfall')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT203_DAT319_Vemcount_Footfall_Wrapper')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "End dates generator",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Set last end date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0, variables('num_batches'))",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "PIPE_INT203_DAT319_Vemcount_Footfall",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT203_DAT319_Vemcount_Footfall",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"stores": {
+												"value": "@pipeline().parameters.stores",
+												"type": "Expression"
+											},
+											"num_days": {
+												"value": "@pipeline().parameters.days_per_load",
+												"type": "Expression"
+											},
+											"end_date": {
+												"value": "@formatDateTime(addDays(variables('last_end_date'), mul(mul(item(),pipeline().parameters.days_per_load),-1)),'yyyy-MM-dd')",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Calc number of batches",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "num_batches",
+							"value": {
+								"value": "@div(pipeline().parameters.number_of_days_to_load,pipeline().parameters.days_per_load)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set last end date",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Calc number of batches",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "last_end_date",
+							"value": {
+								"value": "@if(equals(pipeline().parameters.end_date, '####-##-##'),formatDateTime(addDays(utcNow(), -1),'yyyy-MM-dd'),pipeline().parameters.end_date)",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"days_per_load": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"number_of_days_to_load": {
+						"type": "int",
+						"defaultValue": 10
+					},
+					"stores": {
+						"type": "string",
+						"defaultValue": "22447,22394,22403,22396,22444,22449,22408,22446,22404,22448,19439,22378,22405,22377,22445,22442"
+					}
+				},
+				"variables": {
+					"end_dates": {
+						"type": "Array"
+					},
+					"num_batches": {
+						"type": "Integer"
+					},
+					"last_end_date": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT203"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT203_DAT319_Vemcount_Footfall')]"
 			]
 		},
 		{
@@ -705277,6 +705435,47 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_EET0300_INT203_Vemcount')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT203_DAT319_Vemcount_Footfall",
+							"type": "PipelineReference"
+						},
+						"parameters": {
+							"stores": "[parameters('TRG_EET0300_INT203_Vemcount_properties_PIPE_INT203_DAT319_Vemcount_Footfall_parameters_stores')]",
+							"num_days": "[parameters('TRG_EET0300_INT203_Vemcount_properties_PIPE_INT203_DAT319_Vemcount_Footfall_parameters_num_days')]"
+						}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-11-21T11:07:00",
+						"timeZone": "FLE Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								3
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT203_DAT319_Vemcount_Footfall')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_EET11_DAT655_DemantraInterface')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -705576,8 +705775,16 @@
 			"properties": {
 				"description": "Trigger for the pricing elasticities pipeline",
 				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7009_Pricing_Elasticities_v1",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
@@ -705596,7 +705803,9 @@
 					}
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7009_Pricing_Elasticities_v1')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_INT149_DAT7009_etl_pricing')]",
@@ -705605,8 +705814,16 @@
 			"properties": {
 				"description": "Trigger that runs the etl pricing pipeline on a schedule",
 				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7009_Pricing_ETL_v1",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
@@ -705625,7 +705842,9 @@
 					}
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7009_Pricing_ETL_v1')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_INT149_DAT7009_pricing')]",
@@ -705634,8 +705853,18 @@
 			"properties": {
 				"description": "Trigger for pricing pipeline",
 				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7009_Pricing_v1",
+							"type": "PipelineReference"
+						},
+						"parameters": {
+							"nr_of_runs": "[parameters('TRG_INT149_DAT7009_pricing_properties_PIPE_INT149_DAT7009_Pricing_v1_parameters_nr_of_runs')]"
+						}
+					}
+				],
 				"type": "ScheduleTrigger",
 				"typeProperties": {
 					"recurrence": {
@@ -705654,7 +705883,9 @@
 					}
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7009_Pricing_v1')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_INT200_DAT316_GJ_FDMEE_to_Azure')]",
@@ -706251,7 +706482,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -706562,34 +706793,6 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT652_Pricescrape_to_Analytics')]"
 			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC2000_DAT319_Vemcount')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2024-06-19T09:48:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								20
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC2000_INT119_BrandTracking_Creating')]",
@@ -709676,7 +709879,7 @@
 			"properties": {
 				"description": "Trigger to train demand forecasting model for SLO on a weekly basis.",
 				"annotations": [],
-				"runtimeState": "Stopped",
+				"runtimeState": "Started",
 				"pipelines": [
 					{
 						"pipelineReference": {
