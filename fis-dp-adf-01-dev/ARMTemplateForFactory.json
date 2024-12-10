@@ -2073,7 +2073,7 @@
 						"typeProperties": {
 							"variableName": "assortement_var",
 							"value": {
-								"value": "@replace(join(pipeline().parameters.assortement, ','), ' ', '_')",
+								"value": "@replace(pipeline().parameters.assortement, ' ', '_')",
 								"type": "Expression"
 							}
 						}
@@ -2090,7 +2090,7 @@
 						"typeProperties": {
 							"variableName": "brands_var",
 							"value": {
-								"value": "@replace(join(pipeline().parameters.brands, ','), ' ', '_')",
+								"value": "@replace(pipeline().parameters.brands, ' ', '_')",
 								"type": "Expression"
 							}
 						}
@@ -2109,21 +2109,12 @@
 						"defaultValue": "Finland"
 					},
 					"brands": {
-						"type": "array",
-						"defaultValue": [
-							"Iittala",
-							"Fiskars",
-							"Moomin",
-							"Hackman",
-							"Arabia"
-						]
+						"type": "string",
+						"defaultValue": "Iittala,Fiskars,Moomin,Hackman,Arabia"
 					},
 					"assortement": {
-						"type": "array",
-						"defaultValue": [
-							"Excess_Obsolete",
-							"Normal_Assortment"
-						]
+						"type": "string",
+						"defaultValue": "Excess_Obsolete,Normal_Assortment"
 					},
 					"max_discount": {
 						"type": "string",
@@ -9208,6 +9199,141 @@
 								"enablePartitionDiscovery": false
 							}
 						}
+					},
+					{
+						"name": "Copy to FMDEE with timestamp",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Copy data to the Data Lake with timestamp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "FileServerWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DST_DAT314_AX2012_FDMEE_FILE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_AX2012_FDMEE_WithTimestamp",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy data to the Data Lake with timestamp",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Create Final Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_AX2012_FDMEE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_AX2012_FDMEE_FILE_WithTimestamp",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"policy": {
@@ -9237,6 +9363,8 @@
 				"[concat(variables('factoryId'), '/datasets/DST_DAT314_AX2012_FDMEE')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT314_AX2012_FDMEE')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT314_AX2012_FDMEE_WithTimestamp')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT314_AX2012_FDMEE_FILE_WithTimestamp')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
@@ -540691,6 +540819,105 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT314_AX2012_FDMEE_FILE_WithTimestamp')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@concat('ax12_',utcNow(),'.csv')",
+							"type": "Expression"
+						},
+						"fileSystem": "test"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT314_AX2012_FDMEE_WithTimestamp')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FDMEE_Fileshare",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FileServerLocation",
+						"fileName": {
+							"value": "@concat('ax12_',utcNow(),'.csv')",
+							"type": "Expression"
+						},
+						"folderPath": "inbox/AX_FISGRP"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "DATAAREAID",
+						"type": "String"
+					},
+					{
+						"name": "Department",
+						"type": "String"
+					},
+					{
+						"name": "TRANSACTIONCURRENCYCODE",
+						"type": "String"
+					},
+					{
+						"name": "Year",
+						"type": "String"
+					},
+					{
+						"name": "Period",
+						"type": "String"
+					},
+					{
+						"name": "Account",
+						"type": "String"
+					},
+					{
+						"name": "Market",
+						"type": "String"
+					},
+					{
+						"name": "AccountingCurrencyAmount",
+						"type": "String"
+					},
+					{
+						"name": "ICP",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FDMEE_Fileshare')]"
 			]
 		},
 		{
