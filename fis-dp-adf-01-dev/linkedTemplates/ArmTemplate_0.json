@@ -15,10 +15,6 @@
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_ADLS_STAGE_01'"
 		},
-		"LS_KEYVAULT_01_properties_typeProperties_baseUrl": {
-			"type": "string",
-			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
-		},
 		"LS_ADLS_01_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://fisdpadls01dev.dfs.core.windows.net"
@@ -34,6 +30,10 @@
 		"LS_AML_01_properties_typeProperties_mlWorkspaceName": {
 			"type": "string",
 			"defaultValue": "FIS-DP-ML-SBX02"
+		},
+		"LS_KEYVAULT_01_properties_typeProperties_baseUrl": {
+			"type": "string",
+			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
 		},
 		"IR-Self-Hosted-Azure-Linked_properties_typeProperties_linkedInfo_resourceId": {
 			"type": "string",
@@ -61,33 +61,12 @@
 		"SSIS-IR_properties_typeProperties_ssisProperties_customSetupScriptProperties_blobContainerUri": {
 			"type": "string",
 			"defaultValue": "https://fisdpadls01gen.blob.core.windows.net/aecorsoftdev"
-		},
-		"LS_DATABRICKS_01_properties_typeProperties_domain": {
-			"type": "string",
-			"defaultValue": "https://adb-8194111636831085.5.azuredatabricks.net"
-		},
-		"LS_DATABRICKS_01_properties_typeProperties_existingClusterId": {
-			"type": "string",
-			"defaultValue": "0609-060758-booze171"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
-		{
-			"name": "[concat(parameters('factoryName'), '/LS_KEYVAULT_01')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"type": "AzureKeyVault",
-				"typeProperties": {
-					"baseUrl": "[parameters('LS_KEYVAULT_01_properties_typeProperties_baseUrl')]"
-				}
-			},
-			"dependsOn": []
-		},
 		{
 			"name": "[concat(parameters('factoryName'), '/LS_ADLS_01')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
@@ -130,6 +109,19 @@
 					"resourceGroupName": "[parameters('LS_AML_01_properties_typeProperties_resourceGroupName')]",
 					"mlWorkspaceName": "[parameters('LS_AML_01_properties_typeProperties_mlWorkspaceName')]",
 					"authentication": "MSI"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_KEYVAULT_01')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureKeyVault",
+				"typeProperties": {
+					"baseUrl": "[parameters('LS_KEYVAULT_01_properties_typeProperties_baseUrl')]"
 				}
 			},
 			"dependsOn": []
@@ -414,30 +406,6 @@
 			"dependsOn": []
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/LS_DATABRICKS_01')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"type": "AzureDatabricks",
-				"typeProperties": {
-					"domain": "[parameters('LS_DATABRICKS_01_properties_typeProperties_domain')]",
-					"accessToken": {
-						"type": "AzureKeyVaultSecret",
-						"store": {
-							"referenceName": "LS_KEYVAULT_01",
-							"type": "LinkedServiceReference"
-						},
-						"secretName": "LS-Databricks-01-Access-token"
-					},
-					"existingClusterId": "[parameters('LS_DATABRICKS_01_properties_typeProperties_existingClusterId')]"
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('factoryName'), '/INT115_Gamma_WoW_PowerBI_Refresh')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -496,6 +464,52 @@
 			"properties": {
 				"activities": [
 					{
+						"name": "Set campaign run ID",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "campaign_run_id",
+							"value": {
+								"value": "@replace(concat(if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev')),'_',pipeline().parameters.campaign_name, '_',pipeline().parameters.market,'_', utcNow('yyyyMMdd_HHmm')),' ','_')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Send scope file",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "campaign run",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-36.northeurope.logic.azure.com:443/workflows/3f157912d932479486022e8a0edfc7d8/triggers/Request/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FRequest%2Frun&sv=1.0&sig=U17Ix2MAGQplGXKkRH_BEIGfQrU-ZKp2SF-Ti_GwnoA",
+							"body": {
+								"value": "{\n\"dataFactoryEnv\": \"@{pipeline().DataFactory}\",\n\"campaign_folder\": \"@{variables('campaign_run_id')}\",\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"campaign_name\": \"@{pipeline().parameters.campaign_name}\",\n\"market\": \"@{pipeline().parameters.market}\",\n}",
+								"type": "Expression"
+							}
+						}
+					},
+					{
 						"name": "campaign run",
 						"type": "AzureMLExecutePipeline",
 						"dependsOn": [
@@ -520,14 +534,28 @@
 								"type": "Expression"
 							},
 							"mlPipelineParameters": {
-								"fh_start": "0",
-								"fh_length": "1",
+								"campaign_start_date": {
+									"value": "@pipeline().parameters.campaign_start_date",
+									"type": "Expression"
+								},
+								"campaign_end_date": {
+									"value": "@pipeline().parameters.campaign_end_date",
+									"type": "Expression"
+								},
 								"campaign_name": {
 									"value": "@variables('campaign_run_id')",
 									"type": "Expression"
 								},
 								"market": {
 									"value": "@pipeline().parameters.market",
+									"type": "Expression"
+								},
+								"brands": {
+									"value": "@replace(join(pipeline().parameters.brands, ','), ' ', '_')",
+									"type": "Expression"
+								},
+								"assortement": {
+									"value": "@replace(join(pipeline().parameters.assortement, ','), ' ', '_')",
 									"type": "Expression"
 								},
 								"validation_run": "True"
@@ -539,23 +567,6 @@
 							"referenceName": "LS_AML_01",
 							"type": "LinkedServiceReference"
 						}
-					},
-					{
-						"name": "Set campaign run ID",
-						"type": "SetVariable",
-						"dependsOn": [],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "campaign_run_id",
-							"value": {
-								"value": "@replace(concat('campaign_run','_',if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev')),'_',pipeline().parameters.campaign_name, '_',pipeline().parameters.market,'_', utcNow('yyyyMMdd_HHmm')),' ','_')",
-								"type": "Expression"
-							}
-						}
 					}
 				],
 				"policy": {
@@ -566,28 +577,48 @@
 						"type": "string",
 						"defaultValue": "TEST"
 					},
-					"campaign_date": {
-						"type": "string"
-					},
 					"market": {
 						"type": "string",
 						"defaultValue": "Finland"
 					},
 					"brands": {
-						"type": "string",
-						"defaultValue": "Iittala"
+						"type": "array",
+						"defaultValue": [
+							"Iittala"
+						]
 					},
 					"assortement": {
-						"type": "string",
-						"defaultValue": "EO"
+						"type": "array",
+						"defaultValue": [
+							"Excess_Obsolete",
+							"Normal_Assortment"
+						]
 					},
 					"max_discount": {
 						"type": "float",
 						"defaultValue": 0.6
+					},
+					"recipient": {
+						"type": "string",
+						"defaultValue": "ext-salih.boutadghart@fiskars.com"
+					},
+					"campaign_start_date": {
+						"type": "string",
+						"defaultValue": "2024-12-15"
+					},
+					"campaign_end_date": {
+						"type": "string",
+						"defaultValue": "2024-12-30"
 					}
 				},
 				"variables": {
 					"campaign_run_id": {
+						"type": "String"
+					},
+					"assortement_param": {
+						"type": "String"
+					},
+					"brands_var": {
 						"type": "String"
 					}
 				},
@@ -667,6 +698,52 @@
 						"typeProperties": {
 							"packageLocation": {
 								"packagePath": "SAP ECC Aecorsoft/SAP ECC Aecorsoft/MARC.dtsx",
+								"type": "SSISDB"
+							},
+							"environmentPath": "./SAP",
+							"connectVia": {
+								"referenceName": "SSIS-IR",
+								"type": "IntegrationRuntimeReference"
+							},
+							"loggingLevel": "Basic",
+							"projectConnectionManagers": {},
+							"packageConnectionManagers": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT109/DAT129 MG Material"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/integrationRuntimes/SSIS-IR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT129_sap_ecc_MARD_SAP_to_DL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "source to DL",
+						"type": "ExecuteSSISPackage",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 60,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"packageLocation": {
+								"packagePath": "SAP ECC Aecorsoft/SAP ECC Aecorsoft/MARD.dtsx",
 								"type": "SSISDB"
 							},
 							"environmentPath": "./SAP",
