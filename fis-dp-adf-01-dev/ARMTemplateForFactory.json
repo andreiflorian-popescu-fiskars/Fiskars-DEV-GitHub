@@ -10679,6 +10679,532 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT330_GJ_AX12_Inventory_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "INT199_DAT330_GJ_Inventory_src_to_stg",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT330_GJ_AX12_Inventory_src_to_stg",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT199_DAT330_GJ_Inventory_stg_to_raw",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "INT199_DAT330_GJ_Inventory_src_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT330_GJ_AX12_Inventory_stg_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INT199_DAT330_GJ_Inventory_stg_to_raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT330_GJ_AX12_Inventory_src_to_stg')]",
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT330_GJ_AX12_Inventory_stg_to_raw')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT330_GJ_AX12_Inventory_src_to_stg')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy INVENTDIM",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT * FROM dbo.INVENTDIM WHERE CREATEDDATETIME >=CONVERT(DATE,DATEADD(DAY, -5, GETDATE())) OR MODIFIEDDATETIME >=CONVERT(DATE,DATEADD(DAY, -5, GETDATE()))",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT330_AX12_INVENTDIM",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT330_AX12_INVENTDIM",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_AX12_INVENTDIM",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy INVENTLOCATION",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Copy INVENTDIM",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT330_AX12_INVENTLOCATION",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT330_AX12_INVENTLOCATION",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_AX12_INVENTLOCATION",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy INVENTTRANS",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Copy INVENTLOCATION",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT * FROM dbo.INVENTTRANS WHERE CREATEDDATETIME >=CONVERT(DATE,DATEADD(DAY, -5, GETDATE())) OR MODIFIEDDATETIME >=CONVERT(DATE,DATEADD(DAY, -5, GETDATE()))",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT330_AX12_INVENTTRANS",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT330_AX12_INVENTTRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_AX12_INVENTTRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Copy INVENTTRANSORIGIN",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Copy INVENTTRANS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT * FROM dbo.INVENTTRANSORIGIN WHERE CREATEDDATETIME >=CONVERT(DATE,DATEADD(DAY, -5, GETDATE())) OR MODIFIEDDATETIME >=CONVERT(DATE,DATEADD(DAY, -5, GETDATE()))",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT330_AX12_INVENTTRANSORIGIN",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT330_AX12_INVENTTRANSORIGIN",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_AX12_INVENTTRANSORIGIN",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT330_AX12_INVENTDIM')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT330_GJ_AX12_INVENTDIM')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT330_AX12_INVENTLOCATION')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT330_GJ_AX12_INVENTLOCATION')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT330_AX12_INVENTTRANS')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT330_GJ_AX12_INVENTTRANS')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT330_AX12_INVENTTRANSORIGIN')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT330_GJ_AX12_INVENTTRANSORIGIN')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT330_GJ_AX12_Inventory_stg_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "INVENTTRANS Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT330_AX12_INVENTTRANS_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "INVENTDIM Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INVENTTRANS Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT330_AX12_INVENTDIM_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "INVENTTRANSORIGIN Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INVENTDIM Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT330_AX12_INVENTTRANSORIGIN_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "INVENTLOCATION Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INVENTTRANSORIGIN Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT330_AX12_INVENTLOCATION_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3GJP_DimItem')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -12646,6 +13172,446 @@
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT316_FDMEE_AX3_toDL')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT332_GJ_AX3_Inventory_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INT200_DAT332_GJ_AX3_Inventory_stg_to_raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "INT200_DAT332_GJ_AX3_Inventory_src_to_stg",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT200_DAT332_GJ_AX3_Inventory_src_to_stg",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT200_DAT332_GJ_AX3_Inventory_stg_to_raw",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "INT200_DAT332_GJ_AX3_Inventory_src_to_stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT200_DAT332_GJ_AX3_Inventory_stg_to_raw",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT332_GJ_AX3_Inventory_src_to_stg')]",
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT332_GJ_AX3_Inventory_stg_to_raw')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT332_GJ_AX3_Inventory_src_to_stg')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX3 BMSSA INVENTTRANS",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "OracleSource",
+								"oracleReaderQuery": "SELECT * FROM BMSSA.INVENTTRANS WHERE CREATEDDATE >=SYSDATE-5 OR MODIFIEDDATE >=SYSDATE-5",
+								"partitionOption": "None",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT332_AX3_BMSSA_INVENTTRANS",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT332_AX3_BMSSA_INVENTTRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT332_AX3_BMSSA_INVENTTRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "AX3 BMSSA INVENTDIM",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "AX3 BMSSA INVENTTRANS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "OracleSource",
+								"partitionOption": "None",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT332_AX3_BMSSA_INVENTDIM",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT332_AX3_BMSSA_INVENTDIM",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT332_AX3_BMSSA_INVENTDIM",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "AX3 BMSSA INVENTLOCATION",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "AX3 BMSSA INVENTDIM",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "OracleSource",
+								"partitionOption": "None",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT332_AX3_BMSSA_INVENTLOCATION",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT332_AX3_BMSSA_INVENTLOCATION",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT332_AX3_BMSSA_INVENTLOCATION",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT332_AX3_BMSSA_INVENTTRANS')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT332_AX3_BMSSA_INVENTTRANS')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT332_AX3_BMSSA_INVENTDIM')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT332_AX3_BMSSA_INVENTDIM')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT332_AX3_BMSSA_INVENTLOCATION')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT332_AX3_BMSSA_INVENTLOCATION')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT332_GJ_AX3_Inventory_stg_to_raw')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "INVENTTRANS Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT332_AX3_BMSSA_INVENTTRANS_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "INVENTDIM Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INVENTTRANS Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT332_AX3_BMSSA_INVENTDIM_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "INVENTLOCATION Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INVENTDIM Stg to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT332_AX3_BMSSA_INVENTLOCATION_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
 			]
 		},
 		{
@@ -58925,7 +59891,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -382936,6 +383902,146 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT198_Product_Contribution_Tier')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Product_Contribution_Tier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobname": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Product_Contribution_Tier",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT664_Product_Contribution_Tier]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT198/DAT664"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT198_Webstore')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -431823,6 +432929,79 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT644_Dain_UkIrl_DTC')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Move DB to Parquet",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT * \nFROM\n[bpm].[v_DAT644_Dain_UKIrl_DTC] \nWHERE \nBUDAT >= dateadd(d,-8,getdate())\t\norder by BUDAT DESC\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "ParquetSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "ParquetWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT614_DAT644_DainUkIrl_DTC",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT614_DAT644_DainUkIrl_DTC",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_INT614_DAT644_DainUkIrl_DTC')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT614_DAT644_DainUkIrl_DTC')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT644_SAP_BW_COPA_D2C')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -437414,9 +438593,9 @@
 									"type": "Copy",
 									"dependsOn": [
 										{
-											"activity": "Copy promo products data DEV",
+											"activity": "SAP ECC Retail Prices DEV",
 											"dependencyConditions": [
-												"Completed"
+												"Succeeded"
 											]
 										}
 									],
@@ -437885,987 +439064,6 @@
 									]
 								},
 								{
-									"name": "Copy promo products data DEV",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "SAP ECC Retail Prices DEV",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.sap_cx_v_DAT261_Products",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "applicable_promotions",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "applicable_promotions",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "catalog_version",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "catalog_version",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "code",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "code",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "collection",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "collection",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ean",
-														"type": "Int64",
-														"physicalType": "INT64"
-													},
-													"sink": {
-														"name": "ean",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "integration_key",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "integration_key",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "localized_attributes",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "localized_attributes",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "modifiedtime",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "modifiedtime",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "name",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "name",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "supercategories",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "supercategories",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "belgium_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "belgium_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "belgium_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "belgium_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "belgium_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "belgium_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "canada_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "canada_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "canada_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "canada_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "canada_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "canada_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "denmark_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 8
-													},
-													"sink": {
-														"name": "denmark_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 8
-													}
-												},
-												{
-													"source": {
-														"name": "denmark_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 8
-													},
-													"sink": {
-														"name": "denmark_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 8
-													}
-												},
-												{
-													"source": {
-														"name": "denmark_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "denmark_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "finland_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "finland_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "finland_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "finland_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "finland_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "finland_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "france_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "france_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "france_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "france_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "france_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "france_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "germany_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "germany_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "germany_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "germany_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "germany_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "germany_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "international_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "international_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "international_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "international_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "international_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "international_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ireland_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "ireland_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "ireland_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "ireland_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "ireland_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ireland_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "netherlands_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "netherlands_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "netherlands_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "netherlands_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "netherlands_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "netherlands_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "norway_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "norway_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "norway_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "norway_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "norway_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "norway_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "qatar_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "qatar_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "qatar_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "qatar_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "qatar_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "qatar_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "singapore_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "singapore_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "singapore_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "singapore_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "singapore_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "singapore_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "south_korea_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "south_korea_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "south_korea_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "south_korea_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "south_korea_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "south_korea_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "sweden_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "sweden_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "sweden_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "sweden_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "sweden_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "sweden_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "uk_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 11
-													},
-													"sink": {
-														"name": "uk_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 11
-													}
-												},
-												{
-													"source": {
-														"name": "uk_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 11
-													},
-													"sink": {
-														"name": "uk_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 11
-													}
-												},
-												{
-													"source": {
-														"name": "uk_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "uk_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "united_arabic_emirates_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "united_arabic_emirates_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "united_arabic_emirates_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 3,
-														"precision": 9
-													},
-													"sink": {
-														"name": "united_arabic_emirates_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 9
-													}
-												},
-												{
-													"source": {
-														"name": "united_arabic_emirates_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "united_arabic_emirates_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "us_final_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "us_final_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "us_price",
-														"type": "Decimal",
-														"physicalType": "DECIMAL",
-														"scale": 4,
-														"precision": 10
-													},
-													"sink": {
-														"name": "us_price",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 4,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "us_sale_price",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "us_sale_price",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BKHASH",
-														"type": "Byte[]",
-														"physicalType": "BINARY"
-													},
-													"sink": {
-														"name": "BKHASH",
-														"type": "Byte[]",
-														"physicalType": "varbinary"
-													}
-												},
-												{
-													"source": {
-														"name": "HDIFF",
-														"type": "Byte[]",
-														"physicalType": "BINARY"
-													},
-													"sink": {
-														"name": "HDIFF",
-														"type": "Byte[]",
-														"physicalType": "varbinary"
-													}
-												},
-												{
-													"source": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "INT96"
-													},
-													"sink": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "datetime2"
-													}
-												}
-											],
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_SLO_PromoProductData_DL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT261_SapCxProductPromo_REP",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
 									"name": "SAP ECC Retail Prices DEV",
 									"type": "Copy",
 									"dependsOn": [
@@ -439213,14 +439411,7 @@
 								{
 									"name": "Copy MVKE DEV",
 									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy SAP CX PROMO DEV_copy1",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
+									"dependsOn": [],
 									"policy": {
 										"timeout": "0.12:00:00",
 										"retry": 0,
@@ -439268,62 +439459,6 @@
 									"outputs": [
 										{
 											"referenceName": "DST_DAT129_MVKE_Reporting",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy SAP CX PROMO DEV_copy1",
-									"type": "Copy",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table [data].[sap_cx_v_DAT261_Promotions]",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT261_SAPCX_Promotions",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT261_SAPCX_Promotions",
 											"type": "DatasetReference",
 											"parameters": {}
 										}
@@ -441030,9 +441165,9 @@
 									"type": "Copy",
 									"dependsOn": [
 										{
-											"activity": "Copy promo products data PRD",
+											"activity": "Copy MVKE PRD",
 											"dependencyConditions": [
-												"Completed"
+												"Succeeded"
 											]
 										}
 									],
@@ -441521,13 +441656,1406 @@
 									]
 								},
 								{
+									"name": "SAP ECC Retail Prices PRD",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Product Data PRD",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table data.BL_bpm_v_DAT640_sap_ecc_Retail_Prices",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT640_SapEccRetailPrices",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT670_ReportingSQL_SapEccRetailPrices",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "Copy KNVP PRD",
+									"description": "truncate table data.sap_ecc_v_DAT229_sap_ecc_KNVP",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT229_KNVP_SQL",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT229_KNVP_Reporting",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "Copy MVKE PRD",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy KNVP PRD",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table data.sap_ecc_v_DAT129_MVKE",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT129_MVKE_SQL",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT129_MVKE_Reporting",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Set environment",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Copy SLO ROPs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "environment",
+							"value": {
+								"value": "@if(endswith(pipeline().DataFactory,'prd'),'prd',if(endswith(pipeline().DataFactory,'tst'),'tst','dev'))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "SLO Load Products",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Run different copies based on environment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "replenishment.load_product_data"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQLDB_REPORTING_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Prepare KNVP for ZLOAD generation",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Retail Labels Load Products",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[replenishment].[prepare_KNVP_soldto_shipto_mapping]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQLDB_REPORTING_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Copy SLO ROPs",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT149_DAT7006_SLO_CopyROP_wrapper",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"country_codes": {
+									"value": "@createArray('SE', 'FI')",
+									"type": "Expression"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"environment": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT620"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7006_SLO_CopyROP_wrapper')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_SLO_dimProductDevAnalytics_DL')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT606_DimProduct')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_SLO_OpenOrdersDevAnalytics_DL')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT654_OpenOrders')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT667_MaterialMasterDevAnalytics_DL')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT667_MaterialMaster')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT640_SapEccRetailPrices_DL')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT670_ReportingSQL_SapEccRetailPrices')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT229_KNVP_Analytics')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT229_KNVP_Reporting')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT129_MVKE_Analytics')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT129_MVKE_Reporting')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT606_DimProduct')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT654_OpenOrders')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT129_MARM_SQL')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT640_SapEccRetailPrices')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT229_KNVP_SQL')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT129_MVKE_SQL')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT620_DAT670_WebAppCopy_Master_Daily')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Daily Price Tracker Update",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Run different copies based on environment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_data].[usp_load_v_sap_cx_DAT261_Products_30d_price_tracker_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQLDB_REPORTING_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Run different copies based on environment",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set environment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@not(equals(variables('environment'), 'dev'))",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Copy promo products data DEV",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy SAP CX PROMO DEV_copy1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "ParquetReadSettings"
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table data.sap_cx_v_DAT261_Products",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "applicable_promotions",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "applicable_promotions",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "catalog_version",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "catalog_version",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "code",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "code",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "collection",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "collection",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "ean",
+														"type": "Int64",
+														"physicalType": "INT64"
+													},
+													"sink": {
+														"name": "ean",
+														"type": "Int64",
+														"physicalType": "bigint"
+													}
+												},
+												{
+													"source": {
+														"name": "integration_key",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "integration_key",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "localized_attributes",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "localized_attributes",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "modifiedtime",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "modifiedtime",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "name",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "name",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "supercategories",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "supercategories",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "belgium_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "belgium_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "belgium_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "canada_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "canada_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "canada_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "canada_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "canada_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "canada_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 8
+													},
+													"sink": {
+														"name": "denmark_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 8
+													},
+													"sink": {
+														"name": "denmark_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "denmark_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "finland_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "finland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "finland_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "finland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "finland_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "finland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "france_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "france_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "france_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "france_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "france_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "france_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "germany_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "germany_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "germany_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "germany_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "germany_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "germany_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "international_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "international_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "international_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "international_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "international_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "international_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "ireland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "ireland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "ireland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "netherlands_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "netherlands_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "netherlands_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "norway_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "norway_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "norway_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "norway_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "norway_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "norway_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "qatar_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "qatar_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "qatar_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "singapore_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "singapore_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "singapore_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "south_korea_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "south_korea_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "south_korea_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "sweden_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "sweden_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "sweden_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "uk_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 11
+													},
+													"sink": {
+														"name": "uk_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													}
+												},
+												{
+													"source": {
+														"name": "uk_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 11
+													},
+													"sink": {
+														"name": "uk_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													}
+												},
+												{
+													"source": {
+														"name": "uk_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "uk_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "united_arabic_emirates_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "united_arabic_emirates_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "united_arabic_emirates_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "us_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "us_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "us_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "us_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "us_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "us_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "BK",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "BK",
+														"type": "String",
+														"physicalType": "nvarchar"
+													}
+												},
+												{
+													"source": {
+														"name": "BKHASH",
+														"type": "Byte[]",
+														"physicalType": "BINARY"
+													},
+													"sink": {
+														"name": "BKHASH",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													}
+												},
+												{
+													"source": {
+														"name": "HDIFF",
+														"type": "Byte[]",
+														"physicalType": "BINARY"
+													},
+													"sink": {
+														"name": "HDIFF",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													}
+												},
+												{
+													"source": {
+														"name": "LDTS",
+														"type": "DateTime",
+														"physicalType": "INT96"
+													},
+													"sink": {
+														"name": "LDTS",
+														"type": "DateTime",
+														"physicalType": "datetime2"
+													}
+												}
+											],
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_SLO_PromoProductData_DL",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT261_SapCxProductPromo_REP",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "Copy SAP CX PROMO DEV_copy1",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "ParquetReadSettings"
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table [data].[sap_cx_v_DAT261_Promotions]",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT261_SAPCX_Promotions",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT261_SAPCX_Promotions",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							],
+							"ifTrueActivities": [
+								{
 									"name": "Copy promo products data PRD",
 									"type": "Copy",
 									"dependsOn": [
 										{
-											"activity": "Copy MVKE PRD",
+											"activity": "Copy SAP CX PROMO PRD_copy1",
 											"dependencyConditions": [
-												"Completed"
+												"Succeeded"
 											]
 										}
 									],
@@ -442496,176 +444024,6 @@
 									]
 								},
 								{
-									"name": "SAP ECC Retail Prices PRD",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Product Data PRD",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.BL_bpm_v_DAT640_sap_ecc_Retail_Prices",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT640_SapEccRetailPrices",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT670_ReportingSQL_SapEccRetailPrices",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy KNVP PRD",
-									"description": "truncate table data.sap_ecc_v_DAT229_sap_ecc_KNVP",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy SAP CX PROMO PRD_copy1",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT229_KNVP_SQL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT229_KNVP_Reporting",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy MVKE PRD",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy KNVP PRD",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.sap_ecc_v_DAT129_MVKE",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT129_MVKE_SQL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT129_MVKE_Reporting",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
 									"name": "Copy SAP CX PROMO PRD_copy1",
 									"type": "Copy",
 									"dependsOn": [],
@@ -442721,14 +444079,7 @@
 					{
 						"name": "Set environment",
 						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "Copy SLO ROPs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
+						"dependsOn": [],
 						"policy": {
 							"secureOutput": false,
 							"secureInput": false
@@ -442739,82 +444090,6 @@
 							"value": {
 								"value": "@if(endswith(pipeline().DataFactory,'prd'),'prd',if(endswith(pipeline().DataFactory,'tst'),'tst','dev'))",
 								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "SLO Load Products",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Run different copies based on environment",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "replenishment.load_product_data"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQLDB_REPORTING_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Prepare KNVP for ZLOAD generation",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Retail Labels Load Products",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[replenishment].[prepare_KNVP_soldto_shipto_mapping]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQLDB_REPORTING_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Copy SLO ROPs",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT149_DAT7006_SLO_CopyROP_wrapper",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"country_codes": {
-									"value": "@createArray('SE', 'FI')",
-									"type": "Expression"
-								}
 							}
 						}
 					}
@@ -442834,30 +444109,11 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQLDB_REPORTING_01')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT149_DAT7006_SLO_CopyROP_wrapper')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_SLO_dimProductDevAnalytics_DL')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT606_DimProduct')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_SLO_OpenOrdersDevAnalytics_DL')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT654_OpenOrders')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT667_MaterialMasterDevAnalytics_DL')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT667_MaterialMaster')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_SLO_PromoProductData_DL')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT261_SapCxProductPromo_REP')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT640_SapEccRetailPrices_DL')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT670_ReportingSQL_SapEccRetailPrices')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT229_KNVP_Analytics')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT229_KNVP_Reporting')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT129_MVKE_Analytics')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT129_MVKE_Reporting')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT261_SAPCX_Promotions')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT261_SAPCX_Promotions')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT606_DimProduct')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT654_OpenOrders')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT129_MARM_SQL')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT261_SAPCX_ProductPromo')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT640_SapEccRetailPrices')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT229_KNVP_SQL')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT129_MVKE_SQL')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT261_SAPCX_Promotions_SQL')]"
 			]
 		},
@@ -541792,6 +543048,174 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT330_GJ_AX12_INVENTDIM')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT330_AX12_INVENTDIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT330_GJ_AX12_INVENTLOCATION')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT330_AX12_INVENTLOCATION"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT330_GJ_AX12_INVENTTRANS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT330_AX12_INVENTTRANS"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT330_GJ_AX12_INVENTTRANSORIGIN')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT330_AX12_INVENTTRANSORIGIN"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT332_AX3_BMSSA_INVENTDIM')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT332_AX3_BMSSA_INVENTDIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT332_AX3_BMSSA_INVENTLOCATION')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT332_AX3_BMSSA_INVENTLOCATION"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT332_AX3_BMSSA_INVENTTRANS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT332_AX3_BMSSA_INVENTTRANS"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT601_Infor_Cube_new_SQL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -548952,6 +550376,1348 @@
 					"compressionCodec": "snappy"
 				},
 				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT614_DAT644_DainUkIrl_DTC')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@concat('DAT644_Dain_UKIrl_DTC_',formatDateTime(subtractFromTime(Utcnow(),7,'Day'), 'yyyyMMdd'),'_',formatDateTime(utcnow(), 'yyyyMMdd'),'.parquet')",
+							"type": "Expression"
+						},
+						"folderPath": "DAT644",
+						"fileSystem": "outbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": [
+					{
+						"name": "MANDT",
+						"type": "UTF8"
+					},
+					{
+						"name": "PALEDGER",
+						"type": "UTF8"
+					},
+					{
+						"name": "VRGAR",
+						"type": "UTF8"
+					},
+					{
+						"name": "VERSI",
+						"type": "UTF8"
+					},
+					{
+						"name": "PERIO",
+						"type": "UTF8"
+					},
+					{
+						"name": "PAOBJNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "PASUBNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "BELNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "POSNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "HZDAT",
+						"type": "DATE"
+					},
+					{
+						"name": "USNAM",
+						"type": "UTF8"
+					},
+					{
+						"name": "GJAHR",
+						"type": "UTF8"
+					},
+					{
+						"name": "PERDE",
+						"type": "UTF8"
+					},
+					{
+						"name": "WADAT",
+						"type": "DATE"
+					},
+					{
+						"name": "FADAT",
+						"type": "DATE"
+					},
+					{
+						"name": "BUDAT",
+						"type": "DATE"
+					},
+					{
+						"name": "ALTPERIO",
+						"type": "UTF8"
+					},
+					{
+						"name": "PAPAOBJNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "PAPASUBNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "KNDNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "ARTNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "FKART",
+						"type": "UTF8"
+					},
+					{
+						"name": "FRWAE",
+						"type": "UTF8"
+					},
+					{
+						"name": "KURSF",
+						"type": "DECIMAL",
+						"precision": 12,
+						"scale": 5
+					},
+					{
+						"name": "KURSBK",
+						"type": "DECIMAL",
+						"precision": 12,
+						"scale": 5
+					},
+					{
+						"name": "KURSKZ",
+						"type": "DECIMAL",
+						"precision": 12,
+						"scale": 5
+					},
+					{
+						"name": "REC_WAERS",
+						"type": "UTF8"
+					},
+					{
+						"name": "KAUFN",
+						"type": "UTF8"
+					},
+					{
+						"name": "KDPOS",
+						"type": "UTF8"
+					},
+					{
+						"name": "RKAUFNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "SKOST",
+						"type": "UTF8"
+					},
+					{
+						"name": "PRZNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "BUKRS",
+						"type": "UTF8"
+					},
+					{
+						"name": "KOKRS",
+						"type": "UTF8"
+					},
+					{
+						"name": "WERKS",
+						"type": "UTF8"
+					},
+					{
+						"name": "GSBER",
+						"type": "UTF8"
+					},
+					{
+						"name": "VKORG",
+						"type": "UTF8"
+					},
+					{
+						"name": "VTWEG",
+						"type": "UTF8"
+					},
+					{
+						"name": "SPART",
+						"type": "UTF8"
+					},
+					{
+						"name": "HRKFT",
+						"type": "UTF8"
+					},
+					{
+						"name": "PLIKZ",
+						"type": "UTF8"
+					},
+					{
+						"name": "KSTAR",
+						"type": "UTF8"
+					},
+					{
+						"name": "PSPNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "KSTRG",
+						"type": "UTF8"
+					},
+					{
+						"name": "RBELN",
+						"type": "UTF8"
+					},
+					{
+						"name": "RPOSN",
+						"type": "UTF8"
+					},
+					{
+						"name": "STO_BELNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "STO_POSNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "PRCTR",
+						"type": "UTF8"
+					},
+					{
+						"name": "PPRCTR",
+						"type": "UTF8"
+					},
+					{
+						"name": "RKESTATU",
+						"type": "UTF8"
+					},
+					{
+						"name": "TIMESTMP",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 0
+					},
+					{
+						"name": "COPA_AWTYP",
+						"type": "UTF8"
+					},
+					{
+						"name": "COPA_AWORG",
+						"type": "UTF8"
+					},
+					{
+						"name": "COPA_BWZPT",
+						"type": "UTF8"
+					},
+					{
+						"name": "COPA_AWSYS",
+						"type": "UTF8"
+					},
+					{
+						"name": "KDGRP",
+						"type": "UTF8"
+					},
+					{
+						"name": "LAND1",
+						"type": "UTF8"
+					},
+					{
+						"name": "AUART",
+						"type": "UTF8"
+					},
+					{
+						"name": "AUGRU",
+						"type": "UTF8"
+					},
+					{
+						"name": "INCO1",
+						"type": "UTF8"
+					},
+					{
+						"name": "KUNWE",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWSDE",
+						"type": "UTF8"
+					},
+					{
+						"name": "KATR5",
+						"type": "UTF8"
+					},
+					{
+						"name": "PSTYV",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWPTR",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWSRG",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWSRH",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWSRO",
+						"type": "UTF8"
+					},
+					{
+						"name": "UEPOS",
+						"type": "UTF8"
+					},
+					{
+						"name": "UPMAT",
+						"type": "UTF8"
+					},
+					{
+						"name": "KATR2",
+						"type": "UTF8"
+					},
+					{
+						"name": "PRDHA",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWBRD",
+						"type": "UTF8"
+					},
+					{
+						"name": "FKBER",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWBU",
+						"type": "UTF8"
+					},
+					{
+						"name": "WWKOR",
+						"type": "UTF8"
+					},
+					{
+						"name": "KUNNR",
+						"type": "UTF8"
+					},
+					{
+						"name": "KATR3",
+						"type": "UTF8"
+					},
+					{
+						"name": "ABSMG_ME",
+						"type": "UTF8"
+					},
+					{
+						"name": "ABSMG",
+						"type": "DECIMAL",
+						"precision": 20,
+						"scale": 3
+					},
+					{
+						"name": "VRPRS",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV200",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV201",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV202",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV203",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV204",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV205",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV206",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV207",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV208",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV209",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV211",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV301",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV302",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV303",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV304",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV305",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV306",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV307",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV308",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV309",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV400",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV401",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV402",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV403",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV404",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV405",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV500",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV501",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV502",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV503",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV504",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV600",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV601",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV602",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV603",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV604",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV605",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV606",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV607",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV608",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV609",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV610",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV611",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV700",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV100",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV321",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV322",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV323",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV324",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV325",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV326",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV327",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV328",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV329",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV350",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV310",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV101",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV102",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV110",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV120",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV212",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV213",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV214",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV215",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV216",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV217",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV218",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV900",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV901",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV231",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV232",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV233",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV234",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV235",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV237",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV238",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV239",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV311",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV312",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV313",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV314",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV315",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV800",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV210",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV219",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV240",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV241",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV351",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV352",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV353",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV354",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV220",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV221",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV407",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV408",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV355",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV612",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV222",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV103",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV701",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV702",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV703",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV704",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV705",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV706",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV707",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV708",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV709",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV710",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV711",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV712",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV300",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV130",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV131",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV132",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV133",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV134",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV135",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV136",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV137",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV138",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV139",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV406",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV713",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV714",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV104",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV223",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV224",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV242",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV902",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV903",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV225",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV904",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV140",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV111",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV801",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV106",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV409",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV410",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV243",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV244",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV411",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV105",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV413",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV226",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV505",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV316",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV317",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV245",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV246",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV247",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV248",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV249",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV250",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV251",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV252",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV253",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV254",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV255",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV318",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV319",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					},
+					{
+						"name": "VV256",
+						"type": "DECIMAL",
+						"precision": 21,
+						"scale": 2
+					}
+				]
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
@@ -678237,6 +681003,174 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT330_AX12_INVENTDIM')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_GJ_AX2012",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "dbo",
+					"table": "INVENTDIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_GJ_AX2012')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT330_AX12_INVENTLOCATION')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_GJ_AX2012",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "dbo",
+					"table": "INVENTLOCATION"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_GJ_AX2012')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT330_AX12_INVENTTRANS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_GJ_AX2012",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "dbo",
+					"table": "INVENTTRANS"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_GJ_AX2012')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT330_AX12_INVENTTRANSORIGIN')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_GJ_AX2012",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "dbo",
+					"table": "INVENTTRANSORIGIN"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_GJ_AX2012')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT332_AX3_BMSSA_INVENTDIM')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_Oracle_GJ_AX3",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": [],
+				"type": "OracleTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "BMSSA",
+					"table": "INVENTDIM"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_Oracle_GJ_AX3')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT332_AX3_BMSSA_INVENTLOCATION')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_Oracle_GJ_AX3",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": [],
+				"type": "OracleTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "BMSSA",
+					"table": "INVENTLOCATION"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_Oracle_GJ_AX3')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT332_AX3_BMSSA_INVENTTRANS')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_Oracle_GJ_AX3",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT200/Inventory"
+				},
+				"annotations": [],
+				"type": "OracleTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "BMSSA",
+					"table": "INVENTTRANS"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_Oracle_GJ_AX3')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT601_Infor_Cube_SQL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -690038,7 +692972,7 @@
 				"typeProperties": {
 					"location": {
 						"type": "AzureBlobFSLocation",
-						"fileName": "finnish holidays 2024.csv",
+						"fileName": "finnish holidays 2025.csv",
 						"folderPath": "DAT650",
 						"fileSystem": "inbound"
 					},
@@ -695370,6 +698304,24 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_INT614_DAT644_DainUkIrl_DTC')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
 			]
 		},
 		{
@@ -706577,6 +709529,41 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_664_Product_Contribution_Tier')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT198_Product_Contribution_Tier",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-12-27T10:00:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"hours": [
+								10
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT198_Product_Contribution_Tier')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_BCG_DAT644_Pricing_Weekly')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -708230,6 +711217,44 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC0630_INT620_WebAppCopy_Daily')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT620_DAT670_WebAppCopy_Master_Daily",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-12-31T16:45:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								30
+							],
+							"hours": [
+								6
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT620_DAT670_WebAppCopy_Master_Daily')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC1100_INT131_GA4')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -709620,6 +712645,34 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0500_INT199_200_DAT330_332_GJ_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-12-31T16:25:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								5
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0527_INT140_Consumer360_Daily')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -710034,7 +713087,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -710046,6 +713099,20 @@
 					{
 						"pipelineReference": {
 							"referenceName": "INT199_DAT314_Master_Pipeline",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					},
+					{
+						"pipelineReference": {
+							"referenceName": "INT199_DAT330_GJ_AX12_Inventory_Master",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					},
+					{
+						"pipelineReference": {
+							"referenceName": "INT200_DAT332_GJ_AX3_Inventory_Master",
 							"type": "PipelineReference"
 						},
 						"parameters": {}
@@ -710071,7 +713138,9 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3_FDMEE_Account_Entries')]",
-				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_Master_Pipeline')]"
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT330_GJ_AX12_Inventory_Master')]",
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT332_GJ_AX3_Inventory_Master')]"
 			]
 		},
 		{
@@ -711982,6 +715051,47 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT601_DAT601_Infor_Cube_to_RDB')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_Weekly_DAT644_DainUkIrl')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT614_DAT644_Dain_UkIrl_DTC",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 1,
+						"startTime": "2025-01-03T10:05:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								4
+							],
+							"weekDays": [
+								"Sunday"
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT644_Dain_UkIrl_DTC')]"
 			]
 		},
 		{
