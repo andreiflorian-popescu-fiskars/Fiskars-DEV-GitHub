@@ -1,0 +1,84 @@
+{
+	"name": "INT199_DAT314_GJ_AX2012_WorkerDetails",
+	"properties": {
+		"activities": [
+			{
+				"name": "dbo_SALESID",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlServerSource",
+						"sqlReaderQuery": "select ST.SALESID as SalesID\n,ST.WORKERSALESRESPONSIBLE as WorkerSalesResponsible \n,REPLACE(CONCAT(DPN.FIRSTNAME, ' ', DPN.MIDDLENAME, ' ', DPN.LASTNAME),' ', ' ') AS EmployeeName\n,ISNULL(HCW.PERSONNELNUMBER, 'None') AS EmployeeNumber\n,HCW.PERSON as Person\nFROM dbo.SALESTABLE ST\n\tLEFT JOIN dbo.HCMWORKER AS HCW\n\t\tON ST.WORKERSALESRESPONSIBLE= HCW.PERSON\n\n\tLEFT JOIN \n\t(\n\t  SELECT\n\t\tROW_NUMBER() OVER (PARTITION BY PERSON ORDER BY VALIDFROM DESC) AS 'row_id',\n\t\tPERSON,\n\t\tFIRSTNAME,\n\t\tMIDDLENAME,\n\t\tLASTNAME\n\t  FROM dbo.DIRPERSONNAME\n\t) AS DPN\n\t\t   ON DPN.PERSON = HCW.PERSON AND DPN.row_id = 1",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"allowCopyCommand": true,
+						"tableOption": "autoCreate",
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_STAGE_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT314_HCMWORKER",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT314_WorkerDetails",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "backup STG and copy to RAW",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "dbo_SALESID",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg_gj].[usp_load_DAT314_INVENTTABLE]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "INT199/BPM"
+		},
+		"annotations": []
+	}
+}
