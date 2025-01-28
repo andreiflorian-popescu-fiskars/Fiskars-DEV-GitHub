@@ -13,6 +13,1060 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_Historical')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "List files in VITA history folder",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT267_Historical_Folder",
+								"type": "DatasetReference",
+								"parameters": {
+									"subfolder": "VITA"
+								}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Execute notebooks VITA",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "List files in VITA history folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('List files in VITA history folder').output.childItems",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Price Shape History Notebook",
+									"type": "DatabricksNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT157/INT157_PriceShape_Historical",
+										"baseParameters": {
+											"inputfilepath": {
+												"value": "@concat('DAT267/historical/VITA/',item()['name'])",
+												"type": "Expression"
+											},
+											"outputfilepath": "DAT267/historicaloutput/VITA",
+											"filter_start_date": "#",
+											"filter_end_date": "2022-06-15"
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Execute notebooks other unloaded data",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "List files in other_missing_data history folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('List files in other_missing_data history folder').output.childItems",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Price Shape History Notebook other_missing_data",
+									"type": "DatabricksNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT157/INT157_PriceShape_Historical",
+										"baseParameters": {
+											"inputfilepath": {
+												"value": "@concat('DAT267/historical/other_missing_data/',item()['name'])",
+												"type": "Expression"
+											},
+											"outputfilepath": "DAT267/historicaloutput/other_missing_data",
+											"filter_start_date": "#",
+											"filter_end_date": "#"
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "List files in other_missing_data history folder",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "Execute notebooks VITA",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT267_Historical_Folder",
+								"type": "DatasetReference",
+								"parameters": {
+									"subfolder": "other_missing_data"
+								}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "DL to stg VITA",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Truncate Staging table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ParquetSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFolderPath": "DAT267/historicaloutput/VITA",
+									"wildcardFileName": "*",
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "0039e1d7-2a10-4156-9083-84e42fd46542"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "image_link",
+											"type": "String"
+										},
+										"sink": {
+											"name": "image_link",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "filename",
+											"type": "String"
+										},
+										"sink": {
+											"name": "filename",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Hierarchy_L1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Hierarchy_L1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Hierarchy_L2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Hierarchy_L2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Old_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Old_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "domain",
+											"type": "String"
+										},
+										"sink": {
+											"name": "domain",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "median",
+											"type": "String"
+										},
+										"sink": {
+											"name": "median",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SAP/JDE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SAP/JDE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "gid",
+											"type": "String"
+										},
+										"sink": {
+											"name": "gid",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "average",
+											"type": "String"
+										},
+										"sink": {
+											"name": "average",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Short_code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Short_code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "custom_label_0",
+											"type": "String"
+										},
+										"sink": {
+											"name": "custom_label_0",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "clear_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "clear_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "c_availability",
+											"type": "String"
+										},
+										"sink": {
+											"name": "c_availability",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ID_big",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID_big",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "link",
+											"type": "String"
+										},
+										"sink": {
+											"name": "link",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "last_rescrape",
+											"type": "String"
+										},
+										"sink": {
+											"name": "last_rescrape",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "date_is_last_rescrape",
+											"type": "String"
+										},
+										"sink": {
+											"name": "date_is_last_rescrape",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "item_group_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "item_group_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "c_clear_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "c_clear_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "mpn",
+											"type": "String"
+										},
+										"sink": {
+											"name": "mpn",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "gtin",
+											"type": "String"
+										},
+										"sink": {
+											"name": "gtin",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "availability",
+											"type": "String"
+										},
+										"sink": {
+											"name": "availability",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Line_1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Line_1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "title",
+											"type": "String"
+										},
+										"sink": {
+											"name": "title",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "extra_data",
+											"type": "String"
+										},
+										"sink": {
+											"name": "extra_data",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "normal_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "normal_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "load_date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "load_date",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT267_Price_Shape_History_Unpivoted",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT267_Priceshape",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "stg to raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DL to stg VITA",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "DL to stg  other_missing_data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "stg_consumer.usp_load_DAT267_Priceshape_scrapingdata_stg_to_raw"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DL to stg  other_missing_data",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Truncate Staging table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ParquetSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFolderPath": "DAT267/historicaloutput/other_missing_data",
+									"wildcardFileName": "*",
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "0039e1d7-2a10-4156-9083-84e42fd46542"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "image_link",
+											"type": "String"
+										},
+										"sink": {
+											"name": "image_link",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "filename",
+											"type": "String"
+										},
+										"sink": {
+											"name": "filename",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Hierarchy_L1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Hierarchy_L1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Hierarchy_L2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Hierarchy_L2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Old_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Old_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "domain",
+											"type": "String"
+										},
+										"sink": {
+											"name": "domain",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "median",
+											"type": "String"
+										},
+										"sink": {
+											"name": "median",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SAP/JDE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SAP/JDE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "gid",
+											"type": "String"
+										},
+										"sink": {
+											"name": "gid",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "average",
+											"type": "String"
+										},
+										"sink": {
+											"name": "average",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Short_code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Short_code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "custom_label_0",
+											"type": "String"
+										},
+										"sink": {
+											"name": "custom_label_0",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "clear_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "clear_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "c_availability",
+											"type": "String"
+										},
+										"sink": {
+											"name": "c_availability",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ID_big",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID_big",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "link",
+											"type": "String"
+										},
+										"sink": {
+											"name": "link",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "description",
+											"type": "String"
+										},
+										"sink": {
+											"name": "description",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "last_rescrape",
+											"type": "String"
+										},
+										"sink": {
+											"name": "last_rescrape",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "date_is_last_rescrape",
+											"type": "String"
+										},
+										"sink": {
+											"name": "date_is_last_rescrape",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "item_group_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "item_group_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "c_clear_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "c_clear_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "mpn",
+											"type": "String"
+										},
+										"sink": {
+											"name": "mpn",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "gtin",
+											"type": "String"
+										},
+										"sink": {
+											"name": "gtin",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "availability",
+											"type": "String"
+										},
+										"sink": {
+											"name": "availability",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_Line_1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_Line_1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "title",
+											"type": "String"
+										},
+										"sink": {
+											"name": "title",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "extra_data",
+											"type": "String"
+										},
+										"sink": {
+											"name": "extra_data",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "normal_price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "normal_price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "load_date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "load_date",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT267_Price_Shape_History_Unpivoted",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT267_Priceshape",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Truncate Staging table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Execute notebooks other unloaded data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_TruncateTable]",
+							"storedProcedureParameters": {
+								"SchemaName": {
+									"value": "stg_consumer",
+									"type": "String"
+								},
+								"TableName": {
+									"value": "DAT267_Priceshape_scrapingdata",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT157/History"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_LoadFilenamesMappingTable')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -16117,936 +17171,6 @@
 				},
 				"folder": {
 					"name": "INT168"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT171_DAT274_BingAds_DL_STG_AdPerformanceReport_FP')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "DL to STG",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Truncate Staging Table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"wildcardFileName": "*",
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "copyactivity-logs"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "AbsoluteTopImpressionRatePercent",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AbsoluteTopImpressionRatePercent",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AccountId",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AccountId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AccountName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AccountName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AccountNumber",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AccountNumber",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AccountStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AccountStatus",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdDescription",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdDescription",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdDescription2",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdDescription2",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdDistribution",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdDistribution",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdGroupId",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdGroupId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdGroupName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdGroupName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdGroupStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdGroupStatus",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdId",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdLabels",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdLabels",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdStatus",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdTitle",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdTitle",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AdType",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AdType",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AllConversionRate",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AllConversionRate",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AllConversions",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AllConversions",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AllConversionsQualified",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AllConversionsQualified",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AllCostPerConversion",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AllCostPerConversion",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AllReturnOnAdSpend",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AllReturnOnAdSpend",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AllRevenue",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AllRevenue",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AllRevenuePerConversion",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AllRevenuePerConversion",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Assists",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Assists",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AverageCpc",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AverageCpc",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AverageCpm",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AverageCpm",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "AveragePosition",
-											"type": "String"
-										},
-										"sink": {
-											"name": "AveragePosition",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BaseCampaignId",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BaseCampaignId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BidMatchType",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BidMatchType",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BusinessName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BusinessName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CampaignId",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CampaignId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CampaignName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CampaignName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CampaignStatus",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CampaignStatus",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CampaignType",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CampaignType",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Clicks",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Clicks",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ConversionRate",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ConversionRate",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Conversions",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Conversions",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ConversionsQualified",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ConversionsQualified",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CostPerAssist",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CostPerAssist",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CostPerConversion",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CostPerConversion",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Ctr",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Ctr",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CurrencyCode",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CurrencyCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CustomerId",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CustomerId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CustomerName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CustomerName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CustomParameters",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CustomParameters",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DeliveredMatchType",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DeliveredMatchType",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DestinationUrl",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DestinationUrl",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DeviceOS",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DeviceOS",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DeviceType",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DeviceType",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "DisplayUrl",
-											"type": "String"
-										},
-										"sink": {
-											"name": "DisplayUrl",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FinalAppUrl",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FinalAppUrl",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FinalMobileUrl",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FinalMobileUrl",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FinalUrl",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FinalUrl",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FinalUrlSuffix",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FinalUrlSuffix",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Goal",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Goal",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GoalType",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GoalType",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Headline",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Headline",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Impressions",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Impressions",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Language",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Language",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LongHeadline",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LongHeadline",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Network",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Network",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Path1",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Path1",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Path2",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Path2",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ReturnOnAdSpend",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ReturnOnAdSpend",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Revenue",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Revenue",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "RevenuePerAssist",
-											"type": "String"
-										},
-										"sink": {
-											"name": "RevenuePerAssist",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "RevenuePerConversion",
-											"type": "String"
-										},
-										"sink": {
-											"name": "RevenuePerConversion",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Spend",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Spend",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TimePeriod",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TimePeriod",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TitlePart1",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TitlePart1",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TitlePart2",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TitlePart2",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TitlePart3",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TitlePart3",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TopImpressionRatePercent",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TopImpressionRatePercent",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TopVsOther",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TopVsOther",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TrackingTemplate",
-											"type": "String"
-										},
-										"sink": {
-											"name": "TrackingTemplate",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ViewThroughConversions",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ViewThroughConversions",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ViewThroughConversionsQualified",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ViewThroughConversionsQualified",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT274_BingAds_Report",
-								"type": "DatasetReference",
-								"parameters": {
-									"load_year": {
-										"value": "@pipeline().parameters.load_year",
-										"type": "Expression"
-									},
-									"load_month": {
-										"value": "@pipeline().parameters.load_month",
-										"type": "Expression"
-									},
-									"load_day": {
-										"value": "@pipeline().parameters.load_day",
-										"type": "Expression"
-									},
-									"report_name": {
-										"value": "@variables('report_name')",
-										"type": "Expression"
-									}
-								}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT274_BingAds_Report",
-								"type": "DatasetReference",
-								"parameters": {
-									"report_name": {
-										"value": "@variables('report_name')",
-										"type": "Expression"
-									}
-								}
-							}
-						]
-					},
-					{
-						"name": "Truncate Staging Table",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_TruncateTable]",
-							"storedProcedureParameters": {
-								"SchemaName": {
-									"value": "stg_bing_ads",
-									"type": "String"
-								},
-								"TableName": {
-									"value": {
-										"value": "@concat('DAT274_BingAds_', variables('report_name'))",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"load_year": {
-						"type": "string"
-					},
-					"load_month": {
-						"type": "string"
-					},
-					"load_day": {
-						"type": "string"
-					}
-				},
-				"variables": {
-					"report_name": {
-						"type": "String",
-						"defaultValue": "AdPerformanceReport"
-					}
-				},
-				"folder": {
-					"name": "INT171/Full Pipeline"
 				},
 				"annotations": []
 			},

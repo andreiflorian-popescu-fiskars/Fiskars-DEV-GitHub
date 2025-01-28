@@ -668,7 +668,7 @@
 							"headers": {},
 							"url": "https://prod-32.northeurope.logic.azure.com:443/workflows/0de42826bbc9446b9b921f2336999e73/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=4xL3hlgu4IvAZxezsIptCRxT1i1E8sss4ZWOz7yqH_o",
 							"body": {
-								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"campaign_name\": \"@{pipeline().parameters.campaign_name}\",\n\"market\": \"@{pipeline().parameters.market}\",\n\"error\": \"ML pipeline failed.\",\n\n}",
+								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"@{pipeline().parameters.campaign_name}\",\n\"market\": \"@{pipeline().parameters.market}\",\n\"status\": \"Failed\"\n\"message\": \"ML pipeline failed.Check ADF/AML pipeline.\",\n}\n",
 								"type": "Expression"
 							}
 						}
@@ -728,6 +728,145 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/INT149_DAT7004_FEATURES')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Iterate over markets",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@pipeline().parameters.markets",
+								"type": "Expression"
+							},
+							"batchCount": 3,
+							"activities": [
+								{
+									"name": "Demand history and Features pipeline",
+									"type": "AzureMLExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"experimentName": {
+											"value": "@replace(concat(if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev')),'_','features_',item(),'_', utcNow('yyyyMMdd')),' ','_')",
+											"type": "Expression"
+										},
+										"mlPipelineParameters": {
+											"market": {
+												"value": "@item()",
+												"type": "Expression"
+											}
+										},
+										"mlExecutionType": "pipeline",
+										"mlPipelineEndpointId": "30c0814c-cb40-4575-af14-38b6b59439d7"
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_AML_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notify about success",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Iterate over markets",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-32.northeurope.logic.azure.com:443/workflows/0de42826bbc9446b9b921f2336999e73/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=4xL3hlgu4IvAZxezsIptCRxT1i1E8sss4ZWOz7yqH_o",
+							"body": {
+								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"Features & Demand history\",\n\"market\": \"@{pipeline().parameters.markets}\",\n\"status\": \"Completed\"\n\"message\": \"Features pipeline finished successfully.\",\n}",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Notify about failure",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Iterate over markets",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-32.northeurope.logic.azure.com:443/workflows/0de42826bbc9446b9b921f2336999e73/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=4xL3hlgu4IvAZxezsIptCRxT1i1E8sss4ZWOz7yqH_o",
+							"body": {
+								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"Features & Demand history\",\n\"market\": \"@{pipeline().parameters.markets}\",\n\"status\": \"Failed\"\n\"message\": \"Featrures pipeline failed for a market. Check ADF/AML pipelines.\",\n}",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"markets": {
+						"type": "array",
+						"defaultValue": [
+							"FI",
+							"SE",
+							"CE",
+							"GB",
+							"INT"
+						]
+					},
+					"recipient": {
+						"type": "string",
+						"defaultValue": "ext-salih.boutadghart@fiskars.com"
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7004"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_AML_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT129_sap_ecc_MARA_SAP_to_DL')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -748,52 +887,6 @@
 						"typeProperties": {
 							"packageLocation": {
 								"packagePath": "SAP ECC Aecorsoft/SAP ECC Aecorsoft/MARA.dtsx",
-								"type": "SSISDB"
-							},
-							"environmentPath": "./SAP",
-							"connectVia": {
-								"referenceName": "SSIS-IR",
-								"type": "IntegrationRuntimeReference"
-							},
-							"loggingLevel": "Basic",
-							"projectConnectionManagers": {},
-							"packageConnectionManagers": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT109/DAT129 MG Material"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/integrationRuntimes/SSIS-IR')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT129_sap_ecc_MARC_SAP_to_DL')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "source to DL",
-						"type": "ExecuteSSISPackage",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 60,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"packageLocation": {
-								"packagePath": "SAP ECC Aecorsoft/SAP ECC Aecorsoft/MARC.dtsx",
 								"type": "SSISDB"
 							},
 							"environmentPath": "./SAP",
