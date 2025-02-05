@@ -352,6 +352,20 @@
 			"type": "string",
 			"defaultValue": "FISKARS\\2cognos"
 		},
+		"TRG_DAT7004_FEATURES_bi-Weekly_properties_INT149_DAT7004_FEATURES_parameters_markets": {
+			"type": "array",
+			"defaultValue": [
+				"FI",
+				"SE",
+				"CE",
+				"GB",
+				"INT"
+			]
+		},
+		"TRG_DAT7004_FEATURES_bi-Weekly_properties_INT149_DAT7004_FEATURES_parameters_recipient": {
+			"type": "string",
+			"defaultValue": "ext-salih.boutadghart@fiskars.com"
+		},
 		"TRG_EET0300_INT203_Vemcount_properties_PIPE_INT203_DAT319_Vemcount_Footfall_parameters_num_days": {
 			"type": "int",
 			"defaultValue": 3
@@ -7608,7 +7622,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -11768,7 +11782,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.00:05:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -13578,7 +13592,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.00:05:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -120923,7 +120937,7 @@
 									}
 								}
 							],
-							"timeout": "0.00:20:00"
+							"timeout": "0.00:35:00"
 						}
 					},
 					{
@@ -334845,7 +334859,7 @@
 						],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 2,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -389315,6 +389329,51 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "If Condition1",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Stage to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.do_tableau_refresh, 1)",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "TriggerTableauOnlineRefresh",
+									"type": "DatabricksNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+										"baseParameters": {
+											"name": "v_DAT319_Vemcount_Footfall",
+											"project_name": "Certified Data Sources"
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
 					}
 				],
 				"policy": {
@@ -389328,6 +389387,10 @@
 					"end_date": {
 						"type": "string",
 						"defaultValue": "####-##-##"
+					},
+					"do_tableau_refresh": {
+						"type": "int",
+						"defaultValue": 1
 					}
 				},
 				"variables": {
@@ -389402,7 +389465,8 @@
 											"end_date": {
 												"value": "@formatDateTime(addDays(variables('last_end_date'), mul(mul(item(),pipeline().parameters.days_per_load),-1)),'yyyy-MM-dd')",
 												"type": "Expression"
-											}
+											},
+											"do_tableau_refresh": 0
 										}
 									}
 								}
@@ -389449,6 +389513,37 @@
 								"type": "Expression"
 							}
 						}
+					},
+					{
+						"name": "TriggerTableauOnlineRefresh",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "End dates generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+							"baseParameters": {
+								"name": "v_DAT319_Vemcount_Footfall",
+								"project_name": "Certified Data Sources"
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"policy": {
@@ -389485,6 +389580,7 @@
 				"annotations": []
 			},
 			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT203_DAT319_Vemcount_Footfall')]"
 			]
 		},
@@ -714646,6 +714742,50 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT641_Redant_FirstReceipt')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_DAT7004_FEATURES_bi-Weekly')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "INT149_DAT7004_FEATURES",
+							"type": "PipelineReference"
+						},
+						"parameters": {
+							"markets": "[parameters('TRG_DAT7004_FEATURES_bi-Weekly_properties_INT149_DAT7004_FEATURES_parameters_markets')]",
+							"recipient": "[parameters('TRG_DAT7004_FEATURES_bi-Weekly_properties_INT149_DAT7004_FEATURES_parameters_recipient')]"
+						}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 2,
+						"startTime": "2025-01-30T13:03:00",
+						"timeZone": "FLE Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								0
+							],
+							"weekDays": [
+								"Saturday"
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/INT149_DAT7004_FEATURES')]"
 			]
 		},
 		{
