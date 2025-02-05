@@ -13,6 +13,277 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_InitialLoadAdsInsights')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_InitialLoadAdsInsights",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG metrics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"number_of_insights_run_partitions": 10
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/Fluid Budgeting/initial_load_fluid_budgeting"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_MKT')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1854,7 +2125,8 @@
 											"end_date": {
 												"value": "@formatDateTime(addDays(variables('last_end_date'), mul(mul(item(),pipeline().parameters.days_per_load),-1)),'yyyy-MM-dd')",
 												"type": "Expression"
-											}
+											},
+											"do_tableau_refresh": 0
 										}
 									}
 								}
@@ -1900,6 +2172,37 @@
 								"value": "@if(equals(pipeline().parameters.end_date, '####-##-##'),formatDateTime(addDays(utcNow(), -1),'yyyy-MM-dd'),pipeline().parameters.end_date)",
 								"type": "Expression"
 							}
+						}
+					},
+					{
+						"name": "TriggerTableauOnlineRefresh",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "End dates generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+							"baseParameters": {
+								"name": "v_DAT319_Vemcount_Footfall",
+								"project_name": "Certified Data Sources"
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
 						}
 					}
 				],
@@ -5069,141 +5372,6 @@
 				},
 				"folder": {
 					"name": "INT605"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT609_DAT654_SAP_Open_Orders')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Uninvoiced Orders",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT654_SAP_Uninvoiced]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "SAP Open Orders",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Uninvoiced Orders",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT654_SAP_Open_Orders]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "TriggerTableauOnlineRefresh",
-						"type": "DatabricksNotebook",
-						"dependsOn": [
-							{
-								"activity": "SAP Open Orders",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-							"baseParameters": {
-								"name": {
-									"value": "@pipeline().parameters.name",
-									"type": "Expression"
-								},
-								"project_name": {
-									"value": "@pipeline().parameters.project_name",
-									"type": "Expression"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_DATABRICKS_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "SAP Open Orders",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"name": {
-						"type": "string",
-						"defaultValue": "DAT654_SAP_Open_Orders"
-					},
-					"project_name": {
-						"type": "string",
-						"defaultValue": "Certified Data Sources"
-					}
-				},
-				"folder": {
-					"name": "INT609"
 				},
 				"annotations": []
 			},

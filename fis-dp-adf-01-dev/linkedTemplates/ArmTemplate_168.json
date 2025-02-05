@@ -13,6 +13,187 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT190_DAT305_SAP_Sales_BOMs')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SOURCE TO STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Extract_data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFileName": {
+										"value": "@activity('Extract_data').output.runOutput",
+										"type": "Expression"
+									},
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_sap_ecc].[DAT305_SAP_Sales_BOMs];",
+								"writeBehavior": "Insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT305_SAP_Sales_BOMs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT305_SAP_Sales_BOMs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG TO RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SOURCE TO STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_ecc].[usp_load_DAT305_SAP_Sales_BOMs_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Extract_data",
+						"description": "Extract data from source and save to file\n\nNotebook paths newly created file name to copyactivity",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT190/BoM_Sales"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Delete Old Files",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "STG TO RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "DST_DAT305_Delete_old",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"modifiedDatetimeEnd": {
+									"value": "@adddays(utcnow(),-3)",
+									"type": "Expression"
+								},
+								"wildcardFileName": "*.csv",
+								"enablePartitionDiscovery": false
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"filenames": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "INT190"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT195_DAT301_SCT_Fact_Inventory')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -2522,6 +2703,51 @@
 								"parameters": {}
 							}
 						]
+					},
+					{
+						"name": "If Condition1",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Stage to Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.do_tableau_refresh, 1)",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "TriggerTableauOnlineRefresh",
+									"type": "DatabricksNotebook",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+										"baseParameters": {
+											"name": "v_DAT319_Vemcount_Footfall",
+											"project_name": "Certified Data Sources"
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
 					}
 				],
 				"policy": {
@@ -2535,6 +2761,10 @@
 					"end_date": {
 						"type": "string",
 						"defaultValue": "####-##-##"
+					},
+					"do_tableau_refresh": {
+						"type": "int",
+						"defaultValue": 1
 					}
 				},
 				"variables": {
@@ -7343,241 +7573,6 @@
 				},
 				"variables": {
 					"vCustLCSP": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT611/DAT178"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT178_ETLWork_ItemXRef_01')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "loads table [forAzure].[POS_ItemXRef_Azure] from Madison server\n",
-				"activities": [
-					{
-						"name": "Copy data from ItemXRef table",
-						"description": "[forAzure].[POS_ItemXRef_Azure]\n",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table \n[stg_pos].[DAT178_BIDATA_POS_ItemXRef_Azure]\n\n\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Parent_No",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Parent_No",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "RIN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "RIN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FIN",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FIN",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "FROM_EFFECTIVE_DT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "FROM_EFFECTIVE_DT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "EXPIRES_DT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "EXPIRES_DT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "BusArea",
-											"type": "String"
-										},
-										"sink": {
-											"name": "BusArea",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT178_ETLWork_POS_ItemXRef_Azure",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT178_ETLWork_POS_ItemXRef_Azure_01",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "ItemXRef processing",
-						"description": "populated Dim ItemXRef table:\n\n[pos].[DAT637_POS_DimItemXRef_01]",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Set variable vItemXRefSP",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.1:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": {
-								"value": "@variables('vXRefSP')",
-								"type": "Expression"
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "read dynamic control table - ItemXRef",
-						"description": "reads 'ItemXRef' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "Copy data from ItemXRef table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'ItemXRef'\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vItemXRefSP",
-						"description": "Grab Item SP name value",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - ItemXRef",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vXRefSP",
-							"value": {
-								"value": "@activity('read dynamic control table - ItemXRef').output.firstRow.Str09",
-								"type": "Expression"
-							}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vXRefSP": {
 						"type": "String"
 					}
 				},
