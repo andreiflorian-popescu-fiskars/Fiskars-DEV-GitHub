@@ -7771,7 +7771,7 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_AX2012_BPM_Dimensions')]",
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_AX2012_BPM_Master_Pipeline')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -8038,13 +8038,47 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Execute FactSales",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Create Table DimCustomer from View",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT314_GJ_AX12_FactSales_yearlyload",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Year": {
+									"value": "@pipeline().parameters.Year",
+									"type": "Expression"
+								}
+							}
+						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {}
 				},
+				"parameters": {
+					"Year": {
+						"type": "int"
+					}
+				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/YearlyHistoricalLoad"
 				},
 				"annotations": []
 			},
@@ -8058,11 +8092,12 @@
 				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_INVENTITEMBARCODE')]",
 				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_INVENTITEMGROUP')]",
 				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_Masterdata_DataAreaID')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_AX12_FactSales_yearlyload')]"
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_AX2012_BPM_Master_Pipeline')]",
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_AX2012_BPM_Master_Pipeline_Monthly')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -8468,7 +8503,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -8500,7 +8535,7 @@
 						"typeProperties": {
 							"source": {
 								"type": "SqlServerSource",
-								"sqlReaderQuery": "\n\tSELECT \n\t\t CAST(CIT.INVOICEDATE AS DATE) AS InvoiceDate\n\t\t,CIT.SALESID as SalesID\n        ,CIT.ITEMID as ItemID\n\t\t,CAST(RTRIM(LTRIM(CIJ.INVOICEACCOUNT)) AS NVARCHAR(100)) AS InvoiceCustomerNoAX12\n\t\t,LOWER(CAST(CIT.DATAAREAID     AS NVARCHAR(10))) AS CompanyAX12\n\t\t,CAST(CIT.CURRENCYCODE   AS NVARCHAR(20)) as TransactionCurrencyCode\n\t\t,CAST(N'AX2012HQ' AS NVARCHAR(10)) as SalesOrigin\n\t\t,LOWER(CAST(DAVI.DISPLAYVALUE  AS NVARCHAR(50))) as DepartmentAX12\n\t\t,CAST(RTRIM(LTRIM(CIT.INVOICEID)) AS NVARCHAR(20)) as InvoiceID\n\t\t,CAST('ACT' AS nvarchar (40)) as VersionID\n\t\t,CAST(UPPER(RTRIM(LTRIM(CIJ.CUSTGROUP))) AS NVARCHAR(20))  as SalesType\n\t\t,CIT.LINEAMOUNTMST as m_sales_turnover\n\t\t,CIT.QTY as m_sales_quantity\t\t\t\t\t\t\t\n\t\t,CIT.LINEAMOUNTMST + CIT.SUMLINEDISCMST as m_sales_gross_turnover\n\t\t,CIT.SUMLINEDISCMST as m_sales_line_sum_discount\n\t\t--,ISNULL(FSC_V.m_stdcost_LC, FSC_NV.m_stdcost_LC) * CIT.QTY AS m_sales_stdcostsum_LC\n       \n\tFROM dbo.CUSTINVOICETRANS CIT\n\n\tLEFT JOIN dbo.CUSTINVOICEJOUR CIJ\n\t\tON      CIJ.INVOICEID\t\t\t= CIT.INVOICEID \n\t\t\tAND CIJ.DATAAREAID\t\t\t= CIT.DATAAREAID\n\t\t\tAND CIJ.SALESID\t\t\t\t= CIT.SALESID\n\t\t\tAND CIJ.INVOICEDATE\t\t\t= CIT.INVOICEDATE\n\t\t\tAND CIJ.NUMBERSEQUENCEGROUP = CIT.NUMBERSEQUENCEGROUP\n\n\tLEFT JOIN  dbo.DIMENSIONATTRIBUTEVALUESETITEM  AS DAVI \n\t\tON\t\tDAVI.DIMENSIONATTRIBUTEVALUESET= CIT.DEFAULTDIMENSION \n\n\tINNER JOIN dbo.DIMENSIONATTRIBUTEVALUE DAV \n\t\tON\t\tDAV.RECID = DAVI.DIMENSIONATTRIBUTEVALUE \n\n\tINNER JOIN dbo.DIMENSIONATTRIBUTE DA \n\t\tON\t\tDA.RECID = DAV.DIMENSIONATTRIBUTE \n\t\t\tAND DA.[NAME] = 'Department' \t\t\t\n\n\tWHERE \n\t\tCIJ.REFNUM = 0  --  Refnum = 0 are only saleslines (refnum = 2 are customerlines) \n\t\tAND CIT.INVOICEDATE >= '2016-05-01' -- date filter due to junkrecords before 01-05-2016 Agreed with Jan (JSK) on 12-06-2018\nAND CIT.INVOICEDATE >= DATEFROMPARTS(2023, 1, 1)\nAND CIT.INVOICEDATE <= DATEFROMPARTS(2023, 12, 31)",
+								"sqlReaderQuery": "SELECT \n     CAST(CIT.INVOICEDATE AS DATE) AS InvoiceDate\n    ,CIT.SALESID as SalesID\n    ,CIT.ITEMID as ItemID\n    ,CAST(RTRIM(LTRIM(CIJ.INVOICEACCOUNT)) AS NVARCHAR(100)) AS InvoiceCustomerNoAX12\n    ,LOWER(CAST(CIT.DATAAREAID AS NVARCHAR(10))) AS CompanyAX12\n    ,CAST(CIT.CURRENCYCODE AS NVARCHAR(20)) as TransactionCurrencyCode\n    ,CAST(N'AX2012HQ' AS NVARCHAR(10)) as SalesOrigin\n    ,LOWER(CAST(DAVI.DISPLAYVALUE AS NVARCHAR(50))) as DepartmentAX12\n    ,CAST(RTRIM(LTRIM(CIT.INVOICEID)) AS NVARCHAR(20)) as InvoiceID\n    ,CAST('ACT' AS nvarchar (40)) as VersionID\n    ,CAST(UPPER(RTRIM(LTRIM(CIJ.CUSTGROUP))) AS NVARCHAR(20)) as SalesType\n    ,CIT.LINEAMOUNTMST as m_sales_turnover\n    ,CIT.QTY as m_sales_quantity                            \n    ,CIT.LINEAMOUNTMST + CIT.SUMLINEDISCMST as m_sales_gross_turnover\n    ,CIT.SUMLINEDISCMST as m_sales_line_sum_discount\nFROM dbo.CUSTINVOICETRANS CIT\nLEFT JOIN dbo.CUSTINVOICEJOUR CIJ\n    ON CIJ.INVOICEID = CIT.INVOICEID \n    AND CIJ.DATAAREAID = CIT.DATAAREAID\n    AND CIJ.SALESID = CIT.SALESID\n    AND CIJ.INVOICEDATE = CIT.INVOICEDATE\n    AND CIJ.NUMBERSEQUENCEGROUP = CIT.NUMBERSEQUENCEGROUP\nLEFT JOIN dbo.DIMENSIONATTRIBUTEVALUESETITEM AS DAVI \n    ON DAVI.DIMENSIONATTRIBUTEVALUESET = CIT.DEFAULTDIMENSION \nINNER JOIN dbo.DIMENSIONATTRIBUTEVALUE DAV \n    ON DAV.RECID = DAVI.DIMENSIONATTRIBUTEVALUE \nINNER JOIN dbo.DIMENSIONATTRIBUTE DA \n    ON DA.RECID = DAV.DIMENSIONATTRIBUTE \n    AND DA.[NAME] = 'Department'             \nWHERE \n    CIJ.REFNUM = 0  -- Only sales lines\n    AND CIT.INVOICEDATE >= DATEADD(MONTH, -1, DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1))  \n    AND CIT.INVOICEDATE <= GETDATE();  -- Get data up to today\n",
 								"queryTimeout": "02:00:00",
 								"partitionOption": "None"
 							},
@@ -8565,7 +8600,7 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"storedProcedureName": "[[stg_gj].[usp_load_DAT314_AX12_FactSales]"
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT314_AX12_FactSales_Monthly]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
@@ -8595,6 +8630,150 @@
 				},
 				"folder": {
 					"name": "INT199/BPM"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT314_CUSTINVOICETRANS')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT314_GJ_AX12_FactSales')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_AX2012_WorkerDetails')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_GJ_AX12_FactSales_yearlyload')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX12 Fact Sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": {
+									"value": "SELECT \n     CAST(CIT.INVOICEDATE AS DATE) AS InvoiceDate\n    ,CIT.SALESID as SalesID\n    ,CIT.ITEMID as ItemID\n    ,CAST(RTRIM(LTRIM(CIJ.INVOICEACCOUNT)) AS NVARCHAR(100)) AS InvoiceCustomerNoAX12\n    ,LOWER(CAST(CIT.DATAAREAID AS NVARCHAR(10))) AS CompanyAX12\n    ,CAST(CIT.CURRENCYCODE AS NVARCHAR(20)) as TransactionCurrencyCode\n    ,CAST(N'AX2012HQ' AS NVARCHAR(10)) as SalesOrigin\n    ,LOWER(CAST(DAVI.DISPLAYVALUE AS NVARCHAR(50))) as DepartmentAX12\n    ,CAST(RTRIM(LTRIM(CIT.INVOICEID)) AS NVARCHAR(20)) as InvoiceID\n    ,CAST('ACT' AS nvarchar (40)) as VersionID\n    ,CAST(UPPER(RTRIM(LTRIM(CIJ.CUSTGROUP))) AS NVARCHAR(20)) as SalesType\n    ,CIT.LINEAMOUNTMST as m_sales_turnover\n    ,CIT.QTY as m_sales_quantity                            \n    ,CIT.LINEAMOUNTMST + CIT.SUMLINEDISCMST as m_sales_gross_turnover\n    ,CIT.SUMLINEDISCMST as m_sales_line_sum_discount\nFROM dbo.CUSTINVOICETRANS CIT\nLEFT JOIN dbo.CUSTINVOICEJOUR CIJ\n    ON CIJ.INVOICEID = CIT.INVOICEID \n    AND CIJ.DATAAREAID = CIT.DATAAREAID\n    AND CIJ.SALESID = CIT.SALESID\n    AND CIJ.INVOICEDATE = CIT.INVOICEDATE\n    AND CIJ.NUMBERSEQUENCEGROUP = CIT.NUMBERSEQUENCEGROUP\nLEFT JOIN dbo.DIMENSIONATTRIBUTEVALUESETITEM AS DAVI \n    ON DAVI.DIMENSIONATTRIBUTEVALUESET = CIT.DEFAULTDIMENSION \nINNER JOIN dbo.DIMENSIONATTRIBUTEVALUE DAV \n    ON DAV.RECID = DAVI.DIMENSIONATTRIBUTEVALUE \nINNER JOIN dbo.DIMENSIONATTRIBUTE DA \n    ON DA.RECID = DAV.DIMENSIONATTRIBUTE \n    AND DA.[NAME] = 'Department'             \nWHERE \n    CIJ.REFNUM = 0  -- Only sales lines\n    AND CIT.INVOICEDATE >= DATEFROMPARTS(@{pipeline().parameters.Year}, 1, 1)  \n    AND CIT.INVOICEDATE <= DATEFROMPARTS(@{pipeline().parameters.Year}, 12, 31)\n",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT314_AX12_FactSales]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"tableOption": "autoCreate",
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_CUSTINVOICETRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_GJ_AX12_FactSales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Execute Worker Details",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "AX12 Fact Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT314_AX12_FactSales]",
+							"storedProcedureParameters": {
+								"Year": {
+									"value": {
+										"value": "@pipeline().parameters.Year",
+										"type": "Expression"
+									},
+									"type": "Int32"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Execute Worker Details",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT314_GJ_AX2012_WorkerDetails",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Year": {
+						"type": "int"
+					}
+				},
+				"folder": {
+					"name": "INT199/BPM/YearlyHistoricalLoad"
 				},
 				"annotations": []
 			},
@@ -9023,120 +9202,13 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT314_utility_AX2012HQ_ItemMapping')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT314_AX2012HQ_ItemMapping')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_GJ_AX2012HQ_factStdCost')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "utility_AX2012HQ_factStdCost_PERSISTED",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_gj].[DAT314_AX2012HQ_factStdCost]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT314_utility_AX2012HQ_factStdCost_PERSISTED",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT314_AX2012HQ_factStdCost",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "utility_AX2012HQ_factStdCost_PERSISTED",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gj].[usp_load_DAT314_AX2012HQ_factStdCost_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT199/BPM"
-				},
-				"annotations": []
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT314_utility_AX2012HQ_factStdCost_PERSISTED')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT314_AX2012HQ_factStdCost')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
@@ -9228,7 +9300,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -10671,7 +10743,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -10769,7 +10841,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -10868,7 +10940,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -10970,7 +11042,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -11072,7 +11144,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -11173,7 +11245,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -11274,7 +11346,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -11375,7 +11447,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -11476,7 +11548,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -11604,7 +11676,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -11711,7 +11783,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT199/BPM"
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -12219,7 +12291,12 @@
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
-							"parameters": {}
+							"parameters": {
+								"Year": {
+									"value": "@pipeline().parameters.Year",
+									"type": "Expression"
+								}
+							}
 						}
 					},
 					{
@@ -12236,11 +12313,16 @@
 								"type": "PipelineReference"
 							},
 							"waitOnCompletion": true,
-							"parameters": {}
+							"parameters": {
+								"Year": {
+									"value": "@pipeline().parameters.Year",
+									"type": "Expression"
+								}
+							}
 						}
 					},
 					{
-						"name": "Load_DAT321_GJ_FactSalesCombined",
+						"name": "Load DAT321_GJ_FactSalesCost_Yearly",
 						"type": "SqlServerStoredProcedure",
 						"dependsOn": [
 							{
@@ -12265,7 +12347,109 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"storedProcedureName": "[[gj].[usp_load_DAT321_GJ_FactSalesCombined]"
+							"storedProcedureName": "[[gj].[usp_load_DAT321_GJ_FactSalesCost_Yearly]",
+							"storedProcedureParameters": {
+								"Year": {
+									"value": {
+										"value": "@pipeline().parameters.Year",
+										"type": "Expression"
+									},
+									"type": "Int32"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Year": {
+						"type": "int"
+					}
+				},
+				"folder": {
+					"name": "INT199/BPM/YearlyHistoricalLoad"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_AX2012_BPM_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3_BPM_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT321_GJ_BPM_FullPipelineReloadMonthly')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX12 Monthly",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT314_AX2012_BPM_Master_Pipeline_Monthly",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "AX3 Monthly",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT200_DAT315_GJ_AX3_BPM_Master_Pipeline_Monthly",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Load_DAT321_GJ_FactSalesCombined",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "AX3 Monthly",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "AX12 Monthly",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gj].[usp_load_DAT321_GJ_FactSalesCost_Monthly]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
@@ -12282,8 +12466,8 @@
 				"annotations": []
 			},
 			"dependsOn": [
-				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_AX2012_BPM_Master_Pipeline')]",
-				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3_BPM_Master_Pipeline')]",
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_AX2012_BPM_Master_Pipeline_Monthly')]",
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3_BPM_Master_Pipeline_Monthly')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
 			]
 		},
@@ -12814,6 +12998,88 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT330_GJ_Inventory_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "US Inv Snapshot",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT \n    invsum.ITEMID,\n    invsum.PHYSICALINVENT,\n    invsum.POSTEDVALUE,\n    invsum.POSTEDQTY,\n    invdim.CREATEDDATETIME,\n    invdim.INVENTLOCATIONID,\n    invdim.INVENTDIMID,\n    invdim.WMSLOCATIONID\nFROM INVENTSUM AS invsum\nINNER JOIN INVENTDIM AS invdim \n    ON invsum.INVENTDIMID = invdim.INVENTDIMID\nWHERE invsum.INVENTDIMID LIKE '%GJUS%'\n  AND invdim.INVENTLOCATIONID in ('gusw02h', 'Gusw02k')\n  AND invdim.WMSLOCATIONID <> ' ';",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "INT199_DAT330_GJ_US_Inv_Snapshot",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_US_Inv_Snapshot_csv",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/INT199_DAT330_GJ_US_Inv_Snapshot')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT330_GJ_US_Inv_Snapshot_csv')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3GJP_DimItem')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -12904,7 +13170,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT200/BPM"
+					"name": "INT200/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -12936,7 +13202,7 @@
 						"typeProperties": {
 							"source": {
 								"type": "OracleSource",
-								"oracleReaderQuery": "SELECT \n    NVL(CAST(REPLACE(CIT.INVOICEDATE, CHR(2), '1900-01-01') AS DATE), TO_DATE('2000-01-01', 'YYYY-MM-DD')) AS InvoiceDate,\t\t\n    -- CASE WHEN IM.ITEMID IS NOT NULL THEN UPPER(IM.ITEMID) \n    -- ELSE NVL(CAST(REPLACE(UPPER(CIT.ITEMID), CHR(2), 'None') AS VARCHAR2(100)), 'None') END AS ItemID\n    NVL(CAST(REPLACE(UPPER(CIT.ITEMID), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS ItemID,\n    NVL(CAST(REPLACE(RTRIM(LTRIM(CIJ.INVOICEACCOUNT)), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS InvoiceCustomerNoAX12,\n    -- CASE WHEN LCM.CompanyIDAX12 IS NULL THEN LOWER(CAST(REPLACE(CIT.DATAAREAID, CHR(2), 'None') AS VARCHAR2(20))) \n    -- ELSE NVL(CAST(LOWER(LCM.CompanyIDAX12) AS VARCHAR2(20)), 'None') END AS CompanyAX12\n    LOWER(CAST(REPLACE(CIT.DATAAREAID, CHR(2), 'None') AS VARCHAR2(20))) AS DATAAREAID,\n    NVL(CAST(REPLACE(CIT.CURRENCYCODE, CHR(2), 'None') AS VARCHAR2(20)), 'None') AS TransactionCurrencyCode,                       \n    CAST('AX3HQ' AS VARCHAR2(10)) AS SalesOrigin,\n    -- CASE WHEN LDM.DepartmentIDAX12 IS NULL THEN LOWER(CAST(REPLACE(CIT.DIMENSION, CHR(2), 'None') AS VARCHAR2(50)))\n    -- ELSE NVL(CAST(LOWER(LDM.DepartmentIDAX12) AS VARCHAR2(20)), 'None') END AS DepartmentAX12\n    LOWER(CAST(REPLACE(CIT.DIMENSION, CHR(2), 'None') AS VARCHAR2(50))) AS DIMENSION,\n    CAST(RTRIM(LTRIM(CIT.INVOICEID)) AS VARCHAR2(20)) AS InvoiceID,\n    CAST('ACT' AS VARCHAR2(40)) AS VersionID,\n    NVL(CAST(REPLACE(RTRIM(LTRIM(UPPER(CIJ.CUSTGROUP))), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS SalesType,\t\t\t\t\t\t   \n    CIT.LINEAMOUNTMST AS m_sales_turnover,\n    CIT.QTY  AS m_sales_quantity,\t\t\t\t\t\t\t\n    CIT.LINEAMOUNTMST + CIT.SUMLINEDISCMST AS m_sales_gross_turnover,\n    CIT.SUMLINEDISCMST AS m_sales_line_sum_discount\n    -- FSC.m_stdcost_LC * CIT.QTY AS m_sales_stdcostsum_LC\nFROM \n    BMSSA.CUSTINVOICETRANS CIT\nLEFT JOIN \n    BMSSA.CUSTINVOICEJOUR CIJ\n    ON CIJ.INVOICEID = CIT.INVOICEID \n    AND CIJ.DATAAREAID = CIT.DATAAREAID\n    AND CIJ.SALESID = CIT.SALESID\n    AND CIJ.INVOICEDATE = CIT.INVOICEDATE\nWHERE \n    CIJ.REFNUM = 0\nAND EXTRACT(YEAR FROM CIT.INVOICEDATE) = 2023\n",
+								"oracleReaderQuery": "SELECT \n    NVL(CAST(REPLACE(CIT.INVOICEDATE, CHR(2), '1900-01-01') AS DATE), TO_DATE('2000-01-01', 'YYYY-MM-DD')) AS InvoiceDate,\t\t\n    NVL(CAST(REPLACE(UPPER(CIT.ITEMID), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS ItemID,\n    NVL(CAST(REPLACE(RTRIM(LTRIM(CIJ.INVOICEACCOUNT)), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS InvoiceCustomerNoAX12,\n    LOWER(CAST(REPLACE(CIT.DATAAREAID, CHR(2), 'None') AS VARCHAR2(20))) AS DATAAREAID,\n    NVL(CAST(REPLACE(CIT.CURRENCYCODE, CHR(2), 'None') AS VARCHAR2(20)), 'None') AS TransactionCurrencyCode,                       \n    CAST('AX3HQ' AS VARCHAR2(10)) AS SalesOrigin,\n    LOWER(CAST(REPLACE(CIT.DIMENSION, CHR(2), 'None') AS VARCHAR2(50))) AS DIMENSION,\n    CAST(RTRIM(LTRIM(CIT.INVOICEID)) AS VARCHAR2(20)) AS InvoiceID,\n    CAST('ACT' AS VARCHAR2(40)) AS VersionID,\n    NVL(CAST(REPLACE(RTRIM(LTRIM(UPPER(CIJ.CUSTGROUP))), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS SalesType,\t\t\t\t\t\t   \n    CIT.LINEAMOUNTMST AS m_sales_turnover,\n    CIT.QTY  AS m_sales_quantity,\t\t\t\t\t\t\t\n    CIT.LINEAMOUNTMST + CIT.SUMLINEDISCMST AS m_sales_gross_turnover,\n    CIT.SUMLINEDISCMST AS m_sales_line_sum_discount\nFROM \n    BMSSA.CUSTINVOICETRANS CIT\nLEFT JOIN \n    BMSSA.CUSTINVOICEJOUR CIJ\n    ON CIJ.INVOICEID = CIT.INVOICEID \n    AND CIJ.DATAAREAID = CIT.DATAAREAID\n    AND CIJ.SALESID = CIT.SALESID\n    AND CIJ.INVOICEDATE = CIT.INVOICEDATE\nWHERE \n    CIJ.REFNUM = 0\n    AND CIT.INVOICEDATE >= TO_DATE(TO_CHAR(ADD_MONTHS(SYSDATE, -1), 'YYYY-MM') || '-01', 'YYYY-MM-DD') \n    AND CIT.INVOICEDATE <= TRUNC(SYSDATE)\n\n\n",
 								"partitionOption": "None",
 								"queryTimeout": "02:00:00"
 							},
@@ -12994,7 +13260,7 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_AX3_FactSales]"
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_AX3_FactSales_Monthly]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
@@ -13018,7 +13284,126 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_BPM_Dimensions')]",
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3HQ_FactSales_yearlyload')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX3HQ_FactSales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "OracleSource",
+								"oracleReaderQuery": {
+									"value": "SELECT \n    NVL(CAST(REPLACE(CIT.INVOICEDATE, CHR(2), '1900-01-01') AS DATE), TO_DATE('2000-01-01', 'YYYY-MM-DD')) AS InvoiceDate,\t\t\n    NVL(CAST(REPLACE(UPPER(CIT.ITEMID), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS ItemID,\n    NVL(CAST(REPLACE(RTRIM(LTRIM(CIJ.INVOICEACCOUNT)), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS InvoiceCustomerNoAX12,\n    LOWER(CAST(REPLACE(CIT.DATAAREAID, CHR(2), 'None') AS VARCHAR2(20))) AS DATAAREAID,\n    NVL(CAST(REPLACE(CIT.CURRENCYCODE, CHR(2), 'None') AS VARCHAR2(20)), 'None') AS TransactionCurrencyCode,                       \n    CAST('AX3HQ' AS VARCHAR2(10)) AS SalesOrigin,\n    LOWER(CAST(REPLACE(CIT.DIMENSION, CHR(2), 'None') AS VARCHAR2(50))) AS DIMENSION,\n    CAST(RTRIM(LTRIM(CIT.INVOICEID)) AS VARCHAR2(20)) AS InvoiceID,\n    CAST('ACT' AS VARCHAR2(40)) AS VersionID,\n    NVL(CAST(REPLACE(RTRIM(LTRIM(UPPER(CIJ.CUSTGROUP))), CHR(2), 'None') AS VARCHAR2(100)), 'None') AS SalesType,\t\t\t\t\t\t   \n    CIT.LINEAMOUNTMST AS m_sales_turnover,\n    CIT.QTY  AS m_sales_quantity,\t\t\t\t\t\t\t\n    CIT.LINEAMOUNTMST + CIT.SUMLINEDISCMST AS m_sales_gross_turnover,\n    CIT.SUMLINEDISCMST AS m_sales_line_sum_discount\nFROM \n    BMSSA.CUSTINVOICETRANS CIT\nLEFT JOIN \n    BMSSA.CUSTINVOICEJOUR CIJ\n    ON CIJ.INVOICEID = CIT.INVOICEID \n    AND CIJ.DATAAREAID = CIT.DATAAREAID\n    AND CIJ.SALESID = CIT.SALESID\n    AND CIJ.INVOICEDATE = CIT.INVOICEDATE\nWHERE \n    CIJ.REFNUM = 0\n    AND EXTRACT(YEAR FROM CIT.INVOICEDATE) = @{pipeline().parameters.Year}  -- Dynamic Year Parameter\n",
+									"type": "Expression"
+								},
+								"partitionOption": "None",
+								"queryTimeout": "02:00:00"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT315_AX3_FactSales",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT315_CUSTINVOICETRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT315_AX3_FactSales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "stg to RAW FactSales",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "AX3HQ_FactSales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_AX3_FactSales]",
+							"storedProcedureParameters": {
+								"Year": {
+									"value": {
+										"value": "@pipeline().parameters.Year",
+										"type": "Expression"
+									},
+									"type": "Int32"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Year": {
+						"type": "int"
+					}
+				},
+				"folder": {
+					"name": "INT200/BPM/YearlyHistoricalLoad"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT315_CUSTINVOICETRANS')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT315_AX3_FactSales')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_BPM_Master_Pipeline')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -13159,13 +13544,47 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "Execute Fact Sales",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Execute DimCustomer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT200_DAT315_GJ_AX3HQ_FactSales_yearlyload",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Year": {
+									"value": "@pipeline().parameters.Year",
+									"type": "Expression"
+								}
+							}
+						}
 					}
 				],
 				"policy": {
 					"elapsedTimeMetric": {}
 				},
+				"parameters": {
+					"Year": {
+						"type": "int"
+					}
+				},
 				"folder": {
-					"name": "INT200/BPM"
+					"name": "INT200/BPM/YearlyHistoricalLoad"
 				},
 				"annotations": []
 			},
@@ -13175,11 +13594,12 @@
 				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_DimCustomer')]",
 				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3_GJDESIGNERTABLE')]",
 				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_INVENTITEMGROUP')]",
-				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_Masterdata_LegacyDepartmentMapping')]"
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_Masterdata_LegacyDepartmentMapping')]",
+				"[concat(variables('factoryId'), '/pipelines/INT200_DAT315_GJ_AX3HQ_FactSales_yearlyload')]"
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_BPM_Master_Pipeline')]",
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_BPM_Master_Pipeline_Monthly')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
@@ -13794,7 +14214,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT200/BPM"
+					"name": "INT200/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -13895,7 +14315,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT200/BPM"
+					"name": "INT200/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -13997,7 +14417,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT200/BPM"
+					"name": "INT200/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -14420,7 +14840,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT200/BPM"
+					"name": "INT200/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -14527,7 +14947,7 @@
 					"elapsedTimeMetric": {}
 				},
 				"folder": {
-					"name": "INT200/BPM"
+					"name": "INT200/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -14813,8 +15233,8 @@
 							}
 						],
 						"policy": {
-							"timeout": "0.00:05:00",
-							"retry": 4,
+							"timeout": "0.00:10:00",
+							"retry": 3,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -76588,6 +77008,1373 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_DAT347_GJ_HongKong_Customer')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Source to Stage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "204"
+									}
+								],
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "UFDATA_905_2025_HK_Global_Customer_MD*.csv",
+									"enablePartitionDiscovery": false,
+									"useBinaryTransfer": false,
+									"disableChunking": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hongkong].[DAT347_GJ_Hongkong_Customer]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Approval Sale Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Approval_Sale_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Channel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Channel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Country",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Country",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "City",
+											"type": "String"
+										},
+										"sink": {
+											"name": "City",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Postal Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Postal_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT347_GJ_HongKong_Customer",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT347_GJ_HongKong_Customer",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage 2 Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Source to Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_load_DAT347_GJ_Hongkong_Customer_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT105/GJ Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT347_GJ_HongKong_Customer')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT347_GJ_HongKong_Customer')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_DAT347_GJ_HongKong_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Source2Stage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "204"
+									}
+								],
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "UFDATA_905_2025_HK_Global_Inventory_Report_*.csv",
+									"enablePartitionDiscovery": false,
+									"useBinaryTransfer": false,
+									"disableChunking": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_hongkong.DAT347_GJ_Hongkong_Inventory",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Warehouse Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Warehouse_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Warehouse Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "warehouse_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SKU Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SKU_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SKU Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SKU_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "QTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Qty",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PCS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PCS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Cost(HK)",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Cost_HK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Amount(HK)",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Amount_HK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT347_GJ_HongKong_Inventory",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT347_GJ_HongKong_Inventory",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage2Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Source2Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_load_DAT347_GJ_Hongkong_Inventory_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT105/GJ Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT347_GJ_HongKong_Inventory')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT347_GJ_HongKong_Inventory')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_DAT347_GJ_HongKong_Product')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Src 2 Stage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "204"
+									}
+								],
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "UFDATA_905_2025_HK_Global_Product_MD*.csv",
+									"enablePartitionDiscovery": false,
+									"useBinaryTransfer": false,
+									"disableChunking": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_hongkong.DAT347_GJ_HongKong_Product",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Approval Sale Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Approval_Sale_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SKU Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SKU_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SKU Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SKU_Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Pattern Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Pattern_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Category",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Category",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Type",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "COO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "COO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT347_GJ_HongKong_Product",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT347_GJ_HongKong_Product",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage2Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Src 2 Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_load_DAT347_GJ_Hongkong_Product_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT105/GJ Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT347_GJ_HongKong_Product')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT347_GJ_HongKong_Product')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_DAT347_GJ_HongKong_Sales')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Source 2 Stage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "204"
+									},
+									{
+										"name": "SourceFileName",
+										"value": "$$FILEPATH"
+									}
+								],
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "UFDATA_905_2025_HK_Global_Sales_Data*.csv",
+									"enablePartitionDiscovery": false,
+									"useBinaryTransfer": false,
+									"disableChunking": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hongkong].[DAT347_GJ_Hongkong_Sales]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Approval Sale Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Approval_Sale_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IC Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IC_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SKU Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SKU_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unit Cost",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unit_Cost",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Gross Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Gross_Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Net Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Net_Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "QTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "QTY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Total Sales Amount",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Total_Sales_Amount",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency Rate",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency_Rate",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "T.Amount(HK)",
+											"type": "String"
+										},
+										"sink": {
+											"name": "T_Amount_HK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Band",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Band",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceFileName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceFileName",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT347_GJ_HongKong_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT347_GJ_HongKong_Sales",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Source 2 Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_load_DAT347_GJ_Hongkong_Sales_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT105/GJ Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT347_GJ_HongKong_Sales')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT347_GJ_HongKong_Sales')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_DAT347_GJ_HongKong_Warehouse')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Src2Stage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "204"
+									},
+									{
+										"name": "SourceFileName",
+										"value": "$$FILEPATH"
+									}
+								],
+								"storeSettings": {
+									"type": "FtpReadSettings",
+									"recursive": false,
+									"wildcardFileName": "UFDATA_905_2025_HK_Global_Warehouse_MD*.csv",
+									"enablePartitionDiscovery": false,
+									"useBinaryTransfer": false,
+									"disableChunking": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hongkong].[DAT347_GJ_Hongkong_Warehouse]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Local product code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Local_product_code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Local product name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Local_product_name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "EAN UPC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "EAN_UPC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Business Unit_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Business_Unit_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Material type",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Material_type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sub brand name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sub_brand_name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Brand",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Brand",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product hierarchy name L3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_hierarchy_name_L3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product line L2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_line_L2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product line L1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_line_L1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product source L3 name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_source_L3_name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Actual colour",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Actual_colour",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Quality",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Quality",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceFileName",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceFileName",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT347_GJ_HongKong_Warehouse",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT347_GJ_HongKong_Warehouse",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage2Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Src2Stage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_load_DAT347_GJ_Hongkong_Warehouse_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT105/GJ Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT347_GJ_HongKong_Warehouse')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT347_GJ_HongKong_Warehouse')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_GJ_Load_From_FTP_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT105_DAT347_GJ_HongKong_Sales",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Sales",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT105_DAT347_GJ_HongKong_Inventory",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Inventory",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT105_DAT347_GJ_HongKong_Warehouse",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Inventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Warehouse",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT105_DAT347_GJ_HongKong_Customer",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Warehouse",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Customer",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT105_DAT347_GJ_HongKong_Product",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Customer",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Product",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "BPM Table Creation",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Product",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT613_FactNS_NIS_SCost_QTY_DAT347]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT105/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT347_GJ_HongKong_Sales')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT347_GJ_HongKong_Inventory')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT347_GJ_HongKong_Warehouse')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT347_GJ_HongKong_Customer')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT347_GJ_HongKong_Product')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_Load_From_FTP_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -76833,6 +78620,30 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "PIPE_INT105_GJ_Load_From_FTP_Master",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT105_DAT173_Hongkong_Warehouse",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT105_GJ_Load_From_FTP_Master",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -76850,7 +78661,8 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT160_Hongkong_Inventory')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT172_Hongkong_Product')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_DAT173_Hongkong_Warehouse')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT105_GJ_Load_From_FTP_Master')]"
 			]
 		},
 		{
@@ -242958,7 +244770,7 @@
 						],
 						"policy": {
 							"timeout": "7.00:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -393513,7 +395325,7 @@
 								]
 							},
 							{
-								"activity": "DAT620_DAT131",
+								"activity": "DAT620_DAT347",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -393900,6 +395712,60 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[supply_chain].[usp_DAT620_Fact_Inventory_DAT616]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DAT620_DAT336",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DAT620_DAT131",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT620_Fact_Inventory_DAT336]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "DAT620_DAT347",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DAT620_DAT336",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[supply_chain].[usp_DAT620_Fact_Inventory_DAT347]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
@@ -546906,6 +548772,67 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT330_GJ_US_Inv_Snapshot_csv')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@concat('AX2012_US_Inv_',formatdatetime(UTCNow(),'yyyyMMddhhmmss'),'.csv')",
+							"type": "Expression"
+						},
+						"folderPath": "DAT330/Fabric/USInventorySnapshot",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT330_USInventory_Snapshot_Blob')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@concat('AX2012_USInv_',formatdatetime(UTCNow(),'yyyyMMddhhmmss.parquet'))",
+							"type": "Expression"
+						},
+						"folderPath": "DAT330/Fabric/USInventorySnapshot",
+						"fileSystem": "inbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT332_AX3_BMSSA_INVENTDIM')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -547280,6 +549207,305 @@
 				"typeProperties": {
 					"schema": "stg_china",
 					"table": "DAT336_GJChina_Retail_Sales"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT347_GJ_HongKong_Customer')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Approval_Sale_Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sales_Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Customer_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Customer_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Channel",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Country",
+						"type": "nvarchar"
+					},
+					{
+						"name": "City",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Postal_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceSystemCode",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_hongkong",
+					"table": "DAT347_GJ_Hongkong_Customer"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT347_GJ_HongKong_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Warehouse_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "warehouse_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SKU_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SKU_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Qty",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PCS",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Cost_HK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Amount_HK",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceSystemCode",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_hongkong",
+					"table": "DAT347_GJ_Hongkong_Inventory"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT347_GJ_HongKong_Product')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Approval_Sale_Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sales_Date",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SKU_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SKU_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Pattern_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Category",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Type",
+						"type": "nvarchar"
+					},
+					{
+						"name": "COO",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceSystemCode",
+						"type": "nvarchar"
+					},
+					{
+						"name": "BK",
+						"type": "varchar"
+					},
+					{
+						"name": "BKHASH",
+						"type": "binary"
+					},
+					{
+						"name": "HDIFF",
+						"type": "binary"
+					},
+					{
+						"name": "LDTS",
+						"type": "datetime",
+						"precision": 23,
+						"scale": 3
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_hongkong",
+					"table": "DAT347_GJ_Hongkong_Product"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT347_GJ_HongKong_Sales')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_hongkong",
+					"table": "DAT347_GJ_Hongkong_Sales"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT347_GJ_HongKong_Warehouse')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [
+					{
+						"name": "Local_product_code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Local_product_name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EAN_UPC",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Business_Unit_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Material_type",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Sub_brand_name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Brand",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_hierarchy_name_L3",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_line_L2",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_line_L1",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Product_source_L3_name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Actual_colour",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Quality",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceFileName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "SourceSystemCode",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "stg_hongkong",
+					"table": "DAT347_GJ_Hongkong_Warehouse"
 				}
 			},
 			"dependsOn": [
@@ -554427,6 +556653,27 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT199_DAT330_US_Inventory_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT330_Inventory_US_Snapshot"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_INT609_DAT654_SAP_Open_Orders')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -561529,6 +563776,24 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT330_GJ_US_Inv_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_GJ_AX2012",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [],
+				"typeProperties": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_GJ_AX2012')]"
 			]
 		},
 		{
@@ -685872,6 +688137,165 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT347_GJ_HongKong_Customer')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP02",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "UFDATA_905_2025_HK_Global_Customer_MD_20250201_105607.csv",
+						"folderPath": "CIM/prod/inbound/HONGKONG/GJ.HK"
+					},
+					"columnDelimiter": "\t",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Approval Sale Date\tSales Date\tCustomer Code\tCustomer Name\tChannel\tCountry\tCity\tPostal Code",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT347_GJ_HongKong_Inventory')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP02",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"folderPath": "CIM/prod/inbound/HONGKONG/GJ.HK"
+					},
+					"columnDelimiter": "\t",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT347_GJ_HongKong_Product')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP02",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "UFDATA_905_2025_HK_Global_Product_MD_20250201_105607.csv",
+						"folderPath": "CIM/prod/inbound/HONGKONG/GJ.HK"
+					},
+					"columnDelimiter": "\t",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Approval Sale Date\tSales Date\tSKU Code\tSKU Name\tPattern Code\tCategory\tType\tCOO",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT347_GJ_HongKong_Sales')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP02",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "UFDATA_905_2025_HK_Global_Sales_Data_20250201_105607.csv",
+						"folderPath": "CIM/prod/inbound/HONGKONG/GJ.HK"
+					},
+					"columnDelimiter": "\t",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Approval Sale Date\tSales Date\tIC Code\tCustomer Code\tSKU Code\tUnit Cost\tGross Price\tNet Price\tQTY\tTotal Sales Amount\tCurrency\tCurrency Rate\tT.Amount(HK)\tBand",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT347_GJ_HongKong_Warehouse')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_FTP_FISFTP02",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "FtpServerLocation",
+						"fileName": "UFDATA_905_2025_HK_Global_Warehouse_MD_20250201_105607.csv",
+						"folderPath": "CIM/prod/inbound/HONGKONG/GJ.HK"
+					},
+					"columnDelimiter": "\t",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Local product code\tLocal product name\tEAN UPC\tBusiness Unit_Code\tMaterial type\tSub brand name\tBrand\tProduct hierarchy name L3\tProduct line L2\tProduct line L1\tProduct source L3 name\tActual colour\tQuality",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_FTP_FISFTP02')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT601_Infor_Cube_SQL')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -715246,7 +717670,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -715276,6 +717700,44 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT184_DAT218_EDIDS_IDOC_Status')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_INT199_DAT330_GJ_US_Inventory_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "INT199_DAT330_GJ_Inventory_Snapshot",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2025-02-08T14:36:00",
+						"timeZone": "FLE Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								3
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/INT199_DAT330_GJ_Inventory_Snapshot')]"
 			]
 		},
 		{
