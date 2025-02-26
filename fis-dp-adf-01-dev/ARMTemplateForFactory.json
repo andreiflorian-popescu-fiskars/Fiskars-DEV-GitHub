@@ -10873,7 +10873,7 @@
 						"typeProperties": {
 							"source": {
 								"type": "SqlServerSource",
-								"sqlReaderQuery": "select ST.SALESID as SalesID\n,ST.WORKERSALESRESPONSIBLE as WorkerSalesResponsible \n,REPLACE(CONCAT(DPN.FIRSTNAME, ' ', DPN.MIDDLENAME, ' ', DPN.LASTNAME),' ', ' ') AS EmployeeName\n,ISNULL(HCW.PERSONNELNUMBER, 'None') AS EmployeeNumber\n,HCW.PERSON as Person\nFROM dbo.SALESTABLE ST\n\tLEFT JOIN dbo.HCMWORKER AS HCW\n\t\tON ST.WORKERSALESRESPONSIBLE= HCW.PERSON\n\n\tLEFT JOIN \n\t(\n\t  SELECT\n\t\tROW_NUMBER() OVER (PARTITION BY PERSON ORDER BY VALIDFROM DESC) AS 'row_id',\n\t\tPERSON,\n\t\tFIRSTNAME,\n\t\tMIDDLENAME,\n\t\tLASTNAME\n\t  FROM dbo.DIRPERSONNAME\n\t) AS DPN\n\t\t   ON DPN.PERSON = HCW.PERSON AND DPN.row_id = 1",
+								"sqlReaderQuery": "SELECT \n    SalesID,\n    WorkerSalesResponsible,\n    EmployeeName,\n    EmployeeNumber,\n    Person\nFROM (\n    SELECT \n        ST.SALESID as SalesID,\n        ST.WORKERSALESRESPONSIBLE as WorkerSalesResponsible, \n        REPLACE(CONCAT(DPN.FIRSTNAME, ' ', DPN.MIDDLENAME, ' ', DPN.LASTNAME), ' ', ' ') AS EmployeeName,\n        ISNULL(HCW.PERSONNELNUMBER, 'None') AS EmployeeNumber,\n        HCW.PERSON as Person,\n        ROW_NUMBER() OVER (PARTITION BY ST.SALESID ORDER BY DPN.VALIDFROM DESC) as row_num\n    FROM dbo.SALESTABLE ST\n    LEFT JOIN dbo.HCMWORKER AS HCW\n        ON ST.WORKERSALESRESPONSIBLE = HCW.PERSON\n    LEFT JOIN (\n        SELECT\n            ROW_NUMBER() OVER (PARTITION BY PERSON ORDER BY VALIDFROM DESC) AS row_id,\n            PERSON,\n            FIRSTNAME,\n            MIDDLENAME,\n            LASTNAME,\n            VALIDFROM\n        FROM dbo.DIRPERSONNAME\n    ) AS DPN\n        ON DPN.PERSON = HCW.PERSON \n        AND DPN.row_id = 1\n) subquery\nWHERE row_num = 1;\n",
 								"queryTimeout": "02:00:00",
 								"partitionOption": "None"
 							},
@@ -10882,7 +10882,6 @@
 								"preCopyScript": "truncate table [stg_gj].[DAT314_AX12_WorkerDetails]",
 								"allowCopyCommand": true,
 								"copyCommandSettings": {},
-								"tableOption": "autoCreate",
 								"disableMetricsCollection": false
 							},
 							"enableStaging": true,
@@ -11980,6 +11979,111 @@
 				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_AX2012_FDMEE_AccountEntries')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/pipelines/INT199_DAT314_GJ_INVENTITEMPRICE')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_PRDCurrencyExchange2019Onwards')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PRD CurrencyExchange 2019Onwards",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT314_PRDCurrencyExchange2023Onwards]",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_PRDCurrencyExchange2023Onwards",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_PRDCurrencyExchange2023Onwards",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "backup STG and copy to RAW",
+						"type": "SqlServerStoredProcedure",
+						"state": "Inactive",
+						"onInactiveMarkAs": "Succeeded",
+						"dependsOn": [
+							{
+								"activity": "PRD CurrencyExchange 2019Onwards",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT314_masterdata_dataareaid_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/BPM/Dimensions"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT314_PRDCurrencyExchange2023Onwards')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT314_PRDCurrencyExchange2023Onwards')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
 		{
@@ -391082,67 +391186,6 @@
 						}
 					},
 					{
-						"name": "SameSystemExtract",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Stage to Raw",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT672_SameSystem_RetailStats",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT672_SameSystem_Retail_Stats",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
 						"name": "If Condition1",
 						"type": "IfCondition",
 						"dependsOn": [
@@ -391214,6 +391257,9 @@
 					},
 					"today": {
 						"type": "String"
+					},
+					"DaysHistory": {
+						"type": "Integer"
 					}
 				},
 				"folder": {
@@ -391225,9 +391271,7 @@
 				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT319_Vemcount_Footfall')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT319_Vemcount_Footfall')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
-				"[concat(variables('factoryId'), '/datasets/SRC_DAT672_SameSystem_RetailStats')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT672_SameSystem_Retail_Stats')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
 			]
 		},
 		{
@@ -440812,6 +440856,110 @@
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT663_Sellforte_ProductMap')]",
 				"[concat(variables('factoryId'), '/datasets/DST_DAT663_Sellforte_ProductMap')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT672_SameSystem')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SameSystemExtract",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "No Days to Extract",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "@concat('SELECT [Dpt.No]\n      ,format([Date],','''','yyyy-MM-dd','''',') as [Date]\n      ,[Hour]\n      ,[Transactions]\n      ,[NoOfGoodsSold]\n      ,[Net Sales]\n      ,[Returns]\n      ,[Visitors]\n  FROM [BL_consumer].[v_DAT672_SameSystem_Retail_Stats]\n  where Date >= ','''',adddays(utcNow(),mul(int(variables('DaysHistory')),-1)),'''')",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT672_SameSystem_RetailStats",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT672_SameSystem_Retail_Stats",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "No Days to Extract",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "DaysHistory",
+							"value": 7
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"DaysHistory": {
+						"type": "Integer"
+					}
+				},
+				"folder": {
+					"name": "INT614/DAT672"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT672_SameSystem_RetailStats')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT672_SameSystem_Retail_Stats')]"
 			]
 		},
 		{
@@ -548167,6 +548315,30 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT314_PRDCurrencyExchange2023Onwards')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_gj",
+					"table": "DAT314_PRDCurrencyExchange2023Onwards"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT314_RAW_Dimension')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -555174,7 +555346,7 @@
 					"columnDelimiter": ",",
 					"escapeChar": "\\",
 					"firstRowAsHeader": true,
-					"quoteChar": "\""
+					"quoteChar": ""
 				},
 				"schema": []
 			},
@@ -686780,6 +686952,38 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT314_PRDCurrencyExchange2023Onwards')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT199"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "DAT603_DimCurrenyExchange_prod.csv",
+						"folderPath": "DAT314/Files",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT314_RAW_Dimension')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -716636,6 +716840,44 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/TRG_0215_INT614_DAT672_SameSystem')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT614_DAT672_SameSystem",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2025-02-21T16:29:00",
+						"timeZone": "GMT Standard Time",
+						"schedule": {
+							"minutes": [
+								15
+							],
+							"hours": [
+								2
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT614_DAT672_SameSystem')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_1330_INT618_DAT657_SAP_Aging_Snapshot')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -716856,7 +717098,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -717136,7 +717378,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -717258,7 +717500,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -717480,7 +717722,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -718198,7 +718440,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -718490,7 +718732,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -718528,7 +718770,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -719107,7 +719349,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -719145,7 +719387,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -719186,7 +719428,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -719425,7 +719667,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720143,7 +720385,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720417,7 +720659,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720525,7 +720767,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720622,7 +720864,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720698,7 +720940,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720736,7 +720978,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720972,7 +721214,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
