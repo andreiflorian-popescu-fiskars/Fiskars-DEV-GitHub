@@ -13,6 +13,3858 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT618_DAT657_SAP_Snapshot')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Take Snapshot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CheckIfTodayIsFinnishHoliday",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT657_SAP_Daily_Snaphot]",
+							"storedProcedureParameters": {
+								"SSDate": {
+									"value": {
+										"value": "@variables('DatetoPass')",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"SSType": {
+									"value": {
+										"value": "@variables('DayOrMonth')",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Delete Last Mths Daily if M",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Lookup_Finnish_Holidays",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "SetTodaysDate",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT650_FinnishDays",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "CheckIfTodayIsFinnishHoliday",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_Finnish_Holidays",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Check if current date is WD2",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD2_Aging, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Set to Month",
+												"type": "SetVariable",
+												"dependsOn": [],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DayOrMonth",
+													"value": "M"
+												}
+											},
+											{
+												"name": "Date to end of last month",
+												"type": "SetVariable",
+												"dependsOn": [
+													{
+														"activity": "Set to Month",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"variableName": "DatetoPass",
+													"value": {
+														"value": "@formatdatetime(adddays(startOfMonth(utcNow()),-1),'yyyy-MM-dd')",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "SetTodaysDate",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "DatetoPass",
+							"value": {
+								"value": "@utcNow('yyyy-MM-dd')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Delete Last Mths Daily if M",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "IC DCS Snapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('DayOrMonth'),'M')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Delete Last Months Daily Snapshots",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [
+										{
+											"activity": "Backup Dailys before deletion",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": "[[bpm].[usp_DAT657_SAP_Delete_Daily_Snaphots]",
+										"storedProcedureParameters": {
+											"SSDate": {
+												"value": {
+													"value": "@utcnow()",
+													"type": "Expression"
+												},
+												"type": "Datetime"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Backup Dailys before deletion",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select * from bpm.DAT657_SAP_Daily_Snapshot where SnapshotType = 'D'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "ParquetSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "ParquetWriteSettings"
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT657_SAP_D_Backup",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT657_D_Backup",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "IC DCS Snapshot",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Take Snapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT657_SAP_Daily_Snaphot_ICDCS]",
+							"storedProcedureParameters": {
+								"SSDate": {
+									"value": {
+										"value": "@variables('DatetoPass')",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"SSType": {
+									"value": {
+										"value": "@variables('DayOrMonth')",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"DayOrMonth": {
+						"type": "String",
+						"defaultValue": "D"
+					},
+					"DatetoPass": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT618/Daily Snapshots"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT620_DAT670_WebAppCopy_Master_Daily')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Daily Price Tracker Update",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Run different copies based on environment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_data].[usp_load_v_sap_cx_DAT261_Products_30d_price_tracker_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQLDB_REPORTING_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Run different copies based on environment",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set environment",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@not(equals(variables('environment'), 'dev'))",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Copy promo products data DEV",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy SAP CX PROMO DEV_copy1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "ParquetReadSettings"
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table data.sap_cx_v_DAT261_Products",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "applicable_promotions",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "applicable_promotions",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "catalog_version",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "catalog_version",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "code",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "code",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "collection",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "collection",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "ean",
+														"type": "Int64",
+														"physicalType": "INT64"
+													},
+													"sink": {
+														"name": "ean",
+														"type": "Int64",
+														"physicalType": "bigint"
+													}
+												},
+												{
+													"source": {
+														"name": "integration_key",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "integration_key",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "localized_attributes",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "localized_attributes",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "modifiedtime",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "modifiedtime",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "name",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "name",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "supercategories",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "supercategories",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "belgium_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "belgium_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "belgium_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "canada_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "canada_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "canada_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "canada_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "canada_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "canada_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 8
+													},
+													"sink": {
+														"name": "denmark_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 8
+													},
+													"sink": {
+														"name": "denmark_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "denmark_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "finland_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "finland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "finland_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "finland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "finland_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "finland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "france_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "france_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "france_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "france_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "france_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "france_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "germany_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "germany_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "germany_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "germany_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "germany_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "germany_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "international_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "international_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "international_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "international_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "international_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "international_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "ireland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "ireland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "ireland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "netherlands_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "netherlands_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "netherlands_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "norway_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "norway_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "norway_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "norway_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "norway_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "norway_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "qatar_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "qatar_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "qatar_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "singapore_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "singapore_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "singapore_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "south_korea_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "south_korea_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "south_korea_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "sweden_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "sweden_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "sweden_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "uk_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 11
+													},
+													"sink": {
+														"name": "uk_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													}
+												},
+												{
+													"source": {
+														"name": "uk_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 11
+													},
+													"sink": {
+														"name": "uk_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													}
+												},
+												{
+													"source": {
+														"name": "uk_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "uk_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "united_arabic_emirates_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "united_arabic_emirates_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "united_arabic_emirates_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "us_final_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "us_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "us_price",
+														"type": "Decimal",
+														"physicalType": "DECIMAL",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "us_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "us_sale_price",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "us_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "BK",
+														"type": "String",
+														"physicalType": "UTF8"
+													},
+													"sink": {
+														"name": "BK",
+														"type": "String",
+														"physicalType": "nvarchar"
+													}
+												},
+												{
+													"source": {
+														"name": "BKHASH",
+														"type": "Byte[]",
+														"physicalType": "BINARY"
+													},
+													"sink": {
+														"name": "BKHASH",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													}
+												},
+												{
+													"source": {
+														"name": "HDIFF",
+														"type": "Byte[]",
+														"physicalType": "BINARY"
+													},
+													"sink": {
+														"name": "HDIFF",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													}
+												},
+												{
+													"source": {
+														"name": "LDTS",
+														"type": "DateTime",
+														"physicalType": "INT96"
+													},
+													"sink": {
+														"name": "LDTS",
+														"type": "DateTime",
+														"physicalType": "datetime2"
+													}
+												}
+											],
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_SLO_PromoProductData_DL",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT261_SapCxProductPromo_REP",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "Copy SAP CX PROMO DEV_copy1",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "ParquetSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "ParquetReadSettings"
+											}
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table [data].[sap_cx_v_DAT261_Promotions]",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT261_SAPCX_Promotions",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT261_SAPCX_Promotions",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Copy promo products data PRD",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "Copy SAP CX PROMO PRD_copy1",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table data.sap_cx_v_DAT261_Products",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"mappings": [
+												{
+													"source": {
+														"name": "applicable_promotions",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "applicable_promotions",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "catalog_version",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "catalog_version",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "code",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "code",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "collection",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "collection",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "ean",
+														"type": "Int64",
+														"physicalType": "bigint"
+													},
+													"sink": {
+														"name": "ean",
+														"type": "Int64",
+														"physicalType": "bigint"
+													}
+												},
+												{
+													"source": {
+														"name": "integration_key",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "integration_key",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "localized_attributes",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "localized_attributes",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "modifiedtime",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "modifiedtime",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "name",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "name",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "supercategories",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "supercategories",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "belgium_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "belgium_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "belgium_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "belgium_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "canada_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "canada_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "canada_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "canada_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "canada_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "canada_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													},
+													"sink": {
+														"name": "denmark_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													},
+													"sink": {
+														"name": "denmark_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 8
+													}
+												},
+												{
+													"source": {
+														"name": "denmark_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "denmark_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "finland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "finland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "finland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "finland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "finland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "finland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "france_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "france_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "france_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "france_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "france_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "france_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "germany_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "germany_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "germany_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "germany_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "germany_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "germany_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "international_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "international_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "international_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "international_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "international_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "international_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "ireland_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "ireland_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "ireland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "ireland_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "netherlands_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "netherlands_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "netherlands_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "netherlands_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "norway_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "norway_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "norway_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "norway_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "norway_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "norway_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "qatar_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "qatar_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "qatar_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "qatar_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "singapore_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "singapore_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "singapore_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "singapore_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "south_korea_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "south_korea_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "south_korea_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "south_korea_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "sweden_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "sweden_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "sweden_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "sweden_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "uk_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													},
+													"sink": {
+														"name": "uk_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													}
+												},
+												{
+													"source": {
+														"name": "uk_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													},
+													"sink": {
+														"name": "uk_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 11
+													}
+												},
+												{
+													"source": {
+														"name": "uk_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "uk_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "united_arabic_emirates_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													},
+													"sink": {
+														"name": "united_arabic_emirates_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 3,
+														"precision": 9
+													}
+												},
+												{
+													"source": {
+														"name": "united_arabic_emirates_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "united_arabic_emirates_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "us_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "us_final_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "us_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													},
+													"sink": {
+														"name": "us_price",
+														"type": "Decimal",
+														"physicalType": "decimal",
+														"scale": 4,
+														"precision": 10
+													}
+												},
+												{
+													"source": {
+														"name": "us_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													},
+													"sink": {
+														"name": "us_sale_price",
+														"type": "String",
+														"physicalType": "varchar"
+													}
+												},
+												{
+													"source": {
+														"name": "BK",
+														"type": "String",
+														"physicalType": "nvarchar"
+													},
+													"sink": {
+														"name": "BK",
+														"type": "String",
+														"physicalType": "nvarchar"
+													}
+												},
+												{
+													"source": {
+														"name": "BKHASH",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													},
+													"sink": {
+														"name": "BKHASH",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													}
+												},
+												{
+													"source": {
+														"name": "HDIFF",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													},
+													"sink": {
+														"name": "HDIFF",
+														"type": "Byte[]",
+														"physicalType": "varbinary"
+													}
+												},
+												{
+													"source": {
+														"name": "LDTS",
+														"type": "DateTime",
+														"physicalType": "datetime2"
+													},
+													"sink": {
+														"name": "LDTS",
+														"type": "DateTime",
+														"physicalType": "datetime2"
+													}
+												}
+											],
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT261_SAPCX_ProductPromo",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT261_SapCxProductPromo_REP",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								},
+								{
+									"name": "Copy SAP CX PROMO PRD_copy1",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"sink": {
+											"type": "AzureSqlSink",
+											"preCopyScript": "truncate table [data].[sap_cx_v_DAT261_Promotions]",
+											"writeBehavior": "insert",
+											"sqlWriterUseTableLock": false,
+											"disableMetricsCollection": false
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT261_SAPCX_Promotions_SQL",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "DST_DAT261_SAPCX_Promotions",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Set environment",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "environment",
+							"value": {
+								"value": "@if(endswith(pipeline().DataFactory,'prd'),'prd',if(endswith(pipeline().DataFactory,'tst'),'tst','dev'))",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"environment": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT620"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU1000c_SQLpool_Scale')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Until Service Level is 1000 DIUs",
+						"type": "Until",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Fetch Service Level').output.firstRow.serviceobjective,'DW1000c')",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Fetch_dw_name",
+									"description": "fetch DW name to passed on to the Switch case",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select [name] from sys.databases where [name] like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "Scale_SQLpool_copy1",
+									"description": "Determined by the outcome of the \"fetch_dw_name\" this will scale the SQLpool to selected DWU-level, which is determined at the \"web\" -> \"body\" ",
+									"type": "Switch",
+									"dependsOn": [
+										{
+											"activity": "Fetch_dw_name",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"on": {
+											"value": "@{activity('Fetch_dw_name').output.firstRow.name}",
+											"type": "Expression"
+										},
+										"cases": [
+											{
+												"value": "fis-dp-sqldw-01-dev",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_dev_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW1000c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 42,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 30,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 60,
+																	"minResourcePercentPerRequest": 15,
+																	"maxResourcePercentPerRequest": 51,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 15,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 6,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-tst",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_tst_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW1000c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_tst_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 42,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 30,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_tst_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 60,
+																	"minResourcePercentPerRequest": 15,
+																	"maxResourcePercentPerRequest": 51,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_tst_copy2",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 15,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 6,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-prd",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_prd_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW1000c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_prd_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 30,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 30,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_prd_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 54,
+																	"minResourcePercentPerRequest": 6,
+																	"maxResourcePercentPerRequest": 54,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_tst_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 15,
+																	"minResourcePercentPerRequest": 3,
+																	"maxResourcePercentPerRequest": 3,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											}
+										]
+									}
+								},
+								{
+									"name": "Fetch Service Level",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Scale_SQLpool_copy1",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select cast(DATABASEPROPERTYEX(db_name(),'serviceobjective') as varchar(15)) serviceobjective\n FROM sys.databases\n where name like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT999"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU100c_SQLpool_Scale')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Until Service Level is 100 DIUs",
+						"type": "Until",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Fetch Service Level').output.firstRow.serviceobjective,'DW100c')\n",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Fetch_dw_name",
+									"description": "fetch DW name to passed on to the Switch case",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select [name] from sys.databases where [name] like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "Scale_SQLpool",
+									"description": "Determined by the outcome of the \"fetch_dw_name\" this will scale the SQLpool to selected DWU-level, which is determined at the \"web\" -> \"body\" ",
+									"type": "Switch",
+									"dependsOn": [
+										{
+											"activity": "Fetch_dw_name",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"on": {
+											"value": "@{activity('Fetch_dw_name').output.firstRow.name}",
+											"type": "Expression"
+										},
+										"cases": [
+											{
+												"value": "fis-dp-sqldw-01-dev",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_dev",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW100c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_dev",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 25,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 25,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-tst",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_tst",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW100c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_tst",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 25,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 25,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-prd",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_prd",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW100c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_prd",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_copy1_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_copy1_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 25,
+																	"minResourcePercentPerRequest": 25,
+																	"maxResourcePercentPerRequest": 25,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											}
+										]
+									}
+								},
+								{
+									"name": "Fetch Service Level",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Scale_SQLpool",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select cast(DATABASEPROPERTYEX(db_name(),'serviceobjective') as varchar(15)) serviceobjective\n FROM sys.databases\n where name like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT999"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU200c_SQLpool_Scale')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -19462,152 +23314,6 @@
 						"schedule": {
 							"hours": [
 								10
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_DAT298_DigitalMovers')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT193_DAT298_Rename_DigitalMovers_files",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-10-11T12:52:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								22
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_EET11_DAT655_DemantraInterface')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT181_DAT655_DemantraInterface",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2024-10-02T11:02:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								11
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_INT149_DAT7009_elasticities_pricing')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Trigger for the pricing elasticities pipeline",
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7009_Pricing_Elasticities_v1",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 30,
-						"startTime": "2024-11-19T11:00:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								11
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_INT149_DAT7009_etl_pricing')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Trigger that runs the etl pricing pipeline on a schedule",
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7009_Pricing_ETL_v1",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 30,
-						"startTime": "2024-11-19T09:00:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								9
 							]
 						}
 					}
