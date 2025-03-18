@@ -1,0 +1,96 @@
+{
+	"name": "PIPE_INT611_Start_TSTDB_103",
+	"properties": {
+		"description": "resumes paused TST database when in TST",
+		"activities": [
+			{
+				"name": "Set Environment Variable",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vTheEnvironment",
+					"value": "@substring(pipeline().DataFactory, sub(length(string(pipeline().DataFactory)), 3), 3)\n"
+				}
+			},
+			{
+				"name": "If we are in TST",
+				"description": "if we are running in the TST environment, then resume the TST database (it's probably paused)",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Set Environment Variable",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@equals(variables('vTheEnvironment'), 'tst')",
+						"type": "Expression"
+					},
+					"ifTrueActivities": [
+						{
+							"name": "Start_TST_SQL_Pool",
+							"type": "WebActivity",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"method": "POST",
+								"url": {
+									"value": "@concat('https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-',toUpper(variables('vTheEnvironment')),'-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-',variables('vTheEnvironment'),'/databases/fis-dp-sqldw-01-',variables('vTheEnvironment'),'/resume?api-version=2021-02-01-preview')\n",
+									"type": "Expression"
+								},
+								"body": {
+									"Content-Type": "application/json"
+								},
+								"authentication": {
+									"type": "MSI",
+									"resource": "https://management.azure.com/"
+								}
+							}
+						},
+						{
+							"name": "Wait after starting Pool",
+							"type": "Wait",
+							"dependsOn": [
+								{
+									"activity": "Start_TST_SQL_Pool",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 5
+							}
+						}
+					]
+				}
+			}
+		],
+		"variables": {
+			"vTheEnvironment": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT611/version 103/Master Pipelines"
+		},
+		"annotations": []
+	}
+}
