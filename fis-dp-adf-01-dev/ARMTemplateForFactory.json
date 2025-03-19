@@ -7,6 +7,11 @@
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
 		},
+		"LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR'",
+			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=fis-dp-sqlsrv-internal-01-dev.database.windows.net;Initial Catalog=fis-dp-sqldw-01-dev;User ID=FIS-DP-ADF-STG-OPERATOR"
+		},
 		"LS_ADLS_01_accountKey": {
 			"type": "secureString",
 			"metadata": "Secure string for 'accountKey' of 'LS_ADLS_01'"
@@ -44,11 +49,6 @@
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR'",
 			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=fis-dp-sqlsrv-internal-01-dev.database.windows.net;Initial Catalog=fis-dp-sqldw-01-dev;User ID=FIS-DP-ADF-FACTS-OPERATOR"
-		},
-		"LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR_connectionString": {
-			"type": "secureString",
-			"metadata": "Secure string for 'connectionString' of 'LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR'",
-			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=fis-dp-sqlsrv-internal-01-dev.database.windows.net;Initial Catalog=fis-dp-sqldw-01-dev;User ID=FIS-DP-ADF-STG-OPERATOR"
 		},
 		"LS_SQL_DATAWAREHOUSE_MIGRATION_connectionString": {
 			"type": "secureString",
@@ -140,6 +140,10 @@
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_madbistg01_BI_Staging_All'",
 			"defaultValue": "Integrated Security=False;Data Source=madbistg01.fiskars.com\\sqlbistg01;Initial Catalog=BI_STAGING;User ID=2cognos"
 		},
+		"LS_KEYVAULT_01_properties_typeProperties_baseUrl": {
+			"type": "string",
+			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
+		},
 		"LS_ADLS_01_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://fisdpadls01dev.dfs.core.windows.net"
@@ -211,10 +215,6 @@
 		"LS_HFM_Fileshare_properties_typeProperties_userId": {
 			"type": "string",
 			"defaultValue": "SVC_HFM_REPORTINGPROD@fiskars.com"
-		},
-		"LS_KEYVAULT_01_properties_typeProperties_baseUrl": {
-			"type": "string",
-			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
 		},
 		"LS_Laserfiche_Fileshare_properties_typeProperties_host": {
 			"type": "string",
@@ -558,6 +558,60 @@
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Low priority user for Synapse",
+				"annotations": [],
+				"type": "AzureSqlDW",
+				"typeProperties": {
+					"connectionString": "[parameters('LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR_connectionString')]",
+					"password": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "LS-SQL-DATAWAREHOUSE-01-STG-OPERATOR-Password"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_KEYVAULT_01')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureKeyVault",
+				"typeProperties": {
+					"baseUrl": "[parameters('LS_KEYVAULT_01_properties_typeProperties_baseUrl')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_ADLS_01')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('LS_ADLS_01_properties_typeProperties_url')]",
+					"accountKey": {
+						"type": "SecureString",
+						"value": "[parameters('LS_ADLS_01_accountKey')]"
+					}
+				}
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/D_Audit')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -2133,7 +2187,7 @@
 							"headers": {},
 							"url": "https://prod-32.northeurope.logic.azure.com:443/workflows/0de42826bbc9446b9b921f2336999e73/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=4xL3hlgu4IvAZxezsIptCRxT1i1E8sss4ZWOz7yqH_o",
 							"body": {
-								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"@{pipeline().parameters.campaign_name}\",\n\"market\": \"@{pipeline().parameters.market}\",\n\"status\": \"Failed\"\n\"message\": \"ML pipeline failed.Check ADF/AML pipeline.\",\n}\n",
+								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"@{pipeline().parameters.campaign_name}\",\n\"market\": \"@{pipeline().parameters.market}\",\n\"status\": \"Failed\",\n\"message\": \"ML pipeline failed.Check ADF/AML pipeline.\",\n}\n",
 								"type": "Expression"
 							}
 						}
@@ -2268,7 +2322,7 @@
 							"headers": {},
 							"url": "https://prod-32.northeurope.logic.azure.com:443/workflows/0de42826bbc9446b9b921f2336999e73/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=4xL3hlgu4IvAZxezsIptCRxT1i1E8sss4ZWOz7yqH_o",
 							"body": {
-								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"Features & Demand history\",\n\"market\": \"@{pipeline().parameters.markets}\",\n\"status\": \"Completed\"\n\"message\": \"Features pipeline finished successfully.\",\n}",
+								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"Features & Demand history\",\n\"market\": \"@{join(pipeline().parameters.markets, ',')}\",\n\"status\": \"Completed\",\n\"message\": \"Features pipeline finished successfully.\",\n}",
 								"type": "Expression"
 							}
 						}
@@ -2297,7 +2351,7 @@
 							"headers": {},
 							"url": "https://prod-32.northeurope.logic.azure.com:443/workflows/0de42826bbc9446b9b921f2336999e73/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=4xL3hlgu4IvAZxezsIptCRxT1i1E8sss4ZWOz7yqH_o",
 							"body": {
-								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"Features & Demand history\",\n\"market\": \"@{pipeline().parameters.markets}\",\n\"status\": \"Failed\"\n\"message\": \"Featrures pipeline failed for a market. Check ADF/AML pipelines.\",\n}",
+								"value": "{\n\"recipient\": \"@{pipeline().parameters.recipient}\",\n\"pipeline\": \"Features & Demand history\",\n\"market\": \"@{join(pipeline().parameters.markets, ',')}\",\n\"status\": \"Failed\",\n\"message\": \"Featrures pipeline failed for a market. Check ADF/AML pipelines.\",\n}\n",
 								"type": "Expression"
 							}
 						}
@@ -2314,7 +2368,8 @@
 							"SE",
 							"CE",
 							"GB",
-							"INT"
+							"INT",
+							"DK"
 						]
 					},
 					"recipient": {
@@ -11570,7 +11625,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -39674,6 +39729,269 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT111_MDS_GlobalProductHierarchy_StratGrps')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ProductHierarchy_StratGrp_L2",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_mds].[MDS_DAT111_ProductHierarchy_StratGrp_L2]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MDS_DAT111_ProductHierarchy_StratGrp_L2",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MDS_DAT111_ProductHierarchy_StratGrp_L2",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "ProductHierarchy_StratGrp_L1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_mds].[MDS_DAT111_ProductHierarchy_StratGrp_L1]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MDS_DAT111_ProductHierarchy_StratGrp_L1",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT111_ProductHierarchy_StratGrp_L1",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Global_Product_Level3",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_mds].[MDS_DAT111_Global_Product_Level3]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MDS_DAT111_Global_Product_Level3",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MDS_DAT111_Global_Product_Level3",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage To Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ProductHierarchy_StratGrp_L2",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_mds].[usp_MDS_DAT111_ProductHierarchy_StratGrp_L2_Stg2Raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Stage2Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ProductHierarchy_StratGrp_L1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_mds].[usp_MDS_DAT111_ProductHierarchy_StratGrp_L1_Stg2Raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Stg2Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Global_Product_Level3",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_mds].[usp_MDS_DAT111_Global_Product_Level3_Stg2Raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT102/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_MDS_DAT111_ProductHierarchy_StratGrp_L2')]",
+				"[concat(variables('factoryId'), '/datasets/DST_MDS_DAT111_ProductHierarchy_StratGrp_L2')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_MDS_DAT111_ProductHierarchy_StratGrp_L1')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT111_ProductHierarchy_StratGrp_L1')]",
+				"[concat(variables('factoryId'), '/datasets/SRC_MDS_DAT111_Global_Product_Level3')]",
+				"[concat(variables('factoryId'), '/datasets/DST_MDS_DAT111_Global_Product_Level3')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_DAT111_MDS_GlobalSubBrand_Leaf')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -65629,13 +65947,13 @@
 								]
 							},
 							{
-								"activity": "PIPE_DAT109_MDS_MAP_GJ_Dept_Hier",
+								"activity": "PIPE_INT104_MDS_ACC_Cust_Allocation_NON_SAP_TM",
 								"dependencyConditions": [
 									"Succeeded"
 								]
 							},
 							{
-								"activity": "PIPE_INT104_MDS_ACC_Cust_Allocation_NON_SAP_TM",
+								"activity": "PIPE_DAT111_MDS_GlobalProductHierarchy_StratGrps",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -65960,6 +66278,30 @@
 							"waitOnCompletion": true,
 							"parameters": {}
 						}
+					},
+					{
+						"name": "PIPE_DAT111_MDS_GlobalProductHierarchy_StratGrps",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_DAT109_MDS_MAP_GJ_Dept_Hier",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT111_MDS_GlobalProductHierarchy_StratGrps",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"policy": {
@@ -65983,7 +66325,8 @@
 				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT107_MDS_CIM_Sales_BC_Hierarchy')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT104_ACC_RCTH_Prod_Value')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT109_MDS_MAP_GJ_Dept_Hier')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT104_MDS_ACC_Cust_Allocation_NON_SAP_TM')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT104_MDS_ACC_Cust_Allocation_NON_SAP_TM')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_DAT111_MDS_GlobalProductHierarchy_StratGrps')]"
 			]
 		},
 		{
@@ -177100,7 +177443,7 @@
 						],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 2,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -180240,7 +180583,7 @@
 						"dependsOn": [],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 4,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -407232,7 +407575,7 @@
 						],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 2,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -407510,7 +407853,7 @@
 						],
 						"policy": {
 							"timeout": "0.12:00:00",
-							"retry": 0,
+							"retry": 2,
 							"retryIntervalInSeconds": 30,
 							"secureOutput": false,
 							"secureInput": false
@@ -426541,7 +426884,14 @@
 					{
 						"name": "usp_StartAudit",
 						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT611_Start_TSTDB",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "0.00:30:00",
 							"retry": 0,
@@ -426737,12 +427087,70 @@
 								"pData3": " "
 							}
 						}
+					},
+					{
+						"name": "PIPE_INT611_Start_TSTDB",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT611_Start_TSTDB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT611_Pause_TSTDB",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_EndAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Maybe Do POS Reporting Job",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "send failure email",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT611_Pause_TSTDB",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
 					}
 				],
 				"concurrency": 1,
 				"policy": {
 					"elapsedTimeMetric": {
 						"duration": "0.00:30:00"
+					}
+				},
+				"variables": {
+					"vTheEnvironment": {
+						"type": "String"
 					}
 				},
 				"folder": {
@@ -426754,7 +427162,9 @@
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT611_POS_LoadFiles_MAIN_ETL_01')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT611_POS_Do_POS_Reporting_01')]",
-				"[concat(variables('factoryId'), '/pipelines/PIPE_INT611_SendPOSEmail_01')]"
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT611_SendPOSEmail_01')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT611_Start_TSTDB')]",
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT611_Pause_TSTDB')]"
 			]
 		},
 		{
@@ -427279,6 +427689,121 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_Pause_TSTDB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Set Environment Variable",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vTheEnvironment",
+							"value": {
+								"value": "@substring(pipeline().DataFactory, sub(length(string(pipeline().DataFactory)), 3), 3)\n",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "If we are in TST",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Environment Variable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('vTheEnvironment'), 'tst')",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Wait not in TST",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Wait before pausing Pool",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 5
+									}
+								},
+								{
+									"name": "Pause_TST_SQL_Pool",
+									"type": "WebActivity",
+									"dependsOn": [
+										{
+											"activity": "Wait before pausing Pool",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": {
+											"value": "@concat('https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-',toUpper(variables('vTheEnvironment')),'-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-',variables('vTheEnvironment'),'/databases/fis-dp-sqldw-01-',variables('vTheEnvironment'),'/pause?api-version=2021-02-01-preview')",
+											"type": "Expression"
+										},
+										"body": {
+											"Content-Type": "application/json"
+										},
+										"authentication": {
+											"type": "MSI",
+											"resource": "https://management.azure.com/"
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vTheEnvironment": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT611/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_SendPOSEmail_01')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -427496,6 +428021,122 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DST_DAT637_Dynamic_Synapse')]"
 			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_Start_TSTDB')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Set Environment Variable",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vTheEnvironment",
+							"value": {
+								"value": "@substring(pipeline().DataFactory, sub(length(string(pipeline().DataFactory)), 3), 3)\n",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "If we are in TST",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Environment Variable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('vTheEnvironment'), 'tst')",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Wait not in TST",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Start_TST_SQL_Pool",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": {
+											"value": "@concat('https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-',toUpper(variables('vTheEnvironment')),'-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-',variables('vTheEnvironment'),'/databases/fis-dp-sqldw-01-',variables('vTheEnvironment'),'/resume?api-version=2021-02-01-preview')",
+											"type": "Expression"
+										},
+										"body": {
+											"Content-Type": "application/json"
+										},
+										"authentication": {
+											"type": "MSI",
+											"resource": "https://management.azure.com/"
+										}
+									}
+								},
+								{
+									"name": "Wait after starting Pool",
+									"type": "Wait",
+									"dependsOn": [
+										{
+											"activity": "Start_TST_SQL_Pool",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 5
+									}
+								}
+							]
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vTheEnvironment": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT611/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT613_DAT327_AUS_DCS_Fact_BPM')]",
@@ -453145,6 +453786,160 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_SQLpool_ResumeORStop')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Check Action",
+						"type": "Switch",
+						"dependsOn": [
+							{
+								"activity": "Set Environment Variable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"on": {
+								"value": "@pipeline().parameters.Action",
+								"type": "Expression"
+							},
+							"cases": [
+								{
+									"value": "Resume",
+									"activities": [
+										{
+											"name": "Start_SQL_Pool",
+											"type": "WebActivity",
+											"dependsOn": [],
+											"policy": {
+												"timeout": "0.12:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"method": "POST",
+												"headers": {},
+												"url": {
+													"value": "@concat('https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-',toUpper(variables('Environment')),'-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-',variables('Environment'),'/databases/fis-dp-sqldw-01-',variables('Environment'),'/resume?api-version=2021-02-01-preview')",
+													"type": "Expression"
+												},
+												"body": {
+													"Content-Type": "application/json"
+												},
+												"authentication": {
+													"type": "ServicePrincipal",
+													"userTenant": "54cc0dd4-1f08-454f-8055-66227c421fb6",
+													"username": "481c4174-e4f8-4ba6-afad-de8453c60ce8",
+													"resource": "https://management.azure.com/",
+													"password": {
+														"type": "AzureKeyVaultSecret",
+														"store": {
+															"referenceName": "LS_KEYVAULT_01",
+															"type": "LinkedServiceReference"
+														},
+														"secretName": "LS-PowerBI-SP-secret-value"
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"value": "Pause",
+									"activities": [
+										{
+											"name": "Pause_SQL_Pool",
+											"type": "WebActivity",
+											"dependsOn": [],
+											"policy": {
+												"timeout": "0.12:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"method": "POST",
+												"headers": {},
+												"url": {
+													"value": "@concat('https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-',toUpper(variables('Environment')),'-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-',variables('Environment'),'/databases/fis-dp-sqldw-01-',variables('Environment'),'/pause?api-version=2021-02-01-preview')",
+													"type": "Expression"
+												},
+												"body": {
+													"Content-Type": "application/json"
+												},
+												"authentication": {
+													"type": "ServicePrincipal",
+													"userTenant": "54cc0dd4-1f08-454f-8055-66227c421fb6",
+													"username": "481c4174-e4f8-4ba6-afad-de8453c60ce8",
+													"resource": "https://management.azure.com/",
+													"password": {
+														"type": "AzureKeyVaultSecret",
+														"store": {
+															"referenceName": "LS_KEYVAULT_01",
+															"type": "LinkedServiceReference"
+														},
+														"secretName": "LS-PowerBI-SP-secret-value"
+													}
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "Set Environment Variable",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "Environment",
+							"value": {
+								"value": "@substring(pipeline().DataFactory, sub(length(string(pipeline().DataFactory)), 3), 3)\r\n",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Action": {
+						"type": "string",
+						"defaultValue": "Pause"
+					}
+				},
+				"variables": {
+					"Environment": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT999"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
 			]
 		},
 		{
@@ -485288,6 +486083,27 @@
 				"typeProperties": {
 					"schema": "stg_mds",
 					"table": "DAT111_CIM_PROD_POS_DimItem_XRef"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT111_ProductHierarchy_StratGrp_L1')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_mds",
+					"table": "MDS_DAT111_ProductHierarchy_StratGrp_L1"
 				}
 			},
 			"dependsOn": [
@@ -558529,6 +559345,48 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_MDS_DAT111_Global_Product_Level3')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_mds",
+					"table": "MDS_DAT111_Global_Product_Level3"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_MDS_DAT111_ProductHierarchy_StratGrp_L2')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "AzureSqlDWTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "stg_mds",
+					"table": "MDS_DAT111_ProductHierarchy_StratGrp_L2"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
 			]
 		},
 		{
@@ -706149,6 +707007,327 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_MDS_DAT111_Global_Product_Level3')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_MDS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "uniqueidentifier"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Level2_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level2_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Level2_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PH3_StratGrp_L2_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PH3_StratGrp_L2_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PH3_StratGrp_L2_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "mdm",
+					"table": "v_PROD_Global_Product_Level3"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_MDS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_MDS_DAT111_ProductHierarchy_StratGrp_L1')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_MDS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "uniqueidentifier"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "mdm",
+					"table": "PROD_ProductHierarchy_StratGrp_L1"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_MDS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SRC_MDS_DAT111_ProductHierarchy_StratGrp_L2')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_MDS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SqlServerTable",
+				"schema": [
+					{
+						"name": "ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "MUID",
+						"type": "uniqueidentifier"
+					},
+					{
+						"name": "VersionName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "VersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "Version_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "VersionFlag",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "ChangeTrackingMask",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "PH3_StratGrp_L1_Code",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PH3_StratGrp_L1_Name",
+						"type": "nvarchar"
+					},
+					{
+						"name": "PH3_StratGrp_L1_ID",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "EnterDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "EnterUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "EnterVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "LastChgDateTime",
+						"type": "datetime2",
+						"scale": 3
+					},
+					{
+						"name": "LastChgUserName",
+						"type": "nvarchar"
+					},
+					{
+						"name": "LastChgVersionNumber",
+						"type": "int",
+						"precision": 10
+					},
+					{
+						"name": "ValidationStatus",
+						"type": "nvarchar"
+					}
+				],
+				"typeProperties": {
+					"schema": "mdm",
+					"table": "v_CIM_PROD_ProductHierarchy_StratGrp_L2"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_MDS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_MDS_Forecast_China')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -715896,23 +717075,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/LS_ADLS_01')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('LS_ADLS_01_properties_typeProperties_url')]",
-					"accountKey": {
-						"type": "SecureString",
-						"value": "[parameters('LS_ADLS_01_accountKey')]"
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
 			"name": "[concat(parameters('factoryName'), '/LS_ADLS_STAGE_01')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -716184,19 +717346,6 @@
 				"[concat(variables('factoryId'), '/integrationRuntimes/IR-Self-Hosted-Fujitsu-Linked')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
 			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/LS_KEYVAULT_01')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"type": "AzureKeyVault",
-				"typeProperties": {
-					"baseUrl": "[parameters('LS_KEYVAULT_01_properties_typeProperties_baseUrl')]"
-				}
-			},
-			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/LS_Laserfiche_Fileshare')]",
@@ -716637,30 +717786,6 @@
 							"type": "LinkedServiceReference"
 						},
 						"secretName": "LS-SQL-DATAWAREHOUSE-01-FACTS-OPERATOR-Password"
-					}
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
-			]
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Low priority user for Synapse",
-				"annotations": [],
-				"type": "AzureSqlDW",
-				"typeProperties": {
-					"connectionString": "[parameters('LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR_connectionString')]",
-					"password": {
-						"type": "AzureKeyVaultSecret",
-						"store": {
-							"referenceName": "LS_KEYVAULT_01",
-							"type": "LinkedServiceReference"
-						},
-						"secretName": "LS-SQL-DATAWAREHOUSE-01-STG-OPERATOR-Password"
 					}
 				}
 			},
@@ -717279,7 +718404,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -718384,7 +719509,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
@@ -720622,7 +721747,7 @@
 			"apiVersion": "2018-06-01",
 			"properties": {
 				"annotations": [],
-				"runtimeState": "Started",
+				"runtimeState": "Stopped",
 				"pipelines": [
 					{
 						"pipelineReference": {
