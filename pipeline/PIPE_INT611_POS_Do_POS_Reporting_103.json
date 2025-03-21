@@ -1,0 +1,154 @@
+{
+	"name": "PIPE_INT611_POS_Do_POS_Reporting_103",
+	"properties": {
+		"description": "if control is set to YES, dynamically kicks off \"POS Reporting\" job by using a Web activity which uses REST calls.",
+		"activities": [
+			{
+				"name": "read dynamic control table - POSRptngP",
+				"description": "reads 'POSRptngP' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'POSRptngP'\n\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " ",
+							"pTheTableName": " "
+						}
+					}
+				}
+			},
+			{
+				"name": "Set variable vDoPOSReporting",
+				"description": "Grab POSRptngP value.\nused to turn on or off the POS Reporting job",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - POSRptngP",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vDoPOSReporting",
+					"value": {
+						"value": "@activity('read dynamic control table - POSRptngP').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "POS Reporting pipeline IF",
+				"description": "possibly run the POS Reporting pipeline or not",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Set variable vDoPOSReporting",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@equals( variables('vDoPOSReporting'),'Yes' )",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "do not run POS Reporting",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						},
+						{
+							"name": "Force Fail",
+							"type": "Fail",
+							"dependsOn": [
+								{
+									"activity": "do not run POS Reporting",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "force fail",
+								"errorCode": "500"
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "Run POS Reporting Job",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "Wait1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PIPE_INT611_POSReporting_LaunchREST_103",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true
+							}
+						},
+						{
+							"name": "Wait1",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						}
+					]
+				}
+			}
+		],
+		"variables": {
+			"vDoPOSReporting": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT611/version 103/Master Pipelines"
+		},
+		"annotations": []
+	}
+}

@@ -1,0 +1,263 @@
+{
+	"name": "PIPE_INT611_POSReporting_LaunchREST_103",
+	"properties": {
+		"description": "uses REST to dynamically launch a pipeline. IDs, secret codes,, and the Pipeline to run are from the Control File.",
+		"activities": [
+			{
+				"name": "read dynamic control table - POSRptngP",
+				"description": "reads 'POSRptngP' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'POSRptngP'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " ",
+							"pTheTableName": " "
+						}
+					}
+				}
+			},
+			{
+				"name": "vREST_Launch_SP_Name",
+				"description": "Grab stored Proc name",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read dynamic control table - POSRptngP",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vREST_Launch_SP_Name",
+					"value": {
+						"value": "@activity('read dynamic control table - POSRptngP').output.firstRow.Str09",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "POSRptngP SP results",
+				"description": "run the POSRptngP SP and get returned row.\n",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "vREST_Launch_SP_Name",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderStoredProcedureName": {
+							"value": "@variables('vREST_Launch_SP_Name')",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": " ",
+							"pTheTableName": " "
+						}
+					}
+				}
+			},
+			{
+				"name": "Set variable vTokenURLString",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "POSRptngP SP results",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vTokenURLString",
+					"value": {
+						"value": "@activity('POSRptngP SP results').output.firstRow.TokenURLString",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vTokenBodyString",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Set variable vTokenURLString",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vTokenBodyString",
+					"value": {
+						"value": "@activity('POSRptngP SP results').output.firstRow.TokenBodyString",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Set variable vLaunchURLString",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Set variable vTokenBodyString",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vLaunchURLString",
+					"value": {
+						"value": "@activity('POSRptngP SP results').output.firstRow.LaunchURLString",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "GET AAD Token",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Set variable vLaunchURLString",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/x-www-form-urlencoded"
+					},
+					"url": {
+						"value": "@variables('vTokenURLString')",
+						"type": "Expression"
+					},
+					"body": {
+						"value": "@variables('vTokenBodyString')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Launch POSReporting Pipeline",
+				"description": "Launches a pipeline via REST on Web. ",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "GET AAD Token",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Authorization": {
+							"value": "@concat(string(activity('GET AAD Token').output.token_type),' ',string(activity('GET AAD Token').output.access_token))",
+							"type": "Expression"
+						},
+						"Content-Type": "application/json"
+					},
+					"url": {
+						"value": "@variables('vLaunchURLString')",
+						"type": "Expression"
+					}
+				}
+			}
+		],
+		"concurrency": 1,
+		"variables": {
+			"vREST_Launch_SP_Name": {
+				"type": "String"
+			},
+			"vTokenURLString": {
+				"type": "String"
+			},
+			"vTokenBodyString": {
+				"type": "String"
+			},
+			"vLaunchURLString": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT611/version 103/Utility Pipes"
+		},
+		"annotations": []
+	}
+}
