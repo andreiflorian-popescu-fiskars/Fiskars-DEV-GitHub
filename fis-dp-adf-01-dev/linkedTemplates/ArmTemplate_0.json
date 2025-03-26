@@ -15,15 +15,6 @@
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_ADLS_STAGE_01'"
 		},
-		"LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR_connectionString": {
-			"type": "secureString",
-			"metadata": "Secure string for 'connectionString' of 'LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR'",
-			"defaultValue": "Integrated Security=False;Encrypt=True;Connection Timeout=30;Data Source=fis-dp-sqlsrv-internal-01-dev.database.windows.net;Initial Catalog=fis-dp-sqldw-01-dev;User ID=FIS-DP-ADF-STG-OPERATOR"
-		},
-		"LS_KEYVAULT_01_properties_typeProperties_baseUrl": {
-			"type": "string",
-			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
-		},
 		"LS_ADLS_01_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://fisdpadls01dev.dfs.core.windows.net"
@@ -39,6 +30,10 @@
 		"LS_AML_01_properties_typeProperties_mlWorkspaceName": {
 			"type": "string",
 			"defaultValue": "FIS-DP-ML-SBX02"
+		},
+		"LS_KEYVAULT_01_properties_typeProperties_baseUrl": {
+			"type": "string",
+			"defaultValue": "https://fis-dp-kv-01-dev.vault.azure.net/"
 		},
 		"IR-Self-Hosted-Azure-Linked_properties_typeProperties_linkedInfo_resourceId": {
 			"type": "string",
@@ -73,32 +68,196 @@
 	},
 	"resources": [
 		{
-			"name": "[concat(parameters('factoryName'), '/LS_KEYVAULT_01')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_POS_Reporting_TESTING')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
 			"properties": {
-				"annotations": [],
-				"type": "AzureKeyVault",
-				"typeProperties": {
-					"baseUrl": "[parameters('LS_KEYVAULT_01_properties_typeProperties_baseUrl')]"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/LS_ADLS_01')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"type": "AzureBlobFS",
-				"typeProperties": {
-					"url": "[parameters('LS_ADLS_01_properties_typeProperties_url')]",
-					"accountKey": {
-						"type": "SecureString",
-						"value": "[parameters('LS_ADLS_01_accountKey')]"
+				"description": "just a test",
+				"activities": [
+					{
+						"name": "Set Environment Variable",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vTheEnvironment",
+							"value": {
+								"value": "@substring(pipeline().DataFactory, sub(length(string(pipeline().DataFactory)), 3), 3)\n",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "If we are in TST",
+						"description": "starts TST Pool if we are in TST Environment",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Environment Variable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('vTheEnvironment'), 'tst')",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Wait not in TST",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Start_TST_SQL_Pool",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": {
+											"value": "@concat('https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-',toUpper(variables('vTheEnvironment')),'-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-',variables('vTheEnvironment'),'/databases/fis-dp-sqldw-01-',variables('vTheEnvironment'),'/resume?api-version=2021-02-01-preview')",
+											"type": "Expression"
+										},
+										"body": {
+											"Content-Type": "application/json"
+										},
+										"authentication": {
+											"type": "MSI",
+											"resource": "https://management.azure.com/"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Wait10",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "If we are in TST",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 10
+						}
+					},
+					{
+						"name": "If we are in TST_again",
+						"description": "pauses TST Pool if we are in TST Environment",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Wait10",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('vTheEnvironment'), 'tst')",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Wait not in TST_again",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Pause_TST_SQL_Pool",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": {
+											"value": "@concat('https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-',toUpper(variables('vTheEnvironment')),'-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-',variables('vTheEnvironment'),'/databases/fis-dp-sqldw-01-',variables('vTheEnvironment'),'/pause?api-version=2021-02-01-preview')",
+											"type": "Expression"
+										},
+										"body": {
+											"Content-Type": "application/json"
+										},
+										"authentication": {
+											"type": "MSI",
+											"resource": "https://management.azure.com/"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Wait11",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "If we are in TST_again",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
 					}
-				}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vTheEnvironment": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT604/--For Testing--"
+				},
+				"annotations": []
 			},
 			"dependsOn": []
 		},
@@ -334,6 +493,23 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/LS_ADLS_01')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('LS_ADLS_01_properties_typeProperties_url')]",
+					"accountKey": {
+						"type": "SecureString",
+						"value": "[parameters('LS_ADLS_01_accountKey')]"
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/LS_ADLS_STAGE_01')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -358,6 +534,19 @@
 					"resourceGroupName": "[parameters('LS_AML_01_properties_typeProperties_resourceGroupName')]",
 					"mlWorkspaceName": "[parameters('LS_AML_01_properties_typeProperties_mlWorkspaceName')]",
 					"authentication": "MSI"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_KEYVAULT_01')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureKeyVault",
+				"typeProperties": {
+					"baseUrl": "[parameters('LS_KEYVAULT_01_properties_typeProperties_baseUrl')]"
 				}
 			},
 			"dependsOn": []
@@ -668,30 +857,6 @@
 				}
 			},
 			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
-			"type": "Microsoft.DataFactory/factories/linkedServices",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Low priority user for Synapse",
-				"annotations": [],
-				"type": "AzureSqlDW",
-				"typeProperties": {
-					"connectionString": "[parameters('LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR_connectionString')]",
-					"password": {
-						"type": "AzureKeyVaultSecret",
-						"store": {
-							"referenceName": "LS_KEYVAULT_01",
-							"type": "LinkedServiceReference"
-						},
-						"secretName": "LS-SQL-DATAWAREHOUSE-01-STG-OPERATOR-Password"
-					}
-				}
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
-			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/INT115_Gamma_WoW_PowerBI_Refresh')]",
