@@ -13,6 +13,578 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_InitialLoadAdsInsights')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_InitialLoadAdsInsights",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG metrics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"number_of_insights_run_partitions": 10
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/Fluid Budgeting/initial_load_fluid_budgeting"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_MKT')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup_MKT",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"number_of_MKT_parts": 2,
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"wait_seconds_between_notebooks": {
+									"value": "@pipeline().parameters.wait_seconds_between_notebooks",
+									"type": "Expression"
+								},
+								"number_of_MKT_parts": {
+									"value": "@pipeline().parameters.number_of_MKT_parts",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_metrics_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG metrics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metrics_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"number_of_MKT_partitions": 2
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					},
+					"number_of_MKT_parts": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"wait_seconds_between_notebooks": {
+						"type": "int",
+						"defaultValue": 30
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/MKT Dashboards"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_StagingOrchestrator_Dimensions')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -4800,1246 +5372,6 @@
 				},
 				"folder": {
 					"name": "INT605"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT609_DAT654_SAP_Open_Orders')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Uninvoiced Orders",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT654_SAP_Uninvoiced]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "SAP Open Orders",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Uninvoiced Orders",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT654_SAP_Open_Orders]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "TriggerTableauOnlineRefresh",
-						"type": "DatabricksNotebook",
-						"dependsOn": [
-							{
-								"activity": "SAP Open Orders",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-							"baseParameters": {
-								"name": {
-									"value": "@pipeline().parameters.name",
-									"type": "Expression"
-								},
-								"project_name": {
-									"value": "@pipeline().parameters.project_name",
-									"type": "Expression"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_DATABRICKS_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "SAP Open Orders",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT609_DAT654_SAP_Open_Orders_Snaphot",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"name": {
-						"type": "string",
-						"defaultValue": "DAT654_SAP_Open_Orders"
-					},
-					"project_name": {
-						"type": "string",
-						"defaultValue": "Certified Data Sources"
-					}
-				},
-				"folder": {
-					"name": "INT609"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT178_ETLWork_ItemsProds_PRE_01')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "loads tables [dbo].[MATERIAL], \n[dbo].[MATERIAL_STORAGE] from Madison server. Populates DimItem and DimProd\n",
-				"activities": [
-					{
-						"name": "Copy data from MATETIAL table",
-						"description": "[dbo].[MATERIAL]\n",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_pos].[DAT637_POS_MATERIAL_01]\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "MATERIAL_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "MATERIAL_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_ID",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "MATERIAL_ID",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_LONG_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_LONG_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_TYPE_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_TYPE_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GL_CATEGORY_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GL_CATEGORY_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_DESC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_DESC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_TYPE_DESC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_TYPE_DESC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT1_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT1_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT2_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT2_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT3_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT3_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT4_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT4_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT5_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT5_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT6_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT6_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT7_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT7_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT1_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT1_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT2_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT2_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT3_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT3_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT4_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT4_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT5_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT5_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT6_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT6_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_CAT7_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_CAT7_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CREATED_DT",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "CREATED_DT",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "CHANGED_DT",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "CHANGED_DT",
-											"type": "DateTime"
-										}
-									},
-									{
-										"source": {
-											"name": "UPC_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "UPC_CD",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT178_ETLWork_MATERIAL_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT178_ETLWork_MATERIAL_SQL_POS_01",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "before",
-						"type": "Wait",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "Copy data from MATERIAL_STORAGE table",
-						"description": "[dbo].[MATERIAL_STORAGE]\n",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_pos].[DAT637_POS_MATERIAL_STORAGE_01]\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "MATERIAL_STRG_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "MATERIAL_STRG_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_ID",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "MATERIAL_ID",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "PLANT_ID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PLANT_ID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_LONG_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_LONG_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MODEL_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MODEL_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MODEL_DESC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MODEL_DESC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IL_PROMO_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "IL_PROMO_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IL_PROMO_DSC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "IL_PROMO_DSC",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "COLOR_DESC",
-											"type": "String"
-										},
-										"sink": {
-											"name": "COLOR_DESC",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT178_ETLWork_Material_Storage_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT178_ETLWork_MATERIAL_STORAGE_POS_01",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "after loads",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "Copy data from MATETIAL table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Copy data from MATERIAL_STORAGE table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "possibly load in DimItem History and DimProd History",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Copy data from SOC_Hardware_Lookup table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "Set variable vLoadHist",
-						"description": "Grab LoadHist value",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - LoadHist",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vLoadHist",
-							"value": {
-								"value": "@activity('read dynamic control table - LoadHist').output.firstRow.Str16",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "read dynamic control table - LoadHist",
-						"description": "reads 'LoadHist' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'LoadHist'\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "possibly load in DimItem History and DimProd History",
-						"description": "loads into table [stg_pos].[DAT637_POS_DimItem_History_01]\nand\nloads into table [stg_pos].[DAT637_POS_DimProd_History_01]\nif dynamic control value = 1.\nJust truncates History tables if value = 0.",
-						"type": "IfCondition",
-						"dependsOn": [
-							{
-								"activity": "Set variable vLoadHist",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@equals( variables('vLoadHist'),'1' )",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "truncate DimItem landing",
-									"description": "truncates table [stg_pos].[DAT637_POS_DimItem_History_01]\n",
-									"type": "Script",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.1:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"linkedServiceName": {
-										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-										"type": "LinkedServiceReference"
-									},
-									"typeProperties": {
-										"scripts": [
-											{
-												"type": "Query",
-												"text": "truncate table [stg_pos].[DAT637_POS_DimItem_History_01]\n"
-											}
-										],
-										"scriptBlockExecutionTimeout": "02:00:00"
-									}
-								},
-								{
-									"name": "truncate DimProd landing",
-									"description": "truncates table [stg_pos].[DAT637_POS_DimProd_History_01]\n",
-									"type": "Script",
-									"dependsOn": [
-										{
-											"activity": "truncate DimItem landing",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.1:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"linkedServiceName": {
-										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-										"type": "LinkedServiceReference"
-									},
-									"typeProperties": {
-										"scripts": [
-											{
-												"type": "Query",
-												"text": "truncate table [stg_pos].[DAT637_POS_DimProd_History_01]\n"
-											}
-										],
-										"scriptBlockExecutionTimeout": "02:00:00"
-									}
-								}
-							],
-							"ifTrueActivities": [
-								{
-									"name": "POSDW_DimItemProd",
-									"description": "loads entire [DimItem] & [DimProd] tables from Madison server",
-									"type": "ExecutePipeline",
-									"dependsOn": [],
-									"policy": {
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"pipeline": {
-											"referenceName": "PIPE_INT611_DAT177_POSDW_DimItemProd_01",
-											"type": "PipelineReference"
-										},
-										"waitOnCompletion": true,
-										"parameters": {}
-									}
-								}
-							]
-						}
-					},
-					{
-						"name": "read dynamic control table - Item",
-						"description": "reads 'Item' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "after loads",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'Item'\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vItemSP",
-						"description": "Grab Item SP name value\n\nlike: [pos].[usp_DAT637_LoadDimItem_01]",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - Item",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vItemSP",
-							"value": {
-								"value": "@activity('read dynamic control table - Item').output.firstRow.Str09",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "run the SP that handles ItemProd",
-						"description": " combines Item and Product data from JDE",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Set variable vItemSP",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": {
-								"value": "@variables('vItemSP')",
-								"type": "Expression"
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Copy data from SOC_Hardware_Lookup table",
-						"description": "[dbo].[MATERIAL_STORAGE_SOC_Hardware_Lookup]\n\n",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_pos].[DAT637_POS_MATERIAL_STORAGE_SOC_Hardware_Lookup_01]\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "MATERIAL_STRG_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "MATERIAL_STRG_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MTRL_STRG_DIM_ID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MTRL_STRG_DIM_ID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_LONG_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "MATERIAL_LONG_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "MATERIAL_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "MATERIAL_ID",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "MATERIAL_ID",
-											"type": "Decimal"
-										}
-									},
-									{
-										"source": {
-											"name": "PLANT_ID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "PLANT_ID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PLANT_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "PLANT_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "SALES_ORG_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "SALES_ORG_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "COMPANY_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "COMPANY_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GOL_MATERIAL_STRG_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "GOL_MATERIAL_STRG_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "GOL_MTRL_STRG_DIM_ID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GOL_MTRL_STRG_DIM_ID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GOL_PLANT_ID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GOL_PLANT_ID",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GOL_PLANT_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "GOL_PLANT_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "GOL_SALES_ORG_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "GOL_SALES_ORG_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "GOL_COMPANY_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "GOL_COMPANY_CD",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT178_ETLWork_SOC_Hardware_Lookup_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT178_ETLWork_POS_SOC_Hardware_Lookup_01",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "read dynamic control table - Prod",
-						"description": "reads 'Prod' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "run the SP that handles ItemProd",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'Prod'\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vProdSP",
-						"description": "Grab Item SP name value.\n\nlike: [pos].[usp_DAT637_LoadDimProd_01]",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - Prod",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vProdSP",
-							"value": {
-								"value": "@activity('read dynamic control table - Prod').output.firstRow.Str09",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "run the SP that handles Prod",
-						"description": "Product data from ItemXRef",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Set variable vProdSP",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": {
-								"value": "@variables('vProdSP')",
-								"type": "Expression"
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vLoadHist": {
-						"type": "String"
-					},
-					"vItemSP": {
-						"type": "String"
-					},
-					"vProdSP": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT611/DAT178"
 				},
 				"annotations": []
 			},

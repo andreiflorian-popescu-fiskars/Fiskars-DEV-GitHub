@@ -17,6 +17,4052 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT999_DWU500c_SQLpool_Scale')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Until Service Level is 500 DIUs",
+						"type": "Until",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(activity('Fetch Service Level').output.firstRow.serviceobjective,'DW500c')\n\n",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Fetch Service Level",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Scale_SQLpool",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select cast(DATABASEPROPERTYEX(db_name(),'serviceobjective') as varchar(15)) serviceobjective\n FROM sys.databases\n where name like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "Fetch_dw_name",
+									"description": "fetch DW name to passed on to the three Switch case",
+									"type": "Lookup",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "7.00:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderQuery": "select [name] from sys.databases where [name] like 'fis-dp-sqldw-01-%'",
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "check_db_name",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									}
+								},
+								{
+									"name": "Scale_SQLpool",
+									"description": "Determined by the outcome of the \"fetch_dw_name\" this will scale the SQLpool to selected DWU-level, which is determined at the \"web\" -> \"body\" ",
+									"type": "Switch",
+									"dependsOn": [
+										{
+											"activity": "Fetch_dw_name",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"on": {
+											"value": "@{activity('Fetch_dw_name').output.firstRow.name}",
+											"type": "Expression"
+										},
+										"cases": [
+											{
+												"value": "fis-dp-sqldw-01-dev",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_dev_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW500c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 5,
+																	"maxResourcePercentPerRequest": 40,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 60,
+																	"minResourcePercentPerRequest": 10,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_dev_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_dev_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 10,
+																	"minResourcePercentPerRequest": 5,
+																	"maxResourcePercentPerRequest": 10,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-DEV-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-dev/databases/fis-dp-sqldw-01-dev/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-tst",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_tst_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW500c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_tst_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 5,
+																	"maxResourcePercentPerRequest": 40,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_tst_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 60,
+																	"minResourcePercentPerRequest": 10,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_tst_copy2",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_tst_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 10,
+																	"minResourcePercentPerRequest": 5,
+																	"maxResourcePercentPerRequest": 10,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-TST-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-tst/databases/fis-dp-sqldw-01-tst/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											},
+											{
+												"value": "fis-dp-sqldw-01-prd",
+												"activities": [
+													{
+														"name": "Scale Synapse dedicated SQLpool_prd_copy1",
+														"description": "Scale Synapse Analytics dedicated SQLpool adjusting rest api Body \"requestedServiceObjectiveName\" -key..",
+														"type": "WebActivity",
+														"dependsOn": [],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PATCH",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd ?api-version=2014-04-01-preview",
+															"body": {
+																"properties": {
+																	"requestedServiceObjectiveName": "DW500c"
+																}
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_STAGE_prd_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "Scale Synapse dedicated SQLpool_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 35,
+																	"minResourcePercentPerRequest": 5,
+																	"maxResourcePercentPerRequest": 35,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_STAGE",
+																"name": "WG_ELT_STAGE",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ELT_DIM_FACT_prd_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_STAGE_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 50,
+																	"minResourcePercentPerRequest": 10,
+																	"maxResourcePercentPerRequest": 50,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ELT_DIM_FACT",
+																"name": "WG_ELT_DIM_FACT",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													},
+													{
+														"name": "update workload group WG_ONLINE_USERS_tst_copy1_copy1",
+														"description": "update workload group",
+														"type": "WebActivity",
+														"dependsOn": [
+															{
+																"activity": "update workload group WG_ELT_DIM_FACT_prd_copy1",
+																"dependencyConditions": [
+																	"Succeeded"
+																]
+															}
+														],
+														"policy": {
+															"timeout": "7.00:00:00",
+															"retry": 5,
+															"retryIntervalInSeconds": 30,
+															"secureOutput": false,
+															"secureInput": false
+														},
+														"userProperties": [],
+														"typeProperties": {
+															"method": "PUT",
+															"headers": {
+																"Content-Type": "application/json"
+															},
+															"url": "https://management.azure.com/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS ?api-version=2020-11-01-preview",
+															"body": {
+																"properties": {
+																	"minResourcePercent": 0,
+																	"maxResourcePercent": 15,
+																	"minResourcePercentPerRequest": 5,
+																	"maxResourcePercentPerRequest": 5,
+																	"importance": "normal",
+																	"queryExecutionTimeout": 0
+																},
+																"id": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/FIS-DP-PRD-RG/providers/Microsoft.Sql/servers/fis-dp-sqlsrv-internal-01-prd/databases/fis-dp-sqldw-01-prd/workloadGroups/WG_ONLINE_USERS",
+																"name": "WG_ONLINE_USERS",
+																"type": "Microsoft.Sql/servers/databases/workloadGroups"
+															},
+															"authentication": {
+																"type": "MSI",
+																"resource": "https://management.azure.com/"
+															}
+														}
+													}
+												]
+											}
+										]
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT999"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/migration_import_Sales_data')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "sales data only",
+				"activities": [
+					{
+						"name": "cross sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "201"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_cross].[DAT120_Cross_SalesWF_migration];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "DivisionCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DivisionCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SupplierProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SupplierProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RetailAccountNumber",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RetailAccountNumber",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Prop_3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Prop_3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesQtyRetail",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SalesQtyRetail",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesValueRetail",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SalesValueRetail",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "AuProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "AuProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Prop_7",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Prop_7",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DateStamp",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DateStamp",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_CROSS_SALESWF_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_CROSS_SALESWF_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "cross sales to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "cross sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[usp_load_DAT120_Cross_SalesWF_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "sapbw sales faipd21",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "1"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_sap_bw].[DAT145_SAP_BW_FAIPD21_migration];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "OHREQUID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "OHREQUID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DATAPAKID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DATAPAKID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "RECORD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "RECORD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURTYPE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURTYPE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FISCPER",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FISCPER",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "FISCVARNT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "FISCVARNT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "COMP_CODE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "COMP_CODE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CO_AREA",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CO_AREA",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "COUNTRY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "COUNTRY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SOLD_TO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SOLD_TO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MATERIAL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MATERIAL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "DOC_TYPE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "DOC_TYPE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SALESDEAL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SALESDEAL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SHIP_TO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SHIP_TO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BASE_UOM",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BASE_UOM",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CURRENCY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CURRENCY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "BILL_TYPE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "BILL_TYPE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PSTNG_DATE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PSTNG_DATE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZCATTR2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZCATTR2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_ABSMG",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_ABSMG",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VRPRS",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VRPRS",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV100",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV100",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV101",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV101",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV102",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV102",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV110",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV110",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV200",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV200",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV201",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV201",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV202",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV202",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV203",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV203",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV204",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV204",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV205",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV205",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV206",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV206",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV208",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV208",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV209",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV209",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV210",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV210",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV211",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV211",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV212",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV212",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV213",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV213",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV215",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV215",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV216",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV216",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV217",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV217",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV218",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV218",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV231",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV231",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV232",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV232",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV233",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV233",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV234",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV234",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV235",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV235",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV237",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV237",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV238",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV238",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV239",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV239",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV315",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV315",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV800",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV800",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZBRAND",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZBRAND",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV220",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV220",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV240",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV240",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV241",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV241",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV222",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV222",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CALDAY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CALDAY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZBUS_UNIT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZBUS_UNIT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV104",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV104",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV223",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV223",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV224",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV224",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV225",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV225",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/Z_LNTP_IN",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/Z_LNTP_IN",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV106",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV106",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV111",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV111",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV243",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV243",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV244",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV244",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV801",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV801",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV226",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV226",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV249",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV249",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV250",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV250",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZPUR_RI",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZPUR_RI",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "REC_TYPE",
+											"type": "String"
+										},
+										"sink": {
+											"name": "REC_TYPE",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_NETSAL",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_NETSAL",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PROMOTION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PROMOTION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV251",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV251",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV252",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV252",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV253",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV253",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV254",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV254",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV245",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV245",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV246",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV246",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV247",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV247",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "/BIC/ZG_VV248",
+											"type": "String"
+										},
+										"sink": {
+											"name": "/BIC/ZG_VV248",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_SAPBW_FAIPD21_OPENHUB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_SAPBW_FAIPD21_OPENHUB",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "faipd21 to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "sapbw sales faipd21",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_bw].[usp_load_DAT145_SAP_BW_FAIPD21_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "cross sales STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "cross sales to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cross].[usp_load_DAT120_Cross_SalesWF_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "faipd21 STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "faipd21 to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_bw].[usp_load_DAT145_SAP_BW_FAIPD21_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "jde sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "6"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_JDE].[DAT130_GL_Amount_VW_migration];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ENTITY_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ENTITY_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ORGANIZATION_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ORGANIZATION_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "YEAR",
+											"type": "String"
+										},
+										"sink": {
+											"name": "YEAR",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "MONTH",
+											"type": "String"
+										},
+										"sink": {
+											"name": "MONTH",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "PRODUCT_ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "PRODUCT_ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CUSTOMER_ID_SOLD_TO",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CUSTOMER_ID_SOLD_TO",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM_ACCOUNT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFM_ACCOUNT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "HFM_ACCOUNT_DESCRIPTION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "HFM_ACCOUNT_DESCRIPTION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "JDE_ACCOUNT",
+											"type": "String"
+										},
+										"sink": {
+											"name": "JDE_ACCOUNT",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "JDE_ACCOUNT_DESCRIPTION",
+											"type": "String"
+										},
+										"sink": {
+											"name": "JDE_ACCOUNT_DESCRIPTION",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "AMOUNT",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "AMOUNT",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "QTY_SHPD",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "QTY_SHPD",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_JDE_GL_AMOUNT_VW_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_JDE_GL_AMOUNT_VW_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "jde sales to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "jde sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_jde].[usp_load_DAT130_GL_Amount_VW_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "jde sales STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "jde sales to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_jde].[usp_load_DAT130_GL_Amount_VW_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "rogaska sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "202"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_rogaska].[DAT123_ROGASKA_SALESFI_migration];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "Division Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Division Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Local Item Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Local Item Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Local Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Local Customer Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Last Weeks Sales Quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Last Weeks Sales Quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Last Weeks Sales Value",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Last Weeks Sales Value",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Channel",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales Channel",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Accounting DateStamp",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Accounting DateStamp",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales DateStamp",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "Sales DateStamp",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_ROGASKA_SALESFI_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_ROGASKA_SALESFI",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "rogaska sales to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "rogaska sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_rogaska].[usp_load_DAT123_ROGASKA_SALESFI_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "rogaska sales STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "rogaska sales to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_rogaska].[usp_load_DAT123_ROGASKA_SALESFI_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "taiwan sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "203"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_taiwan].[DAT115_Taiwan_Sales_migration];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "DateKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "IC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer_code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product_code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product_code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sold_quantity",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sold_quantity",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Total_Sales_Amount",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Total_Sales_Amount",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales_value_in_entity_currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales_value_in_entity_currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IGP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IGP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Standard_cost",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Standard_cost",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "currency_id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "currency_id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_TAIWAN_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_TAIWAN_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "taiwan sales to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "taiwan sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_taiwan].[usp_load_DAT115_Taiwan_Sales_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "taiwan sales STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "taiwan sales to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_taiwan].[usp_load_DAT115_Taiwan_Sales_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hongkong sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "204"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hongkong].[DAT116_Hongkong_Sales_migration];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "DateKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Approval_Sale_Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Approval_Sale_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales_Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales_Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IC_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IC_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SKU_Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "SKU_Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Unit_Cost",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Unit_Cost",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Gross_Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Gross_Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Net_Price",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Net_Price",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "QTY",
+											"type": "String"
+										},
+										"sink": {
+											"name": "QTY",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Total_Sales_Amount",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Total_Sales_Amount",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency_Rate",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Currency_Rate",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "T_Amount_HK",
+											"type": "String"
+										},
+										"sink": {
+											"name": "T_Amount_HK",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Band",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Band",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_HONGKONG_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_HONGKONG_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "hongkong sales to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hongkong sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_load_DAT116_Hongkong_Sales_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hongkong sales STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hongkong sales to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hongkong].[usp_load_DAT116_Hongkong_Sales_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "china sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "205"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_china].[DAT117_China_Sales_migration]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "DateKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "IC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "CustomerCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CustomerCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ProductCode",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ProductCode",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SoldQuantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "SoldQuantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "TotalSalesAmount",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "TotalSalesAmount",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "SalesValueInEntityCurrency",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "SalesValueInEntityCurrency",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "IGP",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "IGP",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "StandardCost",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "StandardCost",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "CurrencyId",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CurrencyId",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_CHINA_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_CHINA_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "china sales to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "china sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_china].[usp_load_DAT117_China_Sales_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "china sales STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "china sales to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_china].[usp_load_DAT117_China_Sales_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hfm currency part 1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hfm].[DAT114_HFM_FXRates_migration]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Year",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Year",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Month",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Month",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "YTD",
+											"type": "String"
+										},
+										"sink": {
+											"name": "YTD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "dummy",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Dummy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "dummy1",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Dummy1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Type",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "ICP",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ICP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency_From",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CurrencyFrom",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Currency_To",
+											"type": "String"
+										},
+										"sink": {
+											"name": "CurrencyTo",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "dummy2",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Dummy2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "dummy3",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Dummy3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "exchange_rate",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ExchangeRate",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_GMD_HFM_CURRENCY_PART1_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_GMD_HFM_CURRENCY_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "hfm currency part 2",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 1 STG to RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hfm].[DAT114_HFM_FXRates_migration]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Year",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "Month",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "YTD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Dummy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Dummy1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "ICP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "CurrencyFrom",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "CurrencyTo",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 11
+										},
+										"sink": {
+											"name": "Dummy2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 12
+										},
+										"sink": {
+											"name": "Dummy3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 13
+										},
+										"sink": {
+											"name": "ExchangeRate",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_GMD_HFM_CURRENCY_PART2_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_GMD_HFM_CURRENCY_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "hfm currency part 1 to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hfm].[usp_load_DAT114_HFM_FXRates_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hfm currency part 1 STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 1 to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_mds].[usp_load_DAT114_HFM_FXRates_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hfm currency part 2 to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 2",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hfm].[usp_load_DAT114_HFM_FXRates_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hfm currency part 2 STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 2 to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_mds].[usp_load_DAT114_HFM_FXRates_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hfm currency part 3",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 2 STG to RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_hfm].[DAT114_HFM_FXRates_migration]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 1
+										},
+										"sink": {
+											"name": "ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 2
+										},
+										"sink": {
+											"name": "Year",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 3
+										},
+										"sink": {
+											"name": "Month",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 4
+										},
+										"sink": {
+											"name": "YTD",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 5
+										},
+										"sink": {
+											"name": "Dummy",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 6
+										},
+										"sink": {
+											"name": "Dummy1",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 7
+										},
+										"sink": {
+											"name": "Type",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 8
+										},
+										"sink": {
+											"name": "ICP",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 9
+										},
+										"sink": {
+											"name": "CurrencyFrom",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 10
+										},
+										"sink": {
+											"name": "CurrencyTo",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 11
+										},
+										"sink": {
+											"name": "Dummy2",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 12
+										},
+										"sink": {
+											"name": "Dummy3",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"type": "String",
+											"ordinal": 13
+										},
+										"sink": {
+											"name": "ExchangeRate",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_GMD_HFM_CURRENCY_PART3_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_GMD_HFM_CURRENCY_CSV",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "hfm currency part 3 to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 3",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_hfm].[usp_load_DAT114_HFM_FXRates_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "hfm currency part 3 STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "hfm currency part 3 to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_mds].[usp_load_DAT114_HFM_FXRates_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "china retail sales",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"additionalColumns": [
+									{
+										"name": "SourceSystemCode",
+										"value": "205"
+									}
+								],
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_china].[DAT117_China_Retail_Sales_migration];",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedpolybasetempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "DateKEY",
+											"type": "Int32"
+										},
+										"sink": {
+											"name": "DateKEY",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "approval date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "approval date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Date",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Date",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Transaction ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Transaction ID",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Transaction Time",
+											"type": "DateTime"
+										},
+										"sink": {
+											"name": "Transaction Time",
+											"type": "DateTime"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales Order No.",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Sales Order No.",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "IC",
+											"type": "String"
+										},
+										"sink": {
+											"name": "IC",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Customer Code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Customer Code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Product code",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Product code",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Sold quantity",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Sold quantity",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Total Sales Amount",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Total Sales Amount",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Sales value in entity currency",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Sales value in entity currency",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "IGP",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "IGP",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "Standard cost",
+											"type": "Decimal"
+										},
+										"sink": {
+											"name": "Standard cost",
+											"type": "Decimal"
+										}
+									},
+									{
+										"source": {
+											"name": "currency id",
+											"type": "String"
+										},
+										"sink": {
+											"name": "currency id",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceSystemCode"
+										},
+										"sink": {
+											"name": "SourceSystemCode",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_MIGRATION_STG_CHINA_RETAIL_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_MIGRATION_STG_CHINA_RETAIL_SALES_SQL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "china retail sales to STG",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "china retail sales",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_china].[usp_load_DAT117_China_Retail_Sales_migration_data]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "china retail sales STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "china retail sales to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_china].[usp_load_DAT117_China_Retail_Sales_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "MIGRATION"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/migration_import_brand_tracking')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -14377,85 +18423,6 @@
 							],
 							"hours": [
 								8
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_INT602_DAT171_Demand_Forecast_Fixed')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT602_DAT171_Demand_Forecast_Fixed",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2024-07-05T14:13:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								19
-							],
-							"weekDays": [
-								"Monday",
-								"Tuesday",
-								"Wednesday",
-								"Thursday",
-								"Friday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_SAS_Token_Alerts_0200_EET')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "SAS_Tokens_Alerts",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2024-02-12T16:04:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								2
 							]
 						}
 					}
