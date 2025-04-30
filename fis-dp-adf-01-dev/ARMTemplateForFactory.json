@@ -40,6 +40,10 @@
 			"metadata": "Secure string for 'connectionString' of 'LS_PostgreSQL_Falcony_Safety'",
 			"defaultValue": "Host=bi.falcony.io;Port=5432;Database=pb_bi;UID=incy_role_7405e6b8-978c-416f-9771-42c134a35957;EncryptionMethod=1;ValidateServerCertificate=0"
 		},
+		"LS_SFTP_SameSystem_password": {
+			"type": "secureString",
+			"metadata": "Secure string for 'password' of 'LS_SFTP_SameSystem'"
+		},
 		"LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR_connectionString": {
 			"type": "secureString",
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR'",
@@ -196,6 +200,14 @@
 			"type": "string",
 			"defaultValue": "FSK_CIM_SFTP"
 		},
+		"LS_Fabric_PRD_Source_LH_properties_typeProperties_tenant": {
+			"type": "string",
+			"defaultValue": "54cc0dd4-1f08-454f-8055-66227c421fb6"
+		},
+		"LS_Fabric_PRD_Source_LH_properties_typeProperties_servicePrincipalId": {
+			"type": "string",
+			"defaultValue": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+		},
 		"LS_FiskarsUS_Fileshare_POS_properties_typeProperties_host": {
 			"type": "string",
 			"defaultValue": "\\\\fiskars.com\\Fiskars Americas\\Sales\\Projects\\POS Weekly Upload\\"
@@ -319,6 +331,14 @@
 		"LS_SFTP_NEPA_properties_typeProperties_userName": {
 			"type": "string",
 			"defaultValue": "fiskars-fi"
+		},
+		"LS_SFTP_SameSystem_properties_typeProperties_host": {
+			"type": "string",
+			"defaultValue": "116.203.214.43"
+		},
+		"LS_SFTP_SameSystem_properties_typeProperties_userName": {
+			"type": "string",
+			"defaultValue": "fiskars"
 		},
 		"LS_SF_PROD_properties_typeProperties_environmentUrl": {
 			"type": "string",
@@ -180598,6 +180618,73 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT111_DAT264_SNP_BPIP_C11')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "OpenHub to Fabric",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SapOpenHubSource",
+								"excludeLastRequest": false
+							},
+							"sink": {
+								"type": "LakehouseTableSink",
+								"tableActionOption": "OverwriteSchema",
+								"partitionOption": "None"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DAT264_BPIP_C11",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT208_DAT264_SNP_BPIP_C11",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT111/Source to Stage and Raw"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DAT264_BPIP_C11')]",
+				"[concat(variables('factoryId'), '/datasets/DST_INT208_DAT264_SNP_BPIP_C11')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT111_DAT264_SNP_BPIP_C25')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -305102,7 +305189,7 @@
 					},
 					"api_number_of_days": {
 						"type": "int",
-						"defaultValue": 4
+						"defaultValue": 10
 					},
 					"api_number_of_days_to_fetch_at_once": {
 						"type": "int",
@@ -448400,6 +448487,75 @@
 							"variableName": "DaysHistory",
 							"value": 7
 						}
+					},
+					{
+						"name": "to SFTP",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "SameSystemExtract",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "SftpWriteSettings",
+									"operationTimeout": "01:00:00",
+									"useTempFileRename": true
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DST_DAT672_SameSystem_Retail_Stats",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT672_SFTP",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
 					}
 				],
 				"policy": {
@@ -448417,7 +448573,8 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT672_SameSystem_RetailStats')]",
-				"[concat(variables('factoryId'), '/datasets/DST_DAT672_SameSystem_Retail_Stats')]"
+				"[concat(variables('factoryId'), '/datasets/DST_DAT672_SameSystem_Retail_Stats')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT672_SFTP')]"
 			]
 		},
 		{
@@ -461547,7 +461704,10 @@
 										"waitOnCompletion": true,
 										"parameters": {
 											"custom_date": "#",
-											"stores_or_concessions": "stores"
+											"stores_or_concessions": {
+												"value": "@pipeline().parameters.store_list",
+												"type": "Expression"
+											}
 										}
 									}
 								}
@@ -482161,6 +482321,26 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DAT264_BPIP_C11')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SAP_BW_OpenHub",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "SapOpenHubTable",
+				"schema": [],
+				"typeProperties": {
+					"openHubDestinationName": "BPIP_C11A"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SAP_BW_OpenHub')]"
 			]
 		},
 		{
@@ -563152,6 +563332,34 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT672_SFTP')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_SFTP_SameSystem",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "SftpLocation",
+						"fileName": "Fiskars_Retail_Stats.csv",
+						"folderPath": "/upload"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_SFTP_SameSystem')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT672_SameSystem_Retail_Stats')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -564669,6 +564877,27 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DST_INT208_DAT264_SNP_BPIP_C11')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_Fabric_PRD_Source_LH",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "LakehouseTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "",
+					"table": "INT111_DAT264_BPIP_C11"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_Fabric_PRD_Source_LH')]"
 			]
 		},
 		{
@@ -724212,6 +724441,33 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/LS_Fabric_PRD_Source_LH')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "Lakehouse",
+				"typeProperties": {
+					"workspaceId": "3d7fb457-cdc3-4921-a070-36d0c1237ff3",
+					"artifactId": "87a8c6eb-5dfe-40e7-a57f-a75211c9bbb0",
+					"tenant": "[parameters('LS_Fabric_PRD_Source_LH_properties_typeProperties_tenant')]",
+					"servicePrincipalId": "[parameters('LS_Fabric_PRD_Source_LH_properties_typeProperties_servicePrincipalId')]",
+					"servicePrincipalCredentialType": "ServicePrincipalKey",
+					"servicePrincipalCredential": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "LS-Fabric-SP-Secret"
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/LS_FiskarsUS_Fileshare_POS')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -724623,6 +724879,33 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_SFTP_SameSystem')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "Sftp",
+				"typeProperties": {
+					"host": "[parameters('LS_SFTP_SameSystem_properties_typeProperties_host')]",
+					"port": "2222",
+					"skipHostKeyValidation": true,
+					"authenticationType": "Basic",
+					"userName": "[parameters('LS_SFTP_SameSystem_properties_typeProperties_userName')]",
+					"password": {
+						"type": "SecureString",
+						"value": "[parameters('LS_SFTP_SameSystem_password')]"
+					}
+				},
+				"connectVia": {
+					"referenceName": "IR-Self-Hosted-Fujitsu-Linked",
+					"type": "IntegrationRuntimeReference"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/integrationRuntimes/IR-Self-Hosted-Fujitsu-Linked')]"
 			]
 		},
 		{
