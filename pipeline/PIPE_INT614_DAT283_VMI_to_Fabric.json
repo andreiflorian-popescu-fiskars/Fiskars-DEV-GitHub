@@ -1,0 +1,192 @@
+{
+	"name": "PIPE_INT614_DAT283_VMI_to_Fabric",
+	"properties": {
+		"activities": [
+			{
+				"name": "Total Order Book",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[bpm].[usp_DAT654_SAP_Total_Order_Book_DAT283_VMI]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Retail Inventory",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Total Order Book",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[bpm].[usp_DAT620_SAP_Retail_Inventory_DAT283_VMI]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Consolidate Facts",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Retail Inventory",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[bpm].[usp_DAT283_VMI_Consolidate_Facts]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Copy Facts to Fabric",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Consolidate Facts",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "LakehouseTableSink",
+						"tableActionOption": "OverwriteSchema",
+						"partitionOption": "None"
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT283_VMI_Consolidated_Facts",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT283_VMI_Consolidated_Facts",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "ReOrder points from SAP BW",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Copy Facts to Fabric",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT [CALWEEK]\n      ,[CALDAY]\n      ,[UNIT]\n      ,[BASE_UOM]\n      ,[/BIC/ZZINTSTCK]\n      ,[/BIC/STOCKD]\n      ,[/BIC/STOCKD1]\n      ,[/BI0/9ATSHIP]\n      ,[/BI0/9AREORDPNT]\n      ,[/BI0/9APSHIP]\n      ,replace( ltrim( replace( replace( [/BI0/9AMATNR], ' ', '' ), '0', ' ' ) ), ' ', '0') as Material\n      ,replace( ltrim( replace( replace( [/BI0/9ALOCNO], ' ', '' ), '0', ' ' ) ), ' ', '0') as Customer\n      ,[/BI0/9AITRAN]\n      ,[/BI0/9AFSHIP]\n      ,[/BI0/9AATDZU]\n      ,[LDTS]\n  FROM [sap_bw].[DAT283_APO_VMI]",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "LakehouseTableSink",
+						"tableActionOption": "OverwriteSchema",
+						"partitionOption": "None"
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT283_VMI_Reorder",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT283_VMI_ReOrder",
+						"type": "DatasetReference"
+					}
+				]
+			}
+		],
+		"folder": {
+			"name": "INT614/DAT283"
+		},
+		"annotations": []
+	}
+}
