@@ -46,21 +46,6 @@
 		"IR-Self-Hosted-Fujitsu-Linked_properties_typeProperties_linkedInfo_resourceId": {
 			"type": "string",
 			"defaultValue": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourcegroups/FIS-DP-GEN-RG/providers/Microsoft.DataFactory/factories/fis-dp-adf-01-gen/integrationruntimes/IR-Self-Hosted-Fujitsu-Dev"
-		},
-		"SSIS-IR_properties_typeProperties_ssisProperties_catalogInfo_catalogServerEndpoint": {
-			"type": "string",
-			"defaultValue": "fis-dp-sqlsrv-internal-01-dev.database.windows.net"
-		},
-		"SSIS-IR_properties_typeProperties_ssisProperties_catalogInfo_catalogAdminUserName": {
-			"type": "string",
-			"defaultValue": "overseer"
-		},
-		"SSIS-IR_properties_typeProperties_ssisProperties_catalogInfo_catalogAdminPassword": {
-			"type": "secureString"
-		},
-		"SSIS-IR_properties_typeProperties_ssisProperties_customSetupScriptProperties_blobContainerUri": {
-			"type": "string",
-			"defaultValue": "https://fisdpadls01gen.blob.core.windows.net/aecorsoftdev"
 		}
 	},
 	"variables": {
@@ -589,6 +574,170 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/Trigger_BL_Fabric_Pipelines_WithFailure')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get access token",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {
+								"Content-Type": "application/x-www-form-urlencoded"
+							},
+							"url": {
+								"value": "@concat('https://login.microsoftonline.com/',pipeline().parameters.Tenant_Id,'/oauth2/v2.0/token')",
+								"type": "Expression"
+							},
+							"body": {
+								"value": "@concat('grant_type=client_credentials&client_id=',pipeline().parameters.Fabric_SP_AppId,'&client_secret=BFz8Q~EBXxWUsbNLAYL0JMu8pKvPuk1mJEstwb1u&scope=https%3A%2F%2Fanalysis.windows.net%2Fpowerbi%2Fapi%2F.default')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Fabric Pipeline Run",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Get access token",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {
+								"Content-Type": "application/json",
+								"Authorization": {
+									"value": "@concat('Bearer ',activity('Get access token').output.access_token)",
+									"type": "Expression"
+								}
+							},
+							"url": {
+								"value": "@concat('https://api.fabric.microsoft.com/v1/workspaces/',pipeline().parameters.Fabric_Workspace_Id,'/items/',pipeline().parameters.Fabric_Pipeline_Id,'/jobs/instances?jobType=Pipeline')",
+								"type": "Expression"
+							},
+							"body": {
+								"param1": "value1"
+							}
+						}
+					},
+					{
+						"name": "Until Pipeline Runs",
+						"type": "Until",
+						"dependsOn": [
+							{
+								"activity": "Fabric Pipeline Run",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@not(equals(activity('Fabric Pipeline Run').output.status, 'Running'))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Wait Pipeline Run",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 45
+									}
+								},
+								{
+									"name": "If Status equal failed",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Wait Pipeline Run",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(activity('Fabric Pipeline Run').output.status, 'Failed')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Fail Message_copy1",
+												"type": "Fail",
+												"dependsOn": [],
+												"userProperties": [],
+												"typeProperties": {
+													"message": {
+														"value": "@activity('Fabric Pipeline Run').output.failureReason.message",
+														"type": "Expression"
+													},
+													"errorCode": {
+														"value": "@activity('Fabric Pipeline Run').output.failureReason.errorCode",
+														"type": "Expression"
+													}
+												}
+											}
+										]
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Fabric_Workspace_Id": {
+						"type": "string",
+						"defaultValue": "ff9b08de-3a7c-49a7-82bf-405ce5d46afc"
+					},
+					"Fabric_Pipeline_Id": {
+						"type": "string",
+						"defaultValue": "62e9e7d1-8c49-4131-b378-2a1006470d02"
+					},
+					"Tenant_Id": {
+						"type": "string",
+						"defaultValue": "54cc0dd4-1f08-454f-8055-66227c421fb6"
+					},
+					"Fabric_SP_AppId": {
+						"type": "string",
+						"defaultValue": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+					}
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/LS_ADLS_01')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -908,47 +1057,6 @@
 					"linkedInfo": {
 						"resourceId": "[parameters('IR-Self-Hosted-Fujitsu-Linked_properties_typeProperties_linkedInfo_resourceId')]",
 						"authorizationType": "Rbac"
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/SSIS-IR')]",
-			"type": "Microsoft.DataFactory/factories/integrationRuntimes",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"type": "Managed",
-				"description": "SSIS-IR with aecorsoft",
-				"typeProperties": {
-					"computeProperties": {
-						"location": "North Europe",
-						"nodeSize": "Standard_D2_v3",
-						"numberOfNodes": 1,
-						"maxParallelExecutionsPerNode": 2,
-						"vNetProperties": {
-							"subnetId": "/subscriptions/ccbeaec1-42f2-421d-9de5-be20a9245181/resourceGroups/network-northeurope-ssis-rg/providers/Microsoft.Network/virtualNetworks/dataplatform-01-northeurope-ssisvnet/subnets/ssis-saptest"
-						}
-					},
-					"ssisProperties": {
-						"catalogInfo": {
-							"catalogServerEndpoint": "[parameters('SSIS-IR_properties_typeProperties_ssisProperties_catalogInfo_catalogServerEndpoint')]",
-							"catalogAdminUserName": "[parameters('SSIS-IR_properties_typeProperties_ssisProperties_catalogInfo_catalogAdminUserName')]",
-							"catalogAdminPassword": {
-								"type": "SecureString",
-								"value": "[parameters('SSIS-IR_properties_typeProperties_ssisProperties_catalogInfo_catalogAdminPassword')]"
-							},
-							"catalogPricingTier": "S1"
-						},
-						"customSetupScriptProperties": {
-							"blobContainerUri": "[parameters('SSIS-IR_properties_typeProperties_ssisProperties_customSetupScriptProperties_blobContainerUri')]",
-							"sasToken": {
-								"type": "SecureString",
-								"value": "**********"
-							}
-						},
-						"edition": "Standard",
-						"licenseType": "LicenseIncluded"
 					}
 				}
 			},
