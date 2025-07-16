@@ -17,6 +17,564 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/SLO_Mod_OrderCalculations')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "inv_snapshot",
+						"description": "Run inventory snapshot data processing",
+						"type": "AzureMLExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "dem_fcast_predict",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 300,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"mlExecutionType": "pipeline",
+							"continueOnStepFailure": true,
+							"mlPipelineEndpointId": "094a82ec-1b9f-44a2-9638-5fb5ed80c841"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AML_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "order_calculations",
+						"description": "Run Order Calculations pipeline",
+						"type": "AzureMLExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "inv_snapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 300,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"mlPipelineParameters": {
+								"store_list": {
+									"value": "@pipeline().parameters.store_list",
+									"type": "Expression"
+								}
+							},
+							"mlExecutionType": "pipeline",
+							"mlPipelineEndpointId": "89fadc71-004a-4b70-9825-819e86ef1d1b"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AML_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "dem_fcast_predict",
+						"description": "Use demand forecasting model to predict the following period",
+						"type": "AzureMLExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"mlPipelineParameters": {
+								"fh_start_date": "today",
+								"fh_start": {
+									"value": "@pipeline().parameters.fh_start",
+									"type": "Expression"
+								},
+								"fh_length": {
+									"value": "@pipeline().parameters.fh_length",
+									"type": "Expression"
+								},
+								"model_path": "SLO_Mod/res/dem_fcast_model",
+								"model_name": {
+									"value": "none",
+									"type": "Expression"
+								}
+							},
+							"mlExecutionType": "pipeline",
+							"mlPipelineEndpointId": "d8709b8d-bf10-4827-94fc-3c50a5c5d50b"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AML_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Success notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-44.northeurope.logic.azure.com:443/workflows/51e1130432ad442b83ba231ad509860e/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=NwEeGgTxZlm9mU59SH_i9PNdOGQwTInQPIeBVMaB6u8",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} ran successfully",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Failure notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-44.northeurope.logic.azure.com:443/workflows/51e1130432ad442b83ba231ad509860e/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=NwEeGgTxZlm9mU59SH_i9PNdOGQwTInQPIeBVMaB6u8",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "If data copy enabled",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "order_calculations",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.copy_to_web_app, true)",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Copy Predictions to web app",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT149_DAT7006_SLO_CopyPredictions",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"custom_date": "#",
+											"stores_or_concessions": "stores"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Failure notification_copy1",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "order_calculations",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-44.northeurope.logic.azure.com:443/workflows/51e1130432ad442b83ba231ad509860e/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=NwEeGgTxZlm9mU59SH_i9PNdOGQwTInQPIeBVMaB6u8",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Failure notification_copy1_copy1",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "inv_snapshot",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-44.northeurope.logic.azure.com:443/workflows/51e1130432ad442b83ba231ad509860e/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=NwEeGgTxZlm9mU59SH_i9PNdOGQwTInQPIeBVMaB6u8",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Failure notification_copy1_copy1_copy1",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "dem_fcast_predict",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-44.northeurope.logic.azure.com:443/workflows/51e1130432ad442b83ba231ad509860e/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=NwEeGgTxZlm9mU59SH_i9PNdOGQwTInQPIeBVMaB6u8",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"store_list": {
+						"type": "string",
+						"defaultValue": "monday"
+					},
+					"fh_start": {
+						"type": "int",
+						"defaultValue": 0
+					},
+					"fh_length": {
+						"type": "int",
+						"defaultValue": 1
+					},
+					"copy_to_web_app": {
+						"type": "bool",
+						"defaultValue": true
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7006"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/SLO_Mod_SLO_lite')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "slo_lite",
+						"description": "Run SLO lite pipeline",
+						"type": "AzureMLExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 300,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"mlPipelineParameters": {
+								"store_list": {
+									"value": "@pipeline().parameters.store_list",
+									"type": "Expression"
+								},
+								"run_type": "regular"
+							},
+							"mlExecutionType": "pipeline",
+							"mlPipelineEndpointId": "55545669-ae03-4e08-9071-5b6908217a85"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AML_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Success notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-55.northeurope.logic.azure.com:443/workflows/4e92dfb59f674410bf1334bb34e20362/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=ZQzx-1Lwk3kR8AQYGDLwKvCrI3PwOyK9vMaeYE16fM4",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} ran successfully",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Failure notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-55.northeurope.logic.azure.com:443/workflows/4e92dfb59f674410bf1334bb34e20362/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=ZQzx-1Lwk3kR8AQYGDLwKvCrI3PwOyK9vMaeYE16fM4",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "If data copy enabled",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "slo_lite",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.copy_to_web_app, true)",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Copy Predictions to web app",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT149_DAT7006_SLO_CopyPredictions",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"custom_date": "#",
+											"stores_or_concessions": {
+												"value": "@pipeline().parameters.store_list",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Failure notification_copy1",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "slo_lite",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-55.northeurope.logic.azure.com:443/workflows/4e92dfb59f674410bf1334bb34e20362/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=ZQzx-1Lwk3kR8AQYGDLwKvCrI3PwOyK9vMaeYE16fM4",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"store_list": {
+						"type": "string",
+						"defaultValue": "concessions"
+					},
+					"copy_to_web_app": {
+						"type": "bool",
+						"defaultValue": true
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7006"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_WebAppDataExport')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7006_SLO_WebAppDataExport",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Week",
+						"interval": 1,
+						"startTime": "2024-06-03T10:24:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								23
+							],
+							"weekDays": [
+								"Sunday"
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/TRG_0215_INT614_DAT672_SameSystem')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
 			"apiVersion": "2018-06-01",
@@ -639,117 +1197,6 @@
 							],
 							"hours": [
 								17
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_INT999_DWU500c_SQLpool_Scale_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT999_DWU500c_SQLpool_Scale",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-09-11T14:46:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								50
-							],
-							"hours": [
-								17
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_US_POS_DAT249_EachMonday')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT611_DAT249_US_Ecom_POS",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2024-02-27T12:52:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"minutes": [
-								0
-							],
-							"hours": [
-								15
-							],
-							"weekDays": [
-								"Monday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC 0230_INT_142_DAT246_CustomerDataFromGEN')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT142_DAT246_Customer_Data_Share_Out",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-10-25T11:30:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								2
 							]
 						}
 					}
