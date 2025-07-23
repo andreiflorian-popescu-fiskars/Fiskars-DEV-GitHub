@@ -13,6 +13,543 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_POS_Reporting_MainPt1_009')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "start of the processing.\nReads control data.",
+				"activities": [
+					{
+						"name": "Wait1",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "check for Stop",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "Get Control File",
+						"description": "reads in Excel control file from Madison File Server",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "start email POS Rpt",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT247_GetControlFiles_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "start email POS Rpt",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_SendPOS_Email_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFunction": "JobStarted",
+								"pData1": " ",
+								"pData2": " ",
+								"pData3": " "
+							}
+						}
+					},
+					{
+						"name": "read dynamic control table - Stop",
+						"description": "reads 'POSRptngStop' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nto see if we need to do a Hard Stop\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Get Control File",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nwhere\n[Reference] = 'POSRptngStop'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_009"
+								}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "Set variable vStop",
+						"description": "set the vStop variable from the POSRptngStop row value of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009] ",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Stop",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vStop",
+							"value": {
+								"value": "@activity('read dynamic control table - Stop').output.firstRow.Str01",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "check for Stop",
+						"description": "see if we need to do a Hard Stop",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set variable vStop",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('vStop'),'Yes')\n\n",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Wait2",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Hard Stop",
+									"type": "Fail",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"message": "Hard Stop",
+										"errorCode": "500"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Hard Stop email",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "check for Stop",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_SendPOS_Email_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": false,
+							"parameters": {
+								"pFunction": "HardStop",
+								"pData1": " ",
+								"pData2": " ",
+								"pData3": " "
+							}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vENV": {
+						"type": "String"
+					},
+					"vStop": {
+						"type": "String",
+						"defaultValue": " "
+					}
+				},
+				"folder": {
+					"name": "INT604/v009/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_POS_Reporting_MainPt5_009')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "reorganizing tables and generating Relative Time",
+				"activities": [
+					{
+						"name": "AltFact_009",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POS_ETL_AltFact_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Gen_RelTime_009",
+						"description": "Generate relative time values",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "AltFact_009",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POS_Gen_RelTime_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Alt_Fact2_009",
+						"description": "Tables for Tableau Views",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Gen_RelTime_009",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POS_ETL_Alt_Fact2_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Alt_Fact2_PUBLIC_009",
+						"description": "Populates Tables other projects reference (conditionally)",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Alt_Fact2_009",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POS_ETL_Alt_Fact2_PUBLIC_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT604/v009/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_POS_Reporting_MainPt6_009')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Tableau kick-offs",
+				"activities": [
+					{
+						"name": "YES Refresh Extracts",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "check for TableauRefresh",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "TableauRefresh - read table",
+						"description": "reads 'TableauRefresh' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nto see if we need to do a Tableau Extract Refresh\n",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nwhere\n[Reference] = 'TableauRefresh'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_009"
+								}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "Set variable vTableauRefresh",
+						"description": "set the vTableauRefresh variable from the TableauRefresh row value of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009] ",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "TableauRefresh - read table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vTableauRefresh",
+							"value": {
+								"value": "@activity('TableauRefresh - read table').output.firstRow.Str01",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "check for TableauRefresh",
+						"description": "see if we need to do a Tableau Extract refresh",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set variable vTableauRefresh",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(variables('vTableauRefresh'),'Yes')\n\n",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "do not refresh Tableau",
+									"description": "DO NOT kick off the Tableau extract refreshes",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								},
+								{
+									"name": "Fail1",
+									"description": "do not refresh extracts",
+									"type": "Fail",
+									"dependsOn": [
+										{
+											"activity": "do not refresh Tableau",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"message": "do not refresh extracts",
+										"errorCode": "500"
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "extract refreshes",
+									"description": "should kick off the Tableau extract refreshes",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "NO do not refresh extracts",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "check for TableauRefresh",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "Tableau 009 refresh extracts",
+						"description": "kick off Tableau POS 009 extract refreshes.\nDepending upon what environment this is running in (DEV, TST, PRD), a different set of Tableau Extracts are targeted.",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "YES Refresh Extracts",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POS_RefreshTableauExtracts_009",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vTableauRefresh": {
+						"type": "String",
+						"defaultValue": " "
+					}
+				},
+				"folder": {
+					"name": "INT604/v009/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT605_DAT616_Raw_to_BL')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -429,7 +966,7 @@
 								]
 							},
 							{
-								"activity": "PIPE_INT614_DAT639_4Wall_to_Fabric",
+								"activity": "INT605_DAT616_Smart_Spending_to_Fabric",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -1038,30 +1575,6 @@
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT614_DAT639_4Wall_to_Fabric",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "INT605_DAT616_Smart_Spending_to_Fabric",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT639_4Wall_to_Fabric",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
 						}
 					}
 				],
@@ -10088,467 +10601,6 @@
 				},
 				"folder": {
 					"name": "INT614/DAT653"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT663_Sellforte_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "ProductMap",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT663_Sellforte_ProductMap",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Ecomm",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT663_Sellforte_Ecomm",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"MonthOffset": {
-									"value": "@pipeline().parameters.Ecomm_MonthOffset",
-									"type": "Expression"
-								}
-							}
-						}
-					},
-					{
-						"name": "NetSales",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT663_Sellforte_NetSales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"MonthOffset": {
-									"value": "@pipeline().parameters.NetSales_MonthOffSet",
-									"type": "Expression"
-								}
-							}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"Ecomm_MonthOffset": {
-						"type": "int",
-						"defaultValue": -1
-					},
-					"NetSales_MonthOffSet": {
-						"type": "int",
-						"defaultValue": -1
-					}
-				},
-				"folder": {
-					"name": "INT614"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT618_DAT657_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT618_DAT657_JDE_Snapshot",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT618_DAT657_JDE_Snapshot",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Check ADI has completed",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "select count(*) as Lines from sap_ecc_ae.DAT657_Trigger",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DAT657_Trigger",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Execute Pipeline if successful",
-						"type": "IfCondition",
-						"dependsOn": [
-							{
-								"activity": "Check ADI has completed",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@equals(activity('Check ADI has completed').output.firstRow['Lines'],1)",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "Reset Trigger",
-									"type": "SqlServerStoredProcedure",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"storedProcedureName": "[[sap_ecc_ae].[usp_DAT657_Trigger_Reset]"
-									},
-									"linkedServiceName": {
-										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-										"type": "LinkedServiceReference"
-									}
-								},
-								{
-									"name": "Alert AMS to AecorSoft Failure",
-									"type": "Fail",
-									"dependsOn": [
-										{
-											"activity": "Reset Trigger",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"userProperties": [],
-									"typeProperties": {
-										"message": {
-											"value": "@pipeline().Pipeline",
-											"type": "Expression"
-										},
-										"errorCode": {
-											"value": "@Concat('DAT657_Trigger failure - check Aecorsoft Task chain')",
-											"type": "Expression"
-										}
-									}
-								}
-							],
-							"ifTrueActivities": [
-								{
-									"name": "Reset the Trigger",
-									"type": "SqlServerStoredProcedure",
-									"dependsOn": [
-										{
-											"activity": "PIPE_INT618_DAT657_SAP_Snapshot",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"storedProcedureName": "[[sap_ecc_ae].[usp_DAT657_Trigger_Reset]"
-									},
-									"linkedServiceName": {
-										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-										"type": "LinkedServiceReference"
-									}
-								},
-								{
-									"name": "PIPE_INT618_DAT657_SAP_Snapshot",
-									"type": "ExecutePipeline",
-									"dependsOn": [],
-									"policy": {
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"pipeline": {
-											"referenceName": "PIPE_INT618_DAT657_SAP_Snapshot",
-											"type": "PipelineReference"
-										},
-										"waitOnCompletion": true,
-										"parameters": {}
-									}
-								}
-							]
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT618/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INt157_DAT267_Priceshape_LoadMappingTables')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_LoadFilenamesMappingTable",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_LoadFilenamesMappingTable",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_CurrencyMapping",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT157_DAT267_Priceshape_LoadFilenamesMappingTable",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_CurrencyMapping",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_MissingRRPS",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT157_DAT267_Priceshape_CountryCurrency",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_MissingRRPS",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_VATMappingTable",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT157_DAT267_Priceshape_MissingRRPS",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_VATMappingTable",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_BrandMapping",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT157_DAT267_Priceshape_VATMappingTable",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_BrandMapping",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_CountryCurrency",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT157_DAT267_Priceshape_CurrencyMapping",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_CountryCurrencyCombination",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_CCC",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT157_DAT267_Priceshape_BrandMapping",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_CountryCurrencyCombination",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT157_DAT267_Priceshape_CompetitorsMapping",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT157_DAT267_Priceshape_CCC",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT157_DAT267_Priceshape_CompetitorsMappingTable",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT157/Daily run"
 				},
 				"annotations": []
 			},
