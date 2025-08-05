@@ -7,6 +7,10 @@
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
 		},
+		"DEV_PriceFx_FileShare_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'DEV_PriceFx_FileShare'"
+		},
 		"LS_ADLS_01_accountKey": {
 			"type": "secureString",
 			"metadata": "Secure string for 'accountKey' of 'LS_ADLS_01'"
@@ -130,6 +134,10 @@
 			"metadata": "Secure string for 'connectionString' of 'LS_SQL_madbistg01_BI_Staging_All'",
 			"defaultValue": "Integrated Security=False;Data Source=madbistg01.fiskars.com\\sqlbistg01;Initial Catalog=BI_STAGING;User ID=2cognos"
 		},
+		"PROD_PriceFx_FileShare_connectionString": {
+			"type": "secureString",
+			"metadata": "Secure string for 'connectionString' of 'PROD_PriceFx_FileShare'"
+		},
 		"LS_ADLS_01_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://fisdpadls01dev.dfs.core.windows.net"
@@ -161,6 +169,10 @@
 		"LS_DATABRICKS_01_properties_typeProperties_existingClusterId": {
 			"type": "string",
 			"defaultValue": "0609-060758-booze171"
+		},
+		"LS_DATABRICKS_DEV02_properties_typeProperties_domain": {
+			"type": "string",
+			"defaultValue": "https://adb-8174953194746838.18.azuredatabricks.net"
 		},
 		"LS_FDMEE_DEV_Fileshare_properties_typeProperties_host": {
 			"type": "string",
@@ -571,6 +583,18 @@
 		"TRG_UTC_0900_Extract_to_Analytics_properties_PIPE_INT614_DAT296_Price_FX_Daily_Extract_parameters_NumDays": {
 			"type": "int",
 			"defaultValue": 5
+		},
+		"TRG_UTC_1110_INT153_DAT269_SapCxOrderreconciliationReport_properties_PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay_parameters_year": {
+			"type": "string",
+			"defaultValue": "#"
+		},
+		"TRG_UTC_1110_INT153_DAT269_SapCxOrderreconciliationReport_properties_PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay_parameters_month": {
+			"type": "string",
+			"defaultValue": "#"
+		},
+		"TRG_UTC_1110_INT153_DAT269_SapCxOrderreconciliationReport_properties_PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay_parameters_day": {
+			"type": "string",
+			"defaultValue": "#"
 		},
 		"TRG_UTC_1500_SLO_DemandForecast_Weekly_Sundays_properties_SLO_Mod_DemandForecasting_parameters_fh_start_date": {
 			"type": "string",
@@ -2925,7 +2949,7 @@
 						"typeProperties": {
 							"variableName": "campaign_run_id",
 							"value": {
-								"value": "@replace(replace(concat(if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev')),'_',pipeline().parameters.campaign_name, '_',pipeline().parameters.market,'_', utcNow('yyyyMMdd_HHmm')),' ','_'),'.','_')",
+								"value": "@replace(replace(concat(if(endswith(pipeline().DataFactory,'prd'),'prod',if(endswith(pipeline().DataFactory,'tst'),'test','dev')),'_',pipeline().parameters.max_discount_eo,'_',pipeline().parameters.campaign_name, '_',pipeline().parameters.market,'_', utcNow('yyyyMMdd_HHmm')),' ','_'),'.','_')",
 								"type": "Expression"
 							}
 						}
@@ -3008,7 +3032,23 @@
 									"value": "@variables('assortement_var')",
 									"type": "Expression"
 								},
-								"validation_run": "True"
+								"validation_run": "True",
+								"min_discount_eo": {
+									"value": "@pipeline().parameters.min_discount_eo",
+									"type": "Expression"
+								},
+								"max_discount_eo": {
+									"value": "@pipeline().parameters.max_discount_eo",
+									"type": "Expression"
+								},
+								"min_discount_neo": {
+									"value": "@pipeline().parameters.min_discount_neo",
+									"type": "Expression"
+								},
+								"max_discount_neo": {
+									"value": "@pipeline().parameters.max_discount_neo",
+									"type": "Expression"
+								}
 							},
 							"mlExecutionType": "pipeline",
 							"mlPipelineEndpointId": "81de7ff8-5d64-4cc3-9527-f26f9c440197"
@@ -3120,6 +3160,22 @@
 					"campaign_end_date": {
 						"type": "string",
 						"defaultValue": "2025-01-30"
+					},
+					"min_discount_eo": {
+						"type": "string",
+						"defaultValue": "20"
+					},
+					"max_discount_eo": {
+						"type": "string",
+						"defaultValue": "50"
+					},
+					"min_discount_neo": {
+						"type": "string",
+						"defaultValue": "10"
+					},
+					"max_discount_neo": {
+						"type": "string",
+						"defaultValue": "40"
 					}
 				},
 				"variables": {
@@ -100426,7 +100482,14 @@
 						"name": "DL to STG and DateKEY is previous day",
 						"description": "NOTE: \nDateKEY is derived from current date - 1 days",
 						"type": "Copy",
-						"dependsOn": [],
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
 						"policy": {
 							"timeout": "7.00:00:00",
 							"retry": 2,
@@ -101072,6 +101135,126 @@
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
 						}
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "CTAS MARD for Inventory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Fabric_Pipeline_Id": "7f74c265-edcb-4657-804e-bc77f21404e2"
+							}
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": "gmd.DAT602_DimCustomer",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Trigger_BL_Fabric_Pipelines",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
 					}
 				],
 				"policy": {
@@ -101087,6 +101270,7 @@
 				"[concat(variables('factoryId'), '/datasets/DST_DAT129_sap_ecc_MARD_SQL')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR')]",
+				"[concat(variables('factoryId'), '/pipelines/Trigger_BL_Fabric_Pipelines')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_STAGE_01')]"
 			]
 		},
@@ -336576,7 +336760,7 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"notebookPath": "/Users/vlad.mataoanu@fiskars.com/pricing_adf/output_handler_etl_pricing",
+							"notebookPath": "/Notebooks/INT149/DAT7009/output_handler_etl_pricing",
 							"baseParameters": {
 								"pipeline_run_id": {
 									"value": "@activity('etl pricing pipeline execute').output.mlPipelineRunId",
@@ -336651,7 +336835,7 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"notebookPath": "/Users/vlad.mataoanu@fiskars.com/pricing_adf/output_handler_elasticities_pricing",
+							"notebookPath": "/Notebooks/INT149/DAT7009/output_handler_elasticities_pricing",
 							"baseParameters": {
 								"pipeline_run_id": {
 									"value": "@activity('elasticities pricing pipeline execute').output.mlPipelineRunId",
@@ -336755,10 +336939,14 @@
 									},
 									"userProperties": [],
 									"typeProperties": {
-										"notebookPath": "/Users/vlad.mataoanu@fiskars.com/pricing_adf/output_handler_pricing",
+										"notebookPath": "/Notebooks/INT149/DAT7009/output_handler_pricing",
 										"baseParameters": {
 											"pipeline_run_id": {
 												"value": "@activity('pricing pipeline execute').output.mlPipelineRunId",
+												"type": "Expression"
+											},
+											"brand": {
+												"value": "@item().config_folder",
 												"type": "Expression"
 											}
 										}
@@ -336767,6 +336955,85 @@
 										"referenceName": "LS_DATABRICKS_01",
 										"type": "LinkedServiceReference"
 									}
+								},
+								{
+									"name": "Copy data PriceFx",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "output data handler",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"wildcardFolderPath": {
+													"value": "@activity('output data handler').output.runOutput.outputPath",
+													"type": "Expression"
+												},
+												"wildcardFileName": {
+													"value": "@activity('output data handler').output.runOutput.filename",
+													"type": "Expression"
+												},
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings",
+												"copyBehavior": "MergeFiles"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": {
+													"value": "@activity('output data handler').output.runOutput.filename",
+													"type": "Expression"
+												}
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "DAT7009",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "PriceFx_file",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
 								}
 							]
 						}
@@ -336784,10 +337051,14 @@
 						},
 						"userProperties": [],
 						"typeProperties": {
-							"notebookPath": "/Users/vlad.mataoanu@fiskars.com/pricing_adf/parameter_json_creator_notebook",
+							"notebookPath": "/Notebooks/INT149/DAT7009/parameter_json_creator_notebook",
 							"baseParameters": {
 								"nr_of_runs": {
 									"value": "@pipeline().parameters.nr_of_runs",
+									"type": "Expression"
+								},
+								"brand": {
+									"value": "@variables('json_string_brands')",
 									"type": "Expression"
 								}
 							}
@@ -336809,7 +337080,8 @@
 				},
 				"variables": {
 					"json_string_brands": {
-						"type": "String"
+						"type": "String",
+						"defaultValue": "iittala"
 					}
 				},
 				"folder": {
@@ -336819,7 +337091,9 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_AML_01')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_AML_01')]",
+				"[concat(variables('factoryId'), '/datasets/DAT7009')]",
+				"[concat(variables('factoryId'), '/datasets/PriceFx_file')]"
 			]
 		},
 		{
@@ -343943,6 +344217,710 @@
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT153_DAT269_SAPCX_DL_STG')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT153_DAT269_SAPCX_STG_RAW')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_AllDays')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy all days to Fabric Stg",
+						"description": "SAPCX_OrderReconciliationReport_prod*.parquet",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ParquetSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFolderPath": "DAT269/orderreconciliationreport",
+									"wildcardFileName": "SAPCX_OrderReconciliationReport_prod*.parquet",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "ParquetReadSettings"
+								}
+							},
+							"sink": {
+								"type": "LakehouseTableSink",
+								"tableActionOption": "OverwriteSchema",
+								"partitionOption": "None"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "system",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "system",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "webstore",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "webstore",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_#",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_#",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "version_id",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "version_id",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_creation_date",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_creation_date",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_modified_date",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_modified_date",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_type",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_type",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "export_status",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "export_status",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_status",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_status",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "payment_status",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "payment_status",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "total_order_value",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "total_order_value",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_entry_quantity",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_entry_quantity",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_value_captured",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_value_captured",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_value_refunded",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_value_refunded",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_value_canceled",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_value_canceled",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "currency",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "currency",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceFileName",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "SourceFileName",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "LDTS_UTC",
+											"type": "Int64",
+											"physicalType": "INT64"
+										},
+										"sink": {
+											"name": "LDTS_UTC",
+											"physicalType": "long"
+										}
+									}
+								],
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT269_SAPCXOrderReconciliationReport",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT269_SAPCX_OrderReconciliationReport",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines_WithFailure",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Copy all days to Fabric Stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines_WithFailure",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT153/Order Reconciliation Report"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT269_SAPCXOrderReconciliationReport')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT269_SAPCX_OrderReconciliationReport')]",
+				"[concat(variables('factoryId'), '/pipelines/Trigger_BL_Fabric_Pipelines_WithFailure')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy all days to Fabric Stg",
+						"description": "SAPCX_OrderReconciliationReport_prod*.parquet",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Set year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ParquetSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFolderPath": "DAT269/orderreconciliationreport",
+									"wildcardFileName": "SAPCX_OrderReconciliationReport_prod*.parquet",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "ParquetReadSettings"
+								}
+							},
+							"sink": {
+								"type": "LakehouseTableSink",
+								"tableActionOption": "OverwriteSchema",
+								"partitionOption": "None"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "system",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "system",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "webstore",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "webstore",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_#",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_#",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "version_id",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "version_id",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_creation_date",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_creation_date",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_modified_date",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_modified_date",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_type",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_type",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "export_status",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "export_status",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_status",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_status",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "payment_status",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "payment_status",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "total_order_value",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "total_order_value",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_entry_quantity",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_entry_quantity",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_value_captured",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_value_captured",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_value_refunded",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_value_refunded",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "order_value_canceled",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "order_value_canceled",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "currency",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "currency",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "SourceFileName",
+											"type": "String",
+											"physicalType": "UTF8"
+										},
+										"sink": {
+											"name": "SourceFileName",
+											"physicalType": "string"
+										}
+									},
+									{
+										"source": {
+											"name": "LDTS_UTC",
+											"type": "Int64",
+											"physicalType": "INT64"
+										},
+										"sink": {
+											"name": "LDTS_UTC",
+											"physicalType": "long"
+										}
+									}
+								],
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT269_SAPCXOrderReconciliationReport",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT269_SAPCX_OrderReconciliationReport",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines_WithFailure",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Copy all days to Fabric Stg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines_WithFailure",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Fabric_Workspace_Id": "ff9b08de-3a7c-49a7-82bf-405ce5d46afc",
+								"Fabric_Pipeline_Id": "1e09af5a-10cd-4ea2-9eb5-fc648ce1c975",
+								"Tenant_Id": "54cc0dd4-1f08-454f-8055-66227c421fb6",
+								"Fabric_SP_AppId": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+							}
+						}
+					},
+					{
+						"name": "Set year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "year",
+							"value": {
+								"value": "@if(equals(pipeline().parameters.year, '#'),int(formatDateTime(utcNow(), 'yyyy')),int(pipeline().parameters.year))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "month",
+							"value": {
+								"value": "@if(equals(pipeline().parameters.month, '#'),int(formatDateTime(utcNow(), 'MM')),int(pipeline().parameters.month))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "day",
+							"value": {
+								"value": "@if(equals(pipeline().parameters.day,'#'),int(formatDateTime(utcNow(), 'dd')),int(pipeline().parameters.day))",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"year": {
+						"type": "string",
+						"defaultValue": "#"
+					},
+					"month": {
+						"type": "string",
+						"defaultValue": "#"
+					},
+					"day": {
+						"type": "string",
+						"defaultValue": "#"
+					}
+				},
+				"variables": {
+					"year": {
+						"type": "Integer"
+					},
+					"month": {
+						"type": "Integer"
+					},
+					"day": {
+						"type": "Integer"
+					}
+				},
+				"folder": {
+					"name": "INT153/Order Reconciliation Report"
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/SRC_DAT269_SAPCXOrderReconciliationReport')]",
+				"[concat(variables('factoryId'), '/datasets/DST_DAT269_SAPCX_OrderReconciliationReport')]",
+				"[concat(variables('factoryId'), '/pipelines/Trigger_BL_Fabric_Pipelines_WithFailure')]"
 			]
 		},
 		{
@@ -457257,6 +458235,32 @@
 													"referenceName": "LS_DATABRICKS_01",
 													"type": "LinkedServiceReference"
 												}
+											},
+											{
+												"name": "Trigger_BL_Fabric_Pipelines",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "TriggerTableauOnlineRefresh",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "Trigger_BL_Fabric_Pipelines",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"Fabric_Pipeline_Id": "61f2f19d-c3f2-485b-aedb-3a6041028ad3"
+													}
+												}
 											}
 										]
 									}
@@ -457338,7 +458342,8 @@
 				"[concat(variables('factoryId'), '/linkedServices/LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR')]",
 				"[concat(variables('factoryId'), '/pipelines/PIPE_INT616_DAT650_Royalties')]",
 				"[concat(variables('factoryId'), '/datasets/SRC_DAT650_FinnishDays')]",
-				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]"
+				"[concat(variables('factoryId'), '/linkedServices/LS_DATABRICKS_01')]",
+				"[concat(variables('factoryId'), '/pipelines/Trigger_BL_Fabric_Pipelines')]"
 			]
 		},
 		{
@@ -490317,6 +491322,35 @@
 						"fileName": "DAT641_First_Receipt_OrderLineLevel.csv",
 						"folderPath": "DAT641",
 						"fileSystem": "outbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DAT7009')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "model_sales.csv",
+						"folderPath": "DAT7009/pricing_output_runs/runs/2025/5/8/iittala/7_50_b8d75247-a9f5-4c1b-af25-6006e440f4b1/reports",
+						"fileSystem": "inbound"
 					},
 					"columnDelimiter": ",",
 					"escapeChar": "\\",
@@ -560740,6 +561774,30 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DST_DAT269_SAPCX_OrderReconciliationReport')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_Fabric_PRD_Source_LH",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT153"
+				},
+				"annotations": [],
+				"type": "LakehouseTable",
+				"schema": [],
+				"typeProperties": {
+					"schema": "",
+					"table": "INT208_DAT269_SapCX_OrderReconciliationReport_Stg"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_Fabric_PRD_Source_LH')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/DST_DAT269_SAP_CX_OE_History')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -581284,6 +582342,67 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DelimitedText4')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "DEV_PriceFx_FileShare",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureFileStorageLocation",
+						"folderPath": "Pricefx/Outbound_GPR"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/DEV_PriceFx_FileShare')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DelimitedText5')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "summary.xlsx",
+						"folderPath": "DAT7009/pricing_output_runs/runs/2025/5/8/iittala/7_50_b8d75247-a9f5-4c1b-af25-6006e440f4b1/reports",
+						"fileSystem": "inbound"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "PK\u0003\u0004\u0014\u0000\u0000\u0000\b\u0000h>�ZF�MH�\u0000\u0000\u0000�\u0000\u0000\u0000\u0010\u0000\u0000\u0000docProps/app.xmlM�M\u000b�0\f\u0006�Rv���\u001e�\u000eD=����.u��)m����\u0004?nyy�\u001b�.�\"&��E�.�m32�",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Dst_2LIS_11_VAHDR_DELTA')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -581358,6 +582477,32 @@
 							"type": "Expression"
 						},
 						"folderPath": "DAT230/Archive",
+						"fileSystem": "inbound"
+					}
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/Excel1')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "Excel",
+				"typeProperties": {
+					"sheetName": "sku_price_reco",
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "summary.xlsx",
+						"folderPath": "DAT7009/pricing_output_runs/runs/2025/5/8/iittala/7_50_b8d75247-a9f5-4c1b-af25-6006e440f4b1/reports",
 						"fileSystem": "inbound"
 					}
 				},
@@ -581666,6 +582811,101 @@
 					"compressionCodec": "snappy"
 				},
 				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PriceFx_file')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "sku_price",
+						"folderPath": "DAT296/GPR",
+						"fileSystem": "outbound"
+					},
+					"columnDelimiter": ",",
+					"rowDelimiter": "\n",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "Type",
+						"type": "String"
+					},
+					{
+						"name": "Action",
+						"type": "String"
+					},
+					{
+						"name": "SalesOrganization",
+						"type": "String"
+					},
+					{
+						"name": "DistributionChannel",
+						"type": "String"
+					},
+					{
+						"name": "Division",
+						"type": "String"
+					},
+					{
+						"name": "RebateId",
+						"type": "String"
+					},
+					{
+						"name": "Description",
+						"type": "String"
+					},
+					{
+						"name": "ValidityPeriod",
+						"type": "String"
+					},
+					{
+						"name": "ValidityTo",
+						"type": "String"
+					},
+					{
+						"name": "Currency",
+						"type": "String"
+					},
+					{
+						"name": "RebateRecipient",
+						"type": "String"
+					},
+					{
+						"name": "TermsOfPayment",
+						"type": "String"
+					},
+					{
+						"name": "AgreementType",
+						"type": "String"
+					},
+					{
+						"name": "BonusPayments",
+						"type": "String"
+					},
+					{
+						"name": "InternalComment",
+						"type": "String"
+					},
+					{
+						"name": "SAPRefId",
+						"type": "String"
+					}
+				]
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
@@ -698692,6 +699932,99 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/SRC_DAT269_SAPCXOrderReconciliationReport')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_01",
+					"type": "LinkedServiceReference"
+				},
+				"folder": {
+					"name": "INT153"
+				},
+				"annotations": [],
+				"type": "Parquet",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"folderPath": "DAT269/orderreconciliationreport",
+						"fileSystem": "inbound"
+					},
+					"compressionCodec": "snappy"
+				},
+				"schema": [
+					{
+						"name": "system",
+						"type": "UTF8"
+					},
+					{
+						"name": "webstore",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_#",
+						"type": "UTF8"
+					},
+					{
+						"name": "version_id",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_creation_date",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_modified_date",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_type",
+						"type": "UTF8"
+					},
+					{
+						"name": "export_status",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_status",
+						"type": "UTF8"
+					},
+					{
+						"name": "payment_status",
+						"type": "UTF8"
+					},
+					{
+						"name": "total_order_value",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_entry_quantity",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_value_captured",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_value_refunded",
+						"type": "UTF8"
+					},
+					{
+						"name": "order_value_canceled",
+						"type": "UTF8"
+					},
+					{
+						"name": "currency",
+						"type": "UTF8"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_01')]"
+			]
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/SRC_DAT269_SAPCX_OrderDetailReport')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -736253,6 +737586,20 @@
 			]
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/DEV_PriceFx_FileShare')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureFileStorage",
+				"typeProperties": {
+					"connectionString": "[parameters('DEV_PriceFx_FileShare_connectionString')]",
+					"fileShare": "dat296"
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/LS_ADLS_01')]",
 			"type": "Microsoft.DataFactory/factories/linkedServices",
 			"apiVersion": "2018-06-01",
@@ -736385,6 +737732,30 @@
 						"secretName": "LS-Databricks-01-Access-token"
 					},
 					"existingClusterId": "[parameters('LS_DATABRICKS_01_properties_typeProperties_existingClusterId')]"
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_DATABRICKS_DEV02')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureDatabricksDeltaLake",
+				"typeProperties": {
+					"domain": "[parameters('LS_DATABRICKS_DEV02_properties_typeProperties_domain')]",
+					"clusterId": "0503-131617-am7fikah",
+					"accessToken": {
+						"type": "AzureKeyVaultSecret",
+						"store": {
+							"referenceName": "LS_KEYVAULT_01",
+							"type": "LinkedServiceReference"
+						},
+						"secretName": "fis-dp-databricks-02-pat"
+					}
 				}
 			},
 			"dependsOn": [
@@ -737656,6 +739027,20 @@
 				"[concat(variables('factoryId'), '/integrationRuntimes/IR-Self-Hosted-Fujitsu-Linked')]",
 				"[concat(variables('factoryId'), '/linkedServices/LS_KEYVAULT_01')]"
 			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PROD_PriceFx_FileShare')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureFileStorage",
+				"typeProperties": {
+					"connectionString": "[parameters('PROD_PriceFx_FileShare_connectionString')]",
+					"fileShare": "prddat296"
+				}
+			},
+			"dependsOn": []
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/BI_DATA_MASTER_PIPELNE_TRIGGER')]",
@@ -742235,6 +743620,48 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/pipelines/INT114_DAT150_Demantra_PA_Master')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_UTC_1110_INT153_DAT269_SapCxOrderreconciliationReport')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay",
+							"type": "PipelineReference"
+						},
+						"parameters": {
+							"year": "[parameters('TRG_UTC_1110_INT153_DAT269_SapCxOrderreconciliationReport_properties_PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay_parameters_year')]",
+							"month": "[parameters('TRG_UTC_1110_INT153_DAT269_SapCxOrderreconciliationReport_properties_PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay_parameters_month')]",
+							"day": "[parameters('TRG_UTC_1110_INT153_DAT269_SapCxOrderreconciliationReport_properties_PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay_parameters_day')]"
+						}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2025-08-04T07:07:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								10
+							],
+							"hours": [
+								11
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT153_DAT269_SAPCX_OrderReconciliationReportToFabric_OneDay')]"
 			]
 		},
 		{
