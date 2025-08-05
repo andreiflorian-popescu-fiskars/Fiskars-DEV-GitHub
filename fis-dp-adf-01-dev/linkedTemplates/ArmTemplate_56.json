@@ -13,6 +13,1995 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_ADHOC_DEMAND_FORECAST')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Load data and run demand forecasting",
+						"description": "demand forecasting for non SLO adhoc runs",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7006/DAT7006_PROMO_run_demand_forecasting",
+							"baseParameters": {
+								"save_loc": {
+									"value": "@pipeline().parameters.save_loc",
+									"type": "Expression"
+								},
+								"fh_start": {
+									"value": "@pipeline().parameters.fh_start",
+									"type": "Expression"
+								},
+								"fh_length": {
+									"value": "@pipeline().parameters.fh_length",
+									"type": "Expression"
+								},
+								"selected_prods_loc": {
+									"value": "@pipeline().parameters.selected_prods_loc",
+									"type": "Expression"
+								},
+								"selected_stores_loc": {
+									"value": "@pipeline().parameters.selected_stores_loc",
+									"type": "Expression"
+								},
+								"now": {
+									"value": "@pipeline().parameters.now",
+									"type": "Expression"
+								},
+								"discount_level": {
+									"value": "@pipeline().parameters.discount_level",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"save_loc": {
+						"type": "string",
+						"defaultValue": "abfss://inbound@fisdpadls01dev.dfs.core.windows.net/DAT7006/res/adhoc_run/"
+					},
+					"now": {
+						"type": "string",
+						"defaultValue": "2024-01-01"
+					},
+					"fh_start": {
+						"type": "string",
+						"defaultValue": "0"
+					},
+					"fh_length": {
+						"type": "string",
+						"defaultValue": "1"
+					},
+					"selected_stores_loc": {
+						"type": "string",
+						"defaultValue": "abfss://inbound@fisdpadls01dev.dfs.core.windows.net/DAT7006/resources/adhoc_run/stores.csv"
+					},
+					"selected_prods_loc": {
+						"type": "string",
+						"defaultValue": "abfss://inbound@fisdpadls01dev.dfs.core.windows.net/DAT7006/resources/adhoc_run/prods.csv"
+					},
+					"discount_level": {
+						"type": "string",
+						"defaultValue": "0.01"
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7006"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_DEMAND_FORECAST')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Load data and run demand forecasting model",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7006/DAT7006_SLO_run_demand_forecasting",
+							"baseParameters": {
+								"fh_start": {
+									"value": "@pipeline().parameters.fh_start",
+									"type": "Expression"
+								},
+								"fh_length": {
+									"value": "@pipeline().parameters.fh_length",
+									"type": "Expression"
+								},
+								"save_loc": {
+									"value": "@pipeline().parameters.save_loc",
+									"type": "Expression"
+								}
+							},
+							"libraries": [
+								{
+									"pypi": {
+										"package": "xgboost"
+									}
+								},
+								{
+									"pypi": {
+										"package": "openpyxl"
+									}
+								},
+								{
+									"pypi": {
+										"package": "pandas_paddles"
+									}
+								}
+							]
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Success notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Load data and run demand forecasting model",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-21.northeurope.logic.azure.com:443/workflows/b3b8798f239f4421ba75ee55d58eeb3a/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=xaLgcVR_zgaTiEnW6RyCiIcGwV4rlT0GjuWLcF9waGQ",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} ran successfully",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Failure notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Load data and run demand forecasting model",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-21.northeurope.logic.azure.com:443/workflows/b3b8798f239f4421ba75ee55d58eeb3a/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=xaLgcVR_zgaTiEnW6RyCiIcGwV4rlT0GjuWLcF9waGQ",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"fh_start": {
+						"type": "string",
+						"defaultValue": "0"
+					},
+					"fh_length": {
+						"type": "string",
+						"defaultValue": "1"
+					},
+					"save_loc": {
+						"type": "string",
+						"defaultValue": "abfss://inbound@fisdpadls01dev.dfs.core.windows.net/DAT7006/res/A/"
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7006"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7009_Pricing_ETL_v1')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "etl pricing pipeline execute",
+						"type": "AzureMLExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"experimentName": "adf_etl_pricing_pipeline_",
+							"mlExecutionType": "pipeline",
+							"mlPipelineEndpointId": "c32ad382-7960-4d27-9fb0-0f467d70c190"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AML_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "output data handler",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "etl pricing pipeline execute",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7009/output_handler_etl_pricing",
+							"baseParameters": {
+								"pipeline_run_id": {
+									"value": "@activity('etl pricing pipeline execute').output.mlPipelineRunId",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT149/DAT7009"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7009_Pricing_Elasticities_v1')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "elasticities pricing pipeline execute",
+						"type": "AzureMLExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"experimentName": "adf_elasticities_pricing_pipeline_",
+							"mlExecutionType": "pipeline",
+							"mlPipelineEndpointId": "3bc144b9-242c-4a21-b3f8-a8e52d54a7ed"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_AML_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "output data handler",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "elasticities pricing pipeline execute",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7009/output_handler_elasticities_pricing",
+							"baseParameters": {
+								"pipeline_run_id": {
+									"value": "@activity('elasticities pricing pipeline execute').output.mlPipelineRunId",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT149/DAT7009"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7009_Pricing_v1')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ForEach1",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "create json with pipeline parameters",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('create json with pipeline parameters').output.runOutput",
+								"type": "Expression"
+							},
+							"batchCount": 9,
+							"activities": [
+								{
+									"name": "pricing pipeline execute",
+									"type": "AzureMLExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"experimentName": "adf_pricing_pipeline_",
+										"mlPipelineParameters": {
+											"config_folder": {
+												"value": "@item().config_folder",
+												"type": "Expression"
+											},
+											"add_randomness": {
+												"value": "@item().add_randomness",
+												"type": "Expression"
+											}
+										},
+										"mlExecutionType": "pipeline",
+										"mlPipelineEndpointId": "ca282293-8730-4e16-9c6d-576313590020"
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_AML_01",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "output data handler",
+									"type": "DatabricksNotebook",
+									"dependsOn": [
+										{
+											"activity": "pricing pipeline execute",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"notebookPath": "/Notebooks/INT149/DAT7009/output_handler_pricing",
+										"baseParameters": {
+											"pipeline_run_id": {
+												"value": "@activity('pricing pipeline execute').output.mlPipelineRunId",
+												"type": "Expression"
+											},
+											"brand": {
+												"value": "@item().config_folder",
+												"type": "Expression"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_DATABRICKS_01",
+										"type": "LinkedServiceReference"
+									}
+								},
+								{
+									"name": "Copy data PriceFx",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "output data handler",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "DelimitedTextSource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"wildcardFolderPath": {
+													"value": "@activity('output data handler').output.runOutput.outputPath",
+													"type": "Expression"
+												},
+												"wildcardFileName": {
+													"value": "@activity('output data handler').output.runOutput.filename",
+													"type": "Expression"
+												},
+												"enablePartitionDiscovery": false
+											},
+											"formatSettings": {
+												"type": "DelimitedTextReadSettings"
+											}
+										},
+										"sink": {
+											"type": "DelimitedTextSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings",
+												"copyBehavior": "MergeFiles"
+											},
+											"formatSettings": {
+												"type": "DelimitedTextWriteSettings",
+												"quoteAllText": true,
+												"fileExtension": {
+													"value": "@activity('output data handler').output.runOutput.filename",
+													"type": "Expression"
+												}
+											}
+										},
+										"enableStaging": false,
+										"translator": {
+											"type": "TabularTranslator",
+											"typeConversion": true,
+											"typeConversionSettings": {
+												"allowDataTruncation": true,
+												"treatBooleanAsNumber": false
+											}
+										}
+									},
+									"inputs": [
+										{
+											"referenceName": "DAT7009",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "PriceFx_file",
+											"type": "DatasetReference",
+											"parameters": {}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "create json with pipeline parameters",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7009/parameter_json_creator_notebook",
+							"baseParameters": {
+								"nr_of_runs": {
+									"value": "@pipeline().parameters.nr_of_runs",
+									"type": "Expression"
+								},
+								"brand": {
+									"value": "@variables('json_string_brands')",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"nr_of_runs": {
+						"type": "string",
+						"defaultValue": "2"
+					}
+				},
+				"variables": {
+					"json_string_brands": {
+						"type": "String",
+						"defaultValue": "iittala"
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7009"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT152_DAT258_Cookiebot_Copy_STG_RAW_ConsentData')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "STG To RAW Consent Data",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_cookiebot].[usp_load_DAT258_Cookiebot_ConsentData_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT152/Consent Data"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT152_DAT258_Cookiebot_Notebooks_ConsentData')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Load Consent Data Fiskars",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT152/INT152_Cookiebot_ConsentData",
+							"baseParameters": {
+								"domain": "Fiskars.com",
+								"api_key_secret_name": "Databricks-INT152-API-Key-Fiskars",
+								"domain_group_id_secret_name": "Databricks-INT152-DomainGroup-ID-Fiskars",
+								"consent_start_date": {
+									"value": "@pipeline().parameters.consent_start_date",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@pipeline().parameters.consent_end_date",
+									"type": "Expression"
+								},
+								"destination_folder": {
+									"value": "@pipeline().parameters.destination_folder",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Load Consent Data Iittala",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Load Consent Data Fiskars",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT152/INT152_Cookiebot_ConsentData",
+							"baseParameters": {
+								"domain": "Iittala.com",
+								"api_key_secret_name": "Databricks-INT152-API-Key-Iittala",
+								"domain_group_id_secret_name": "Databricks-INT152-DomainGroup-ID-Iittala",
+								"consent_start_date": {
+									"value": "@pipeline().parameters.consent_start_date",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@pipeline().parameters.consent_end_date",
+									"type": "Expression"
+								},
+								"destination_folder": {
+									"value": "@pipeline().parameters.destination_folder",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Load Consent Data Wedgwood",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Load Consent Data Iittala",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT152/INT152_Cookiebot_ConsentData",
+							"baseParameters": {
+								"domain": "Wedgwood.com",
+								"api_key_secret_name": "Databricks-INT152-API-Key-Wedgwood",
+								"domain_group_id_secret_name": "Databricks-INT152-DomainGroup-ID-Wedgwood",
+								"consent_start_date": {
+									"value": "@pipeline().parameters.consent_start_date",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@pipeline().parameters.consent_end_date",
+									"type": "Expression"
+								},
+								"destination_folder": {
+									"value": "@pipeline().parameters.destination_folder",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Load Consent Data Waterford",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Load Consent Data Wedgwood",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT152/INT152_Cookiebot_ConsentData",
+							"baseParameters": {
+								"domain": "Waterford.com",
+								"api_key_secret_name": "Databricks-INT152-API-Key-Waterford",
+								"domain_group_id_secret_name": "Databricks-INT152-DomainGroup-ID-Waterford",
+								"consent_start_date": {
+									"value": "@pipeline().parameters.consent_start_date",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@pipeline().parameters.consent_end_date",
+									"type": "Expression"
+								},
+								"destination_folder": {
+									"value": "@pipeline().parameters.destination_folder",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Load Consent Data Gerber",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Load Consent Data Waterford",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT152/INT152_Cookiebot_ConsentData",
+							"baseParameters": {
+								"domain": "Gerbergear.com",
+								"api_key_secret_name": "Databricks-INT152-API-Key-Gerber",
+								"domain_group_id_secret_name": "Databricks-INT152-DomainGroup-ID-Gerber",
+								"consent_start_date": {
+									"value": "@pipeline().parameters.consent_start_date",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@pipeline().parameters.consent_end_date",
+									"type": "Expression"
+								},
+								"destination_folder": {
+									"value": "@pipeline().parameters.destination_folder",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Load Consent Data Royal Copenhagen",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Load Consent Data Gerber",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT152/INT152_Cookiebot_ConsentData",
+							"baseParameters": {
+								"domain": "Royalcopenhagen.com",
+								"api_key_secret_name": "Databricks-INT152-API-Key-Royal-Copenhagen",
+								"domain_group_id_secret_name": "Databricks-INT152-DomainGroup-ID-Royal-Copenhagen",
+								"consent_start_date": {
+									"value": "@pipeline().parameters.consent_start_date",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@pipeline().parameters.consent_end_date",
+									"type": "Expression"
+								},
+								"destination_folder": {
+									"value": "@pipeline().parameters.destination_folder",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Load Consent Data Royal Copenhagen_copy1",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Load Consent Data Royal Copenhagen",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT152/INT152_Cookiebot_ConsentData",
+							"baseParameters": {
+								"domain": "Royaldoulton.com",
+								"api_key_secret_name": "Databricks-INT152-API-Key-Royal-Doulton",
+								"domain_group_id_secret_name": "Databricks-INT152-DomainGroup-ID-Royal-Doulton",
+								"consent_start_date": {
+									"value": "@pipeline().parameters.consent_start_date",
+									"type": "Expression"
+								},
+								"consent_end_date": {
+									"value": "@pipeline().parameters.consent_end_date",
+									"type": "Expression"
+								},
+								"destination_folder": {
+									"value": "@pipeline().parameters.destination_folder",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@pipeline().parameters.load_year",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@pipeline().parameters.load_month",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@pipeline().parameters.load_day",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"consent_start_date": {
+						"type": "string",
+						"defaultValue": "2022-03-20"
+					},
+					"consent_end_date": {
+						"type": "string",
+						"defaultValue": "2022-03-22"
+					},
+					"destination_folder": {
+						"type": "string",
+						"defaultValue": "DAT258/CookieConsent"
+					},
+					"load_year": {
+						"type": "string",
+						"defaultValue": "2022"
+					},
+					"load_month": {
+						"type": "string",
+						"defaultValue": "03"
+					},
+					"load_day": {
+						"type": "string",
+						"defaultValue": "23"
+					}
+				},
+				"folder": {
+					"name": "INT152/Consent Data"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT153_DAT269_SAPCX_STG_RAW')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_cx].[usp_load_DAT269_SapCx_OrderDetailReport_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT153"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_DataLakeCleanup')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Delete AccessibleBiddingStrategy",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "AccessibleBiddingStrategy",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete AdGroup",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "AdGroup",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete AdGroupAds",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "AdGroupAds",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete AdGroupAdsKeywords",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "AdGroupAdsKeywords",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete AdGroupAdsNoKeywords",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "AdGroupAdsNoKeywords",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete AdGroupCriterion",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "AdGroupCriterion",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete BiddingStrategy",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "BiddingStrategy",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete Campaign",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "Campaign",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete CampaignBudget",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "CampaignBudget",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete CampaignGroup",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "CampaignGroup",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete Customer",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "Customer",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete DetailPlacementView",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "DetailPlacementView",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete GeoTargetConstant",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "GeoTargetConstant",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete KeyWordView",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "KeyWordView",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete PaidOrganicSearchTermView",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "PaidOrganicSearchTermView",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete SearchTermView",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "SearchTermView",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete ShoppingPerformanceView",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "ShoppingPerformanceView",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "Delete CampaignsWithMetrics",
+						"type": "Delete",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT263_GoogleAds",
+								"type": "DatasetReference",
+								"parameters": {
+									"table_name": "CampaignsWithMetrics",
+									"year": {
+										"value": "@pipeline().parameters.load_year",
+										"type": "Expression"
+									},
+									"month": {
+										"value": "@pipeline().parameters.load_month",
+										"type": "Expression"
+									},
+									"day": {
+										"value": "@pipeline().parameters.load_day",
+										"type": "Expression"
+									}
+								}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcommandtempdata/1e9c3421-b1a1-4900-ae56-7cdbf74418c6"
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"load_year": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_day": {
+						"type": "string"
+					}
+				},
+				"folder": {
+					"name": "INT156/Pipelines With All GAds Tables"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_DataLakeCleanup_AgeGenderBreakdown')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -2122,840 +4111,6 @@
 				},
 				"folder": {
 					"name": "INT156/Full Pipeline/Main Pipes"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_STG_RAW_BasicGeneralMetrics_SP')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "STG to RAW CampaignsWithMetrics",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_CampaignsWithMetrics_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT156/Simplified Pipeline"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_STG_RAW_Dimension')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "STG to RAW GeoTargetConstant",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_GeoTargetConstant_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW Campaign",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW GeoTargetConstant",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_Campaign_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW Customer",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW Campaign",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_Customer_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW CampaignGroup",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_CampaignGroup_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW CampaignBudget",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW CampaignGroup",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_CampaignBudget_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW BiddingStrategy",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW CampaignBudget",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_BiddingStrategy_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW AccessibleBiddingStrategy",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_AccessibleBiddingStrategy_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW AdGroupCriterion",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW AccessibleBiddingStrategy",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_AdGroupCriterion_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW AdGroup",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW AdGroupCriterion",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_AdGroup_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT156/Pipelines With All GAds Tables"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_STG_RAW_GeneralMetrics')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "STG to RAW AdGroupAdsNoKeywords",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_AdGroupAdsNoKeywords_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW AdGroupAdsKeywords",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_AdGroupAdsKeywords_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW CampaignsWithMetrics",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_CampaignsWithMetrics_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT156/Full Pipeline/Main Pipes"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_STG_RAW_Metric')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "STG to RAW AdGroupAdsNoKeywords",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_AdGroupAdsNoKeywords_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW PaidOrganicSearchTermView",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW AdGroupAdsNoKeywords",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_PaidOrganicSearchTermView_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW DetailPlacementView",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_DetailPlacementView_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW KeyWordView",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW DetailPlacementView",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_KeyWordView_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "STG to RAW AdGroupAdsKeywords",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "STG to RAW KeyWordView",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_google_ads].[usp_load_DAT263_GoogleAds_AdGroupAdsKeywords_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT156/Pipelines With All GAds Tables"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_CopyBLView_to_Table')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy BL view into a table",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[BL_consumer].[usp_DAT652_PriceMonitoring_ScrapingData_Slim3]",
-							"storedProcedureParameters": {
-								"StartDate": {
-									"value": {
-										"value": "@utcNow('yyyy-MM-dd')",
-										"type": "Expression"
-									},
-									"type": "Datetime"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT157/Daily run"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_DailyLoadRAWToCurrencyTable')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy RAW table to Mapped Currency Table",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 3,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_consumer].[usp_load_DAT267_Priceshape_scrapingdata_final]",
-							"storedProcedureParameters": {
-								"StartDate": {
-									"value": {
-										"value": "@utcNow('yyyy-MM-dd')",
-										"type": "Expression"
-									},
-									"type": "Datetime"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT157/Daily run"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_FullLoadRAWToMappedCurrencyTable')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Full Load from RAW to Currency Mapped Table",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_consumer].[usp_load_DAT267_Priceshape_scrapingdata_full_load]",
-							"storedProcedureParameters": {
-								"StartDate": {
-									"value": "",
-									"type": "Datetime"
-								},
-								"EndDate": {
-									"value": "",
-									"type": "Datetime"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT157/Refactoring"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Price_Shape')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Source to Staging. Drop all source files as is to ADL",
-				"activities": [
-					{
-						"name": "Dump Price Shape Data To ADL",
-						"type": "DatabricksNotebook",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"notebookPath": "/Notebooks/INT157/INT157_Raw_to_Src_PriceShape"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_DATABRICKS_01",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT157/legacy"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_DataCheck')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Merge parquet files",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Delete1",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "ParquetSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"wildcardFileName": "*.parquet",
-									"enablePartitionDiscovery": false
-								}
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings",
-									"copyBehavior": "MergeFiles"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT267_Price_Shape",
-								"type": "DatasetReference",
-								"parameters": {
-									"load_day": {
-										"value": "@pipeline().parameters.load_day",
-										"type": "Expression"
-									},
-									"load_month": {
-										"value": "@pipeline().parameters.load_month",
-										"type": "Expression"
-									},
-									"load_year": {
-										"value": "@pipeline().parameters.load_year",
-										"type": "Expression"
-									}
-								}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT267_Priceshape_DataCheck",
-								"type": "DatasetReference",
-								"parameters": {
-									"load_day": {
-										"value": "@pipeline().parameters.load_day",
-										"type": "Expression"
-									},
-									"load_month": {
-										"value": "@pipeline().parameters.load_month",
-										"type": "Expression"
-									},
-									"load_year": {
-										"value": "@pipeline().parameters.load_year",
-										"type": "Expression"
-									}
-								}
-							}
-						]
-					},
-					{
-						"name": "Delete1",
-						"type": "Delete",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"dataset": {
-								"referenceName": "DST_DAT267_Priceshape_DataCheck",
-								"type": "DatasetReference",
-								"parameters": {
-									"load_day": {
-										"value": "@pipeline().parameters.load_day",
-										"type": "Expression"
-									},
-									"load_month": {
-										"value": "@pipeline().parameters.load_month",
-										"type": "Expression"
-									},
-									"load_year": {
-										"value": "@pipeline().parameters.load_year",
-										"type": "Expression"
-									}
-								}
-							},
-							"logStorageSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "0039e1d7-2a10-4156-9083-84e42fd46542"
-							},
-							"enableLogging": true,
-							"storeSettings": {
-								"type": "AzureBlobFSReadSettings",
-								"recursive": true,
-								"enablePartitionDiscovery": false
-							}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"load_day": {
-						"type": "string"
-					},
-					"load_month": {
-						"type": "string"
-					},
-					"load_year": {
-						"type": "string"
-					}
-				},
-				"folder": {
-					"name": "INT157/Data check"
 				},
 				"annotations": []
 			},
