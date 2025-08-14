@@ -3,7 +3,7 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Copy all days to Fabric Stg",
+				"name": "Copy initial dump w OVERWRITE",
 				"description": "SAPCX_OrderReconciliationReport_prod*.parquet",
 				"type": "Copy",
 				"dependsOn": [],
@@ -21,8 +21,8 @@
 						"storeSettings": {
 							"type": "AzureBlobFSReadSettings",
 							"recursive": true,
-							"wildcardFolderPath": "DAT269/orderreconciliationreport",
-							"wildcardFileName": "SAPCX_OrderReconciliationReport_prod*.parquet",
+							"wildcardFolderPath": "DAT269/sapcxorderreconciliation",
+							"wildcardFileName": "sapcxecommmrec_dump30072025.parquet",
 							"enablePartitionDiscovery": false
 						},
 						"formatSettings": {
@@ -258,29 +258,1281 @@
 				]
 			},
 			{
-				"name": "Trigger_BL_Fabric_Pipelines_WithFailure",
-				"type": "ExecutePipeline",
+				"name": "List files",
+				"type": "GetMetadata",
 				"dependsOn": [
 					{
-						"activity": "Copy all days to Fabric Stg",
+						"activity": "Copy initial dump w OVERWRITE",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DAT269_SAPCXOrderReconciliationReport",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "ParquetReadSettings"
+					}
+				}
+			},
+			{
+				"name": "P1 Src2Stg2Raw",
+				"description": "we need to do this day per day rather than loading all days to stage and then doing stg to raw!",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Only get P1 files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Only get P1 files').output.Value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Copy all days to Fabric Stg w APPEND",
+							"description": "SAPCX_OrderReconciliationReport_prod*.parquet",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "ParquetSource",
+									"additionalColumns": [
+										{
+											"name": "SourceFileName",
+											"value": "$$FILEPATH"
+										}
+									],
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"wildcardFolderPath": "DAT269/sapcxorderreconciliation",
+										"wildcardFileName": {
+											"value": "@item().name",
+											"type": "Expression"
+										},
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "ParquetReadSettings"
+									}
+								},
+								"sink": {
+									"type": "LakehouseTableSink",
+									"tableActionOption": "OverwriteSchema",
+									"partitionOption": "None"
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"mappings": [
+										{
+											"source": {
+												"name": "system",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "system",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "webstore",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "webstore",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_#",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_#",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "version_id",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "version_id",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_creation_date",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_creation_date",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_modified_date",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_modified_date",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_type",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_type",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "export_status",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "export_status",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_status",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_status",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "payment_status",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "payment_status",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "total_order_value",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "total_order_value",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_entry_quantity",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_entry_quantity",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_value_captured",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_value_captured",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_value_refunded",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_value_refunded",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_value_canceled",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_value_canceled",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "currency",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "currency",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "SourceFileName",
+												"type": "String"
+											},
+											"sink": {
+												"name": "SourceFileName",
+												"physicalType": "string"
+											}
+										}
+									],
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT269_SAPCXOrderReconciliationReport",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT269_SAPCX_OrderReconciliationReport_Stg",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "Trigger_BL_Fabric_Pipelines_WithFailure",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "Copy all days to Fabric Stg w APPEND",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "Trigger_BL_Fabric_Pipelines_WithFailure",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"Fabric_Workspace_Id": "ff9b08de-3a7c-49a7-82bf-405ce5d46afc",
+									"Fabric_Pipeline_Id": "1e09af5a-10cd-4ea2-9eb5-fc648ce1c975",
+									"Tenant_Id": "54cc0dd4-1f08-454f-8055-66227c421fb6",
+									"Fabric_SP_AppId": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+								}
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Only get P1 files",
+				"description": "filter out the initial dump",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "List files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('List files').output.childItems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@startswith(item()['name'], 'SAPCX_OrderReconciliationReport_prod_')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Only get P2 files",
+				"description": "filter out the initial dump",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "P1 Src2Stg2Raw",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('List files').output.childItems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@startswith(item()['name'], 'SAPCX_OrderReconciliationReport_Moomin_prod_')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "P2 Src2Stg2Raw",
+				"description": "we need to do this day per day rather than loading all days to stage and then doing stg to raw!",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Only get P2 files",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Only get P2 files').output.Value",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Copy all days to Fabric Stg w APPEND_copy1",
+							"description": "SAPCX_OrderReconciliationReport_prod*.parquet",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "ParquetSource",
+									"additionalColumns": [
+										{
+											"name": "SourceFileName",
+											"value": "$$FILEPATH"
+										}
+									],
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"wildcardFolderPath": "DAT269/sapcxorderreconciliation",
+										"wildcardFileName": {
+											"value": "@item().name",
+											"type": "Expression"
+										},
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "ParquetReadSettings"
+									}
+								},
+								"sink": {
+									"type": "LakehouseTableSink",
+									"tableActionOption": "OverwriteSchema",
+									"partitionOption": "None"
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"mappings": [
+										{
+											"source": {
+												"name": "system",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "system",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "webstore",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "webstore",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_#",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_#",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "version_id",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "version_id",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_creation_date",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_creation_date",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_modified_date",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_modified_date",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_type",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_type",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "export_status",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "export_status",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_status",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_status",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "payment_status",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "payment_status",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "total_order_value",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "total_order_value",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_entry_quantity",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_entry_quantity",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_value_captured",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_value_captured",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_value_refunded",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_value_refunded",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "order_value_canceled",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "order_value_canceled",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "currency",
+												"type": "String",
+												"physicalType": "UTF8"
+											},
+											"sink": {
+												"name": "currency",
+												"physicalType": "string"
+											}
+										},
+										{
+											"source": {
+												"name": "SourceFileName",
+												"type": "String"
+											},
+											"sink": {
+												"name": "SourceFileName",
+												"physicalType": "string"
+											}
+										}
+									],
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT269_SAPCXOrderReconciliationReport",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT269_SAPCX_OrderReconciliationReport_P2_Stg",
+									"type": "DatasetReference"
+								}
+							]
+						},
+						{
+							"name": "Trigger_BL_Fabric_Pipelines_WithFailure_copy1",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "Copy all days to Fabric Stg w APPEND_copy1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "Trigger_BL_Fabric_Pipelines_WithFailure",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"Fabric_Workspace_Id": "ff9b08de-3a7c-49a7-82bf-405ce5d46afc",
+									"Fabric_Pipeline_Id": "d0b107a2-056f-4f3d-8bfc-5131c37ab05c",
+									"Tenant_Id": "54cc0dd4-1f08-454f-8055-66227c421fb6",
+									"Fabric_SP_AppId": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+								}
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "Copy all days to Fabric Stg w APPEND_copy3",
+				"description": "SAPCX_OrderReconciliationReport_prod*.parquet",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Copy initial dump w OVERWRITE",
 						"dependencyConditions": [
 							"Succeeded"
 						]
 					}
 				],
 				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"pipeline": {
-						"referenceName": "Trigger_BL_Fabric_Pipelines_WithFailure",
-						"type": "PipelineReference"
+					"source": {
+						"type": "ParquetSource",
+						"additionalColumns": [
+							{
+								"name": "SourceFileName",
+								"value": "$$FILEPATH"
+							}
+						],
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"wildcardFolderPath": "DAT269/sapcxorderreconciliation",
+							"wildcardFileName": "SAPCX_OrderReconciliationReport_prod_*",
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "ParquetReadSettings"
+						}
 					},
-					"waitOnCompletion": true
-				}
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": "truncate table stg_sap_cx.DAT260_SapCx_OrderReconciliation",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						},
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_STAGE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "system",
+									"type": "String"
+								},
+								"sink": {
+									"name": "system"
+								}
+							},
+							{
+								"source": {
+									"name": "webstore",
+									"type": "String"
+								},
+								"sink": {
+									"name": "webstore"
+								}
+							},
+							{
+								"source": {
+									"name": "order_#",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_#"
+								}
+							},
+							{
+								"source": {
+									"name": "version_id",
+									"type": "String"
+								},
+								"sink": {
+									"name": "version_id"
+								}
+							},
+							{
+								"source": {
+									"name": "order_creation_date",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_creation_date"
+								}
+							},
+							{
+								"source": {
+									"name": "order_modified_date",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_modified_date"
+								}
+							},
+							{
+								"source": {
+									"name": "order_type",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_type"
+								}
+							},
+							{
+								"source": {
+									"name": "export_status",
+									"type": "String"
+								},
+								"sink": {
+									"name": "export_status"
+								}
+							},
+							{
+								"source": {
+									"name": "order_status",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_status"
+								}
+							},
+							{
+								"source": {
+									"name": "payment_status",
+									"type": "String"
+								},
+								"sink": {
+									"name": "payment_status"
+								}
+							},
+							{
+								"source": {
+									"name": "total_order_value",
+									"type": "String"
+								},
+								"sink": {
+									"name": "total_order_value"
+								}
+							},
+							{
+								"source": {
+									"name": "order_entry_quantity",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_entry_quantity"
+								}
+							},
+							{
+								"source": {
+									"name": "order_value_captured",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_value_captured"
+								}
+							},
+							{
+								"source": {
+									"name": "order_value_refunded",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_value_refunded"
+								}
+							},
+							{
+								"source": {
+									"name": "order_value_canceled",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_value_canceled"
+								}
+							},
+							{
+								"source": {
+									"name": "currency",
+									"type": "String"
+								},
+								"sink": {
+									"name": "currency"
+								}
+							},
+							{
+								"source": {
+									"name": "SourceFileName",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SourceFileName"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT269_SAPCXOrderReconciliationReport",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT269_SAPCX_OrderReconciliation_DW_Stg",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "Copy all days to Fabric Stg w APPEND_copy1_copy2",
+				"description": "SAPCX_OrderReconciliationReport_prod*.parquet",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Copy initial dump w OVERWRITE",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "ParquetSource",
+						"additionalColumns": [
+							{
+								"name": "SourceFileName",
+								"value": "$$FILEPATH"
+							}
+						],
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"wildcardFolderPath": "DAT269/sapcxorderreconciliation",
+							"wildcardFileName": "SAPCX_OrderReconciliationReport_Moomin_prod_*",
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "ParquetReadSettings"
+						}
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": "truncate table stg_sap_cx.DAT260_SapCx_OrderReconciliation_P2",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						},
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_STAGE_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "system",
+									"type": "String"
+								},
+								"sink": {
+									"name": "system"
+								}
+							},
+							{
+								"source": {
+									"name": "webstore",
+									"type": "String"
+								},
+								"sink": {
+									"name": "webstore"
+								}
+							},
+							{
+								"source": {
+									"name": "order_#",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_#"
+								}
+							},
+							{
+								"source": {
+									"name": "version_id",
+									"type": "String"
+								},
+								"sink": {
+									"name": "version_id"
+								}
+							},
+							{
+								"source": {
+									"name": "order_creation_date",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_creation_date"
+								}
+							},
+							{
+								"source": {
+									"name": "order_modified_date",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_modified_date"
+								}
+							},
+							{
+								"source": {
+									"name": "order_type",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_type"
+								}
+							},
+							{
+								"source": {
+									"name": "export_status",
+									"type": "String"
+								},
+								"sink": {
+									"name": "export_status"
+								}
+							},
+							{
+								"source": {
+									"name": "order_status",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_status"
+								}
+							},
+							{
+								"source": {
+									"name": "payment_status",
+									"type": "String"
+								},
+								"sink": {
+									"name": "payment_status"
+								}
+							},
+							{
+								"source": {
+									"name": "total_order_value",
+									"type": "String"
+								},
+								"sink": {
+									"name": "total_order_value"
+								}
+							},
+							{
+								"source": {
+									"name": "order_entry_quantity",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_entry_quantity"
+								}
+							},
+							{
+								"source": {
+									"name": "order_value_captured",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_value_captured"
+								}
+							},
+							{
+								"source": {
+									"name": "order_value_refunded",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_value_refunded"
+								}
+							},
+							{
+								"source": {
+									"name": "order_value_canceled",
+									"type": "String"
+								},
+								"sink": {
+									"name": "order_value_canceled"
+								}
+							},
+							{
+								"source": {
+									"name": "currency",
+									"type": "String"
+								},
+								"sink": {
+									"name": "currency"
+								}
+							},
+							{
+								"source": {
+									"name": "SourceFileName",
+									"type": "String"
+								},
+								"sink": {
+									"name": "SourceFileName"
+								}
+							}
+						]
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT269_SAPCXOrderReconciliationReport",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT269_SAPCX_OrderReconciliation_P2_DW_Stg",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "Copy data1",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Copy all days to Fabric Stg w APPEND_copy3",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n       [system]\n      ,[webstore]\n      ,[order_#]\n      ,[version_id]\n      ,[order_creation_date]\n      ,[order_modified_date]\n      ,[order_type]\n      ,[export_status]\n      ,[order_status]\n      ,[payment_status]\n      ,[total_order_value]\n      ,[order_entry_quantity]\n      ,[order_value_captured]\n      ,[order_value_refunded]\n      ,[order_value_canceled]\n      ,[currency]\n      ,[SourceFileName]\n    FROM\n    (SELECT [system]\n        ,[webstore]\n        ,[order_#]\n        ,[version_id]\n        ,[order_creation_date]\n        ,[order_modified_date]\n        ,[order_type]\n        ,[export_status]\n        ,[order_status]\n        ,[payment_status]\n        ,[total_order_value]\n        ,[order_entry_quantity]\n        ,[order_value_captured]\n        ,[order_value_refunded]\n        ,[order_value_canceled]\n        ,[currency]\n        ,[SourceFileName]\n        ,ROW_NUMBER() OVER(PARTITION BY [system], [webstore], [order_#], [version_id] ORDER BY [SourceFileName] DESC) AS RowNumber\n    FROM [stg_sap_cx].[DAT260_SapCx_OrderReconciliation])a\n    WHERE RowNumber = 1",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "LakehouseTableSink",
+						"tableActionOption": "OverwriteSchema",
+						"partitionOption": "None"
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "DST_DAT269_SAPCX_OrderReconciliation_DW_Stg",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT269_SAPCX_OrderReconciliationReport",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "Copy data2",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Copy all days to Fabric Stg w APPEND_copy1_copy2",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT \n       [system]\n      ,[webstore]\n      ,[order_#]\n      ,[version_id]\n      ,[order_creation_date]\n      ,[order_modified_date]\n      ,[order_type]\n      ,[export_status]\n      ,[order_status]\n      ,[payment_status]\n      ,[total_order_value]\n      ,[order_entry_quantity]\n      ,[order_value_captured]\n      ,[order_value_refunded]\n      ,[order_value_canceled]\n      ,[currency]\n      ,[SourceFileName]\n    FROM\n    (SELECT [system]\n        ,[webstore]\n        ,[order_#]\n        ,[version_id]\n        ,[order_creation_date]\n        ,[order_modified_date]\n        ,[order_type]\n        ,[export_status]\n        ,[order_status]\n        ,[payment_status]\n        ,[total_order_value]\n        ,[order_entry_quantity]\n        ,[order_value_captured]\n        ,[order_value_refunded]\n        ,[order_value_canceled]\n        ,[currency]\n        ,[SourceFileName]\n        ,ROW_NUMBER() OVER(PARTITION BY [system], [webstore], [order_#], [version_id] ORDER BY [SourceFileName] DESC) AS RowNumber\n    FROM [stg_sap_cx].[DAT260_SapCx_OrderReconciliation_P2])a\n    WHERE RowNumber = 1",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "LakehouseTableSink",
+						"tableActionOption": "OverwriteSchema",
+						"partitionOption": "None"
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "DST_DAT269_SAPCX_OrderReconciliation_P2_DW_Stg",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT269_SAPCX_OrderReconciliationReport_P2",
+						"type": "DatasetReference"
+					}
+				]
 			}
 		],
+		"parameters": {
+			"cutoff_date": {
+				"type": "string",
+				"defaultValue": "2025-07-30"
+			}
+		},
+		"variables": {
+			"load_date": {
+				"type": "String"
+			},
+			"load_date_2": {
+				"type": "String"
+			}
+		},
 		"folder": {
 			"name": "INT153/Order Reconciliation Report"
 		},
