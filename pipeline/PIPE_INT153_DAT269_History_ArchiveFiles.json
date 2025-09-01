@@ -1,0 +1,202 @@
+{
+	"name": "PIPE_INT153_DAT269_History_ArchiveFiles",
+	"properties": {
+		"activities": [
+			{
+				"name": "Get SAP CX Files in Inbound DAT269",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_DAT269_SAPCX_Inbound_Folder",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "BinaryReadSettings"
+					}
+				}
+			},
+			{
+				"name": "Get csv files only",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get SAP CX Files in Inbound DAT269",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get SAP CX Files in Inbound DAT269').output.childItems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@endswith(item()['name'], '.csv') ",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Get files older than 7 days only",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get csv files only",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get csv files only').output.Value",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@less(substring(split(item()['name'],'_')[3],0,8),formatDateTime(addDays(utcNow(),-7),'yyyyMMdd'))",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Archive files older than 7 days",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Get files older than 7 days only",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get files older than 7 days only').output.Value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Archive file SAP CX",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "BinarySource",
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"deleteFilesAfterCompletion": false
+									},
+									"formatSettings": {
+										"type": "BinaryReadSettings"
+									}
+								},
+								"sink": {
+									"type": "BinarySink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									}
+								},
+								"enableStaging": false
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT269_SAPCX_Inbound_File",
+									"type": "DatasetReference",
+									"parameters": {
+										"filename": {
+											"value": "@item()['name']",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "SRC_DAT269_SAPCX_Inbound_Archive_File",
+									"type": "DatasetReference",
+									"parameters": {
+										"filename": {
+											"value": "@item()['name']",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Delete original file",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "Archive file SAP CX",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "SRC_DAT269_SAPCX_Inbound_File",
+									"type": "DatasetReference",
+									"parameters": {
+										"filename": {
+											"value": "@item()['name']",
+											"type": "Expression"
+										}
+									}
+								},
+								"enableLogging": false,
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							}
+						}
+					]
+				}
+			}
+		],
+		"folder": {
+			"name": "INT153/History"
+		},
+		"annotations": []
+	}
+}
