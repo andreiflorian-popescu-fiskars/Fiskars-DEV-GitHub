@@ -16,7 +16,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"dataset": {
-						"referenceName": "SRC_DAT269_SAPCX_Inbound_Archive_Folder",
+						"referenceName": "SRC_DAT269_SAPCX_Inbound_Folder",
 						"type": "DatasetReference"
 					},
 					"fieldList": [
@@ -32,7 +32,7 @@
 				}
 			},
 			{
-				"name": "Get Parquet files only",
+				"name": "Get csv files only",
 				"type": "Filter",
 				"dependsOn": [
 					{
@@ -45,11 +45,11 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Get SAP CX Files in Inbound DAT269').output",
+						"value": "@activity('Get SAP CX Files in Inbound DAT269').output.childItems",
 						"type": "Expression"
 					},
 					"condition": {
-						"value": "@equals(1,1)",
+						"value": "@endswith(item()['name'], '.csv') ",
 						"type": "Expression"
 					}
 				}
@@ -59,7 +59,7 @@
 				"type": "Filter",
 				"dependsOn": [
 					{
-						"activity": "Get Parquet files only",
+						"activity": "Get csv files only",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -68,13 +68,129 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Get Parquet files only').output",
+						"value": "@activity('Get csv files only').output.Value",
 						"type": "Expression"
 					},
 					"condition": {
-						"value": "@equals(1,1)",
+						"value": "@lessOrEquals(substring(split(item()['name'],'_')[3],0,8),formatDateTime(addDays(utcNow(),-410),'yyyyMMdd'))",
 						"type": "Expression"
 					}
+				}
+			},
+			{
+				"name": "Archive files older than 5 days",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Get files older than 5 days only",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get files older than 5 days only').output.Value",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Archive file SAP CX",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "BinarySource",
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"deleteFilesAfterCompletion": false
+									},
+									"formatSettings": {
+										"type": "BinaryReadSettings"
+									}
+								},
+								"sink": {
+									"type": "BinarySink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									}
+								},
+								"enableStaging": false
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT269_SAPCX_Inbound_File",
+									"type": "DatasetReference",
+									"parameters": {
+										"filename": {
+											"value": "@item()['name']",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "SRC_DAT269_SAPCX_Inbound_Archive_File",
+									"type": "DatasetReference",
+									"parameters": {
+										"filename": {
+											"value": "@item()['name']",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Delete original file",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "Archive file SAP CX",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "SRC_DAT269_SAPCX_Inbound_File",
+									"type": "DatasetReference",
+									"parameters": {
+										"filename": {
+											"value": "@item()['name']",
+											"type": "Expression"
+										}
+									}
+								},
+								"enableLogging": false,
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							}
+						}
+					]
 				}
 			}
 		],
