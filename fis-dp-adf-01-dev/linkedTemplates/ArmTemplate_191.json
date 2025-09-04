@@ -29,6 +29,209 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT653_CHECK_ETL_TIME')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup last udpated",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": {
+									"value": "SELECT DATEDIFF(HOUR, last_updated, GETDATE()) AS hours_difference\nFROM (\n    SELECT MAX(ETLEndDateTime) AS last_updated\n    FROM dbo.D_Audit\n    WHERE ETLJobName = 'PIPE_INT609_DAT654_SalesOpenOrders_Master'\n) AS temp;",
+									"type": "Expression"
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT653_AUDIT",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						}
+					},
+					{
+						"name": "Check hours diff",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Lookup last udpated",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@less(int(activity('Lookup last udpated').output.firstRow.hours_difference), 4)",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "no",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {},
+										"url": "https://prod-15.northeurope.logic.azure.com:443/workflows/e631a292e08f48858f493acf4ef3a270/triggers/When_a_HTTP_request_is_received/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2FWhen_a_HTTP_request_is_received%2Frun&sv=1.0&sig=SR3BXSwFgJQbu_9-xoijd4dnBci_v0pmTfuoEYy51ow",
+										"body": {
+											"messageSubject": "Please run PIPE_INT609_DAT654_SalesOpenOrders_Master manually",
+											"messageBody": "The last run time of PIPE_INT609_DAT654_SalesOpenOrders_Master was more than 4 hours ago",
+											"receiver": "@{pipeline().parameters.alert_receiver}"
+										}
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Run ETL Job",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT614_DAT653_Sales_Orders_Inventory",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"alert_receiver": {
+						"type": "string",
+						"defaultValue": "raluca.stroie@fiskars.com"
+					}
+				},
+				"folder": {
+					"name": "INT614/DAT653"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT663_Sellforte_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "ProductMap",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_ProductMap",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Ecomm",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_Ecomm",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"MonthOffset": {
+									"value": "@pipeline().parameters.Ecomm_MonthOffset",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "NetSales",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT663_Sellforte_NetSales",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"MonthOffset": {
+									"value": "@pipeline().parameters.NetSales_MonthOffSet",
+									"type": "Expression"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"Ecomm_MonthOffset": {
+						"type": "int",
+						"defaultValue": -1
+					},
+					"NetSales_MonthOffSet": {
+						"type": "int",
+						"defaultValue": -1
+					}
+				},
+				"folder": {
+					"name": "INT614"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT618_DAT657_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1427,87 +1630,6 @@
 							],
 							"hours": [
 								3
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_Every2_Hours_Rogaska_to_PowerBI')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Started",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT210_DAT351_Rogaksa_To_Fabric",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 2,
-						"startTime": "2025-06-26T12:13:00",
-						"timeZone": "GMT Standard Time",
-						"schedule": {
-							"minutes": [
-								12
-							],
-							"hours": [
-								5,
-								7,
-								9,
-								11,
-								13,
-								15,
-								17
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_INT109_DAT230_4_TIMES_PER_DAY')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT109_DAT230_ADI_Extractors_MASTER",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2021-04-20T11:06:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								40
-							],
-							"hours": [
-								3,
-								9,
-								15,
-								21
 							]
 						}
 					}
