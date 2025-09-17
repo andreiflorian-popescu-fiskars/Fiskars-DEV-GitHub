@@ -8,7 +8,7 @@
 				"type": "Wait",
 				"dependsOn": [
 					{
-						"activity": "check for TableauRefresh",
+						"activity": "Switch on vENV",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -23,7 +23,14 @@
 				"name": "TableauRefresh - read table",
 				"description": "reads 'TableauRefresh' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nto see if we need to do a Tableau Extract Refresh\n",
 				"type": "Lookup",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Determine if we are refreshing tableau",
+						"dependencyConditions": [
+							"Completed"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.01:00:00",
 					"retry": 0,
@@ -187,6 +194,12 @@
 						"dependencyConditions": [
 							"Succeeded"
 						]
+					},
+					{
+						"activity": "Switch on vENV",
+						"dependencyConditions": [
+							"Failed"
+						]
 					}
 				],
 				"policy": {
@@ -206,6 +219,126 @@
 						"pData3": " "
 					}
 				}
+			},
+			{
+				"name": "read ETL Values table",
+				"description": "reads top row of \n[pos].[DAT622_POS_LoadFile_ETLValues_008b]\n",
+				"type": "Lookup",
+				"dependsOn": [
+					{
+						"activity": "check for TableauRefresh",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.01:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "SELECT top 1\n* from\n[pos].[DAT622_POS_LoadFile_ETLValues_008b]\n\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "pos",
+							"pTheTableName": "DAT622_POS_LoadFile_ETLValues_008b"
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "Set variable vENV",
+				"description": "Grab stored \"Environment\" Value\n\nDEV, TST, PRD",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "read ETL Values table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "vENV",
+					"value": {
+						"value": "@activity('read ETL Values table').output.firstRow.Environment",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "Determine if we are refreshing tableau",
+				"type": "Wait",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"waitTimeInSeconds": 1
+				}
+			},
+			{
+				"name": "Switch on vENV",
+				"type": "Switch",
+				"dependsOn": [
+					{
+						"activity": "Set variable vENV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"on": {
+						"value": "@variables('vENV')",
+						"type": "Expression"
+					},
+					"cases": [
+						{
+							"value": "PRD",
+							"activities": [
+								{
+									"name": "Wait PRD",
+									"description": "we are in PRD",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							]
+						}
+					],
+					"defaultActivities": [
+						{
+							"name": "Fail not PRD",
+							"type": "Fail",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "not in PRD environment",
+								"errorCode": "500"
+							}
+						}
+					]
+				}
 			}
 		],
 		"concurrency": 1,
@@ -213,6 +346,9 @@
 			"vTableauRefresh": {
 				"type": "String",
 				"defaultValue": " "
+			},
+			"vENV": {
+				"type": "String"
 			}
 		},
 		"folder": {
