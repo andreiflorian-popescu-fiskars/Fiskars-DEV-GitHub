@@ -4,22 +4,6 @@
 		"description": "Decision: Tableau refresh kick-offs",
 		"activities": [
 			{
-				"name": "YES Do Refresh Extracts",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "Switch on vENV",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
 				"name": "TableauRefresh - read table",
 				"description": "reads 'TableauRefresh' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nto see if we need to do a Tableau Extract Refresh\n",
 				"type": "Lookup",
@@ -88,7 +72,7 @@
 				"type": "IfCondition",
 				"dependsOn": [
 					{
-						"activity": "Set variable vTableauRefresh",
+						"activity": "Wait1",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -97,7 +81,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"expression": {
-						"value": "@equals(variables('vTableauRefresh'),'Yes')\n\n",
+						"value": "@and(equals(variables('vTableauRefresh'),'Yes'),equals(variables('vENV'),'PRD'))",
 						"type": "Expression"
 					},
 					"ifFalseActivities": [
@@ -112,9 +96,9 @@
 							}
 						},
 						{
-							"name": "Fail1",
-							"description": "do not refresh extracts",
-							"type": "Fail",
+							"name": "email-- Not refreshing Tableau",
+							"description": "NOT refreshing Tableau",
+							"type": "ExecutePipeline",
 							"dependsOn": [
 								{
 									"activity": "do not refresh Tableau",
@@ -123,10 +107,22 @@
 									]
 								}
 							],
+							"policy": {
+								"secureInput": false
+							},
 							"userProperties": [],
 							"typeProperties": {
-								"message": "do not refresh extracts",
-								"errorCode": "500"
+								"pipeline": {
+									"referenceName": "PIPE_INT604_SendPOS_Email_008b",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true,
+								"parameters": {
+									"pFunction": "Information",
+									"pData1": "Not refreshing Tableau extracts now.",
+									"pData2": " ",
+									"pData3": " "
+								}
 							}
 						}
 					],
@@ -140,78 +136,41 @@
 							"typeProperties": {
 								"waitTimeInSeconds": 1
 							}
+						},
+						{
+							"name": "Tableau 008b refresh extracts",
+							"description": "kick off Tableau POS 008b extract refreshes.\n",
+							"type": "ExecutePipeline",
+							"dependsOn": [
+								{
+									"activity": "extract refreshes",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PIPE_INT604_DAT622_POS_RefreshTableauExtracts_008b",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true
+							}
 						}
 					]
 				}
 			},
 			{
-				"name": "NO do not refresh extracts",
+				"name": "Determine if we are refreshing tableau",
 				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "check for TableauRefresh",
-						"dependencyConditions": [
-							"Failed"
-						]
-					}
-				],
+				"dependsOn": [],
 				"userProperties": [],
 				"typeProperties": {
 					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "Tableau 008b refresh extracts",
-				"description": "kick off Tableau POS 008b extract refreshes.\nDepending upon what environment this is running in (DEV, TST, PRD), a different set of Tableau Extracts are targeted.",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "YES Do Refresh Extracts",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_DAT622_POS_RefreshTableauExtracts_008b",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "email-- No Tableau now",
-				"description": "NOT refreshing Tableau on purpose",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "NO do not refresh extracts",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_SendPOS_Email_008b",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"pFunction": "Information",
-						"pData1": "Not refreshing Tableau extracts now.",
-						"pData2": " ",
-						"pData3": " "
-					}
 				}
 			},
 			{
@@ -220,9 +179,9 @@
 				"type": "Lookup",
 				"dependsOn": [
 					{
-						"activity": "check for TableauRefresh",
+						"activity": "Determine if we are refreshing tableau",
 						"dependencyConditions": [
-							"Succeeded"
+							"Completed"
 						]
 					}
 				],
@@ -278,118 +237,19 @@
 				}
 			},
 			{
-				"name": "Determine if we are refreshing tableau",
+				"name": "Wait1",
 				"type": "Wait",
-				"dependsOn": [],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "Switch on vENV",
-				"type": "Switch",
 				"dependsOn": [
 					{
 						"activity": "Set variable vENV",
 						"dependencyConditions": [
 							"Succeeded"
 						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"on": {
-						"value": "@variables('vENV')",
-						"type": "Expression"
 					},
-					"cases": [
-						{
-							"value": "PRD",
-							"activities": [
-								{
-									"name": "Wait PRD",
-									"description": "we are in PRD",
-									"type": "Wait",
-									"dependsOn": [],
-									"userProperties": [],
-									"typeProperties": {
-										"waitTimeInSeconds": 1
-									}
-								}
-							]
-						}
-					],
-					"defaultActivities": [
-						{
-							"name": "Fail not PRD",
-							"type": "Fail",
-							"dependsOn": [],
-							"userProperties": [],
-							"typeProperties": {
-								"message": "not in PRD environment",
-								"errorCode": "500"
-							}
-						}
-					]
-				}
-			},
-			{
-				"name": "email-- No Tableau",
-				"description": "NOT refreshing Tableau: not PRD",
-				"type": "ExecutePipeline",
-				"dependsOn": [
 					{
-						"activity": "Switch on vENV",
+						"activity": "Set variable vTableauRefresh",
 						"dependencyConditions": [
-							"Failed"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_SendPOS_Email_008b",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"pFunction": "Information",
-						"pData1": "Not refreshing Tableau extracts. Not in PRD.",
-						"pData2": " ",
-						"pData3": " "
-					}
-				}
-			},
-			{
-				"name": "To counter the NO failure",
-				"description": "Prevents the NO fail from being sent back",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "read ETL Values table",
-						"dependencyConditions": [
-							"Skipped"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "To counter the not PRD Fail",
-				"description": "Prevents the Not PRD Error from being sent back",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "YES Do Refresh Extracts",
-						"dependencyConditions": [
-							"Skipped"
+							"Succeeded"
 						]
 					}
 				],
