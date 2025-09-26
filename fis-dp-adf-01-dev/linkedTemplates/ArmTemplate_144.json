@@ -13,6 +13,300 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_GJ_ItemWarehouse')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SrcToStg",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT  distinct\n       InventoryItemID\t\t\t\t\t\t\t\t= UPPER(IT.ITEMID)\n      , InventoryCompany\t\t\t\t\t\t\t= LOWER(CAST(IT.[DATAAREAID]     AS NVARCHAR(10)))\n\t  , InventoryWarehouseID\t\t\t\t\t\t= LOWER(CAST(IL.INVENTLOCATIONID AS NVARCHAR(20)))\n\t  , InventoryOrigin\t\t\t\t\t\t\t\t= CAST('AX2012HQ'    AS NVARCHAR(10))\nFROM dbo.INVENTTRANS AS IT\n\n\nLEFT JOIN dbo.INVENTTRANSORIGIN AS ITO \n\tON\t\tIT.INVENTTRANSORIGIN = ITO.RECID           \n\tAND IT.DATAAREAID = ITO.DATAAREAID\n\t\nLEFT JOIN dbo.INVENTDIM AS ID\t\t   \n\tON\t\tIT.INVENTDIMID = ID.INVENTDIMID      \n\tAND IT.DATAAREAID = ID.DATAAREAID  \n\n\nLEFT JOIN dbo.INVENTLOCATION IL\t   \n\tON\t\tID.INVENTLOCATIONID  = IL.INVENTLOCATIONID \n\t\tAND ID.DATAAREAID = IL.DATAAREAID\n\t\t\n\nWHERE \nIT.RECID NOT IN (\n\t\tSELECT IT_inner.RECID \n\t\tFROM dbo.INVENTTRANS IT_inner\n\t\tINNER JOIN dbo.INVENTTRANSORIGIN ITO \n\t\tON  ITO.RECID = IT_inner.INVENTTRANSORIGIN \n\t\tAND ITO.REFERENCECATEGORY = '201' \n\t\tAND IT_inner.STATUSISSUE = '4') --Exclude non-external reservations\nAND it.VoucherPhysical not in ('D-000001','AU100000001','AU100000002','AU100000003','AU100000004')\n\nAND NOT (\n    -- General rule\n    (\n        (IT.DataareaID = 'GJDx' AND CONVERT(date, IT.CREATEDDATETIME, 112) = '2021-08-31' AND CONVERT(date, IT.DATEPHYSICAL, 112) < DATEADD(DAY, 5, '2021-08-31'))\n        OR\n        (IT.DataareaID = 'GJSx' AND CONVERT(date, IT.CREATEDDATETIME, 112) = '2021-08-30' AND CONVERT(date, IT.DATEPHYSICAL, 112) < DATEADD(DAY, 5, '2021-08-30'))\n        OR\n        (IT.DataareaID = 'GJUX' AND CONVERT(date, IT.CREATEDDATETIME, 112) = '2021-08-31' AND CONVERT(date, IT.DATEPHYSICAL, 112) < DATEADD(DAY, 5, '2021-08-31'))\n    )\n    OR\n    -- Taiwan-specific rule\n    (\n        IT.DataareaID = 'GJTW' AND CONVERT(date, IT.DATEPHYSICAL, 112) = '2023-06-30'\n    )\n    OR\n    -- Australia-specific rule\n    (\n        IT.DataareaID = 'GJAU' AND CONVERT(date, IT.DATEPHYSICAL, 112) = DATEADD(DAY, 1, '2023-02-28')\n    )\n)\n\n\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT314_ItemWarehouse",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_INVENTTRANS",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_ItemWarehouse",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "stg to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SrcToStg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_DAT314_ItemWarehouse_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/BPM/Dimensions"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_GJ_Masterdata_DataAreaID')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "masterdata_DataAreaID",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT314_masterdata_dataareaid]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_Masterdata_DataAreaID",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_Masterdata_DataAreaId",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "backup STG and copy to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "masterdata_DataAreaID",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT314_masterdata_dataareaid_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/BPM/Dimensions"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_GJ_RoyaltyMapping')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "GJ_RoyaltyMapping",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT314_GJ_RoyaltyMapping",
+								"allowCopyCommand": true,
+								"copyCommandSettings": {},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT14_GJ_Royalty",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_GJ_RoyaltyMapping",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "GJ_RoyaltyMapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT314_GJ_RoyaltyMapping_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/BPM/BaseSalesStdCostRoyalty"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT199_DAT314_PRDCurrencyExchange2019Onwards')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -2498,295 +2792,6 @@
 				},
 				"folder": {
 					"name": "INT200/BPM/Dimensions"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_DimCustomer')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "AX3_DimCustomer",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "OracleSource",
-								"oracleReaderQuery": "/*---------- DimCustomer ----------*/\n\nSELECT \n    NVL(CAST(RTRIM(LTRIM(REPLACE(CT.ACCOUNTNUM, CHR(2), 'None'))) AS NVARCHAR2(100)), N'None') AS CustomerNumber,\n    N'NOT CHAIN MEMBER' AS CustomerAccount,\n    NVL(CAST(REPLACE(CT.DATAAREAID, CHR(2), 'None') AS NVARCHAR2(100)), N'None') AS CustomerCompany,\n    NVL(CAST(REPLACE(CT.PAYMTERMID, CHR(2), 'None') AS NVARCHAR2(100)), N'None') AS CustomerPaymentTermsID,\n    NVL(CAST(REPLACE(PT.DESCRIPTION, CHR(2), 'None') AS NVARCHAR2(100)), N'None') AS CustomerPaymentTermsName,\n    NVL(CAST(REPLACE(CT.CUSTGROUP, CHR(2), 'None') AS NVARCHAR2(100)), N'None') AS CustomerGroupID,\n    NVL(CAST(REPLACE(CG.NAME, CHR(2), 'None') AS NVARCHAR2(100)), N'None') AS CustomerGroupName,\n    N'100' AS CustomerChainID,\n    N'NOT CHAIN MEMBER' AS CustomerChainName,\n    NVL(CAST(REPLACE(CPS.DESCRIPTION, CHR(2), 'None') AS NVARCHAR2(100)), N'None') AS CustomerTypeName,\n    CASE \n        WHEN NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None') = N'10' THEN N'Active'\n        WHEN NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None') = N'11' THEN N'Instalment'\n        WHEN NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None') = N'12' THEN N'Collection - Intrum Justica'\n        WHEN NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None') = N'13' THEN N'Collection - Atradius Collection'\n        WHEN NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None') = N'20' THEN N'Bankruptcy filings'\n        WHEN NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None') = N'30' THEN N'INV. account'\n        WHEN NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None') = N'90' THEN N'Closed'\n        ELSE NVL(CAST(CT.GJCREDITSTATUSID AS NVARCHAR2(100)), N'None')\n    END AS CustomerStatusCode,\n    CASE \n        WHEN NVL(CAST(CT.BLOCKED AS NVARCHAR2(50)), N'None') = N'0' THEN N'No'\n        WHEN NVL(CAST(CT.BLOCKED AS NVARCHAR2(50)), N'None') = N'1' THEN N'Invoice'\n        WHEN NVL(CAST(CT.BLOCKED AS NVARCHAR2(50)), N'None') = N'2' THEN N'All'\n        WHEN NVL(CAST(CT.BLOCKED AS NVARCHAR2(50)), N'None') = N'3' THEN N'Payment'\n        WHEN NVL(CAST(CT.BLOCKED AS NVARCHAR2(50)), N'None') = N'4' THEN N'Requisition'\n        WHEN NVL(CAST(CT.BLOCKED AS NVARCHAR2(50)), N'None') = N'5' THEN N'Never'\n        ELSE NVL(CAST(CT.BLOCKED AS NVARCHAR2(50)), N'None')\n    END AS CustomerBlocked,\n    NVL(CAST(REPLACE(CT.NAME, CHR(2), 'None') AS NVARCHAR2(100)), N'None') AS CustomerName,\n    NVL(CAST(RTRIM(LTRIM(CT.ACCOUNTNUM)) AS NVARCHAR2(100)), N'None') || N' - ' || NVL(CAST(CT.NAME AS NVARCHAR2(100)), N'None') AS Customer,\n    NVL(CAST(REPLACE(UPPER(CT.STREET), CHR(2), 'None') AS NVARCHAR2(50)), N'None') AS CustomerCity,\n    NVL(CAST(REPLACE(UPPER(CT.CITY), CHR(2), 'None') AS NVARCHAR2(20)), N'None') AS CustomerZipCode,\n    CASE \n        WHEN NVL(CAST(RTRIM(LTRIM(CT.ZIPCODE)) AS NVARCHAR2(100)), N'None') = N'1' THEN N'None'\n        ELSE NVL(CAST(RTRIM(LTRIM(REPLACE(CT.ZIPCODE, CHR(2), 'None'))) AS NVARCHAR2(100)), N'None')\n    END AS CustomerStreet,\n    NVL(CAST(REPLACE(UPPER(CT.COUNTRY), CHR(2), 'None') AS NVARCHAR2(20)), N'None') AS CustomerCountry,\n    NVL(CAST(REPLACE(UPPER(CT.COUNTY), CHR(2), 'None') AS NVARCHAR2(20)), N'None') AS CustomerRegion,\n    N'AX3HQ' AS CustomerOrigin,\n    N'None' AS CustomerSalesResponsible, -- Only relevant for AX2012\n    N'None' AS CustomerSegment, -- Only relevant for AX2012\n    N'None' AS CustomerSubSegment -- Only relevant for AX2012\n\nFROM BMSSA.CUSTTABLE CT\nLEFT JOIN BMSSA.CUSTPARTNERSHIP CPS ON CPS.PARTNERSHIPID = CT.PARTNERSHIPID\nLEFT JOIN BMSSA.CUSTGROUP CG ON CG.DATAAREAID = CT.DATAAREAID AND CG.CUSTGROUP = CT.CUSTGROUP\nLEFT JOIN BMSSA.PAYMTERM PT ON CT.PAYMTERMID = PT.PAYMTERMID AND CT.DATAAREAID = PT.DATAAREAID\n\nWHERE RTRIM(LTRIM(CT.DATAAREAID)) NOT IN (N'mbi', N'gsb', N'gnt', N'gmt', N'gho', N'gct', N'GTW');\n\n",
-								"partitionOption": "None",
-								"queryTimeout": "02:00:00"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_gj].[DAT315_DimCustomer]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT315_DimCustomer",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT315_AX3_DimCustomer",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "STG to RAW AX3 Dim Customer",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "AX3_DimCustomer",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_DimCustomer_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT200/BPM/Dimensions"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_Masterdata_LegacyDepartmentMapping')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "masterdata_LegacyDepartmentMapping",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_gj].[DAT315_Masterdata_LegacyDepartmentMapping]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT315_Masterdata_LegacyDepartmentMapping",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT315_Masterdata_LegacyDepartmentMapping",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "backup STG and copy to RAW",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "masterdata_LegacyDepartmentMapping",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_Masterdata_LegacyDepartmentMapping_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT200/BPM/Dimensions"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/INT200_DAT316_GJ_AX3_FDMEE_JanuarytoDL')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "AX3 backup Jan to DL",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"additionalColumns": [
-									{
-										"name": "SrcFilename",
-										"value": "$$FILENAME"
-									}
-								],
-								"storeSettings": {
-									"type": "FileServerReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings"
-								}
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedcopytempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT316_FDMEE_AX3_Mapping",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT316_FDMEE_AX3_toDL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT200"
 				},
 				"annotations": []
 			},
