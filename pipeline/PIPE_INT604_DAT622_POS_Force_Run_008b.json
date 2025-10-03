@@ -1,55 +1,14 @@
 {
-	"name": "PIPE_INT604_DAT622_POS_Force_Run_008b",
+	"name": "PIPE_INT604_DAT622_POS_Gen_RelTime_008b",
 	"properties": {
-		"description": "does not do any checking of timestamps -- it just runs it.",
+		"description": "Generates Relative Time fact",
 		"activities": [
 			{
-				"name": "POSDW_Copy_Trigger_Flag",
-				"description": "Copies most recent record from [forAzure].[POS_Trigger_Flag] table on [madCogSQL02].[POSDW]\n ",
-				"type": "ExecutePipeline",
-				"dependsOn": [],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_DAT622_POSDW_Copy_Trigger_Flag",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "POS_ETL_PROCESS_FORCE_008b",
-				"type": "ExecutePipeline",
-				"dependsOn": [
-					{
-						"activity": "Handle DateTimes",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_DAT622_POS_ETL_PROCESS_FORCE_008b",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true
-				}
-			},
-			{
-				"name": "Handle DateTimes",
+				"name": "usp_StartAudit",
 				"type": "SqlServerStoredProcedure",
-				"dependsOn": [
-					{
-						"activity": "POSDW_Copy_Trigger_Flag",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
-					"timeout": "0.01:00:00",
+					"timeout": "0.00:10:00",
 					"retry": 0,
 					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
@@ -57,13 +16,108 @@
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"storedProcedureName": "[pos].[usp_DAT622_POS_Trigger_Logic_007]",
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
 					"storedProcedureParameters": {
-						"Result": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "Datetime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunID",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
 							"value": null,
 							"type": "String"
 						}
 					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Populate Rel Time Fact 008b",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobname": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunID",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Populate Rel Time Fact 008b",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.02:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[pos].[usp_DAT622_RelativeTime_Sums_008b]"
 				},
 				"linkedServiceName": {
 					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
@@ -73,7 +127,7 @@
 		],
 		"concurrency": 1,
 		"folder": {
-			"name": "INT604/Master Pipelines"
+			"name": "INT604/DAT622"
 		},
 		"annotations": []
 	}
