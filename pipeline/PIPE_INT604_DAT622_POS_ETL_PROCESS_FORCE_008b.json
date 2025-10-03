@@ -1,15 +1,115 @@
 {
 	"name": "PIPE_INT604_DAT622_POS_ETL_PROCESS_FORCE_008b",
 	"properties": {
-		"description": "loads [stg_pos].[DAT622_POS_Report_Control] and uses it. The non-force process pipe does not.\n\nLoads Dim tables from Madison servers.\nLoads fact recs from Madison server.\nDoes processing.",
+		"description": "process force loads [stg_pos].[DAT622_POS_Report_Control] and uses it. The non-force process pipe does not.",
 		"activities": [
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "Datetime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunID",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "POS_ETL_SetDoneDateTime_008",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobname": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunID",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
 			{
 				"name": "POS_ETL_Facts_008b",
 				"description": "Brings in delta fact data. Also deletes appropriate fact recs that are no longer in source.",
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Wait003",
+						"activity": "ETLWork_Load_for_POS",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "ETLWork_Report_Control_008b",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -32,7 +132,7 @@
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Wait002",
+						"activity": "Wait1",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -55,7 +155,7 @@
 				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Load POS Report Control",
+						"activity": "POSDW_Load_Dims_008",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -167,6 +267,29 @@
 				}
 			},
 			{
+				"name": "ETLWork_Report_Control_008b",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "trunc Report control table",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PIPE_INT604_DAT622_ETLWork_Report_Control_008b",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true
+				}
+			},
+			{
 				"name": "POS_ETL_AltFact_008b",
 				"type": "ExecutePipeline",
 				"dependsOn": [
@@ -236,12 +359,45 @@
 				}
 			},
 			{
+				"name": "trunc Report control table",
+				"description": "truncates [stg_pos].[DAT622_POS_Report_Control] table.\nExists here to match the non-Force pipeline. The table gets truncated, anyway, in the activity that loads the table from madison server.",
+				"type": "Script",
+				"dependsOn": [
+					{
+						"activity": "Wait1",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.0:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": "truncate table [stg_pos].[DAT622_POS_Report_Control]"
+						}
+					]
+				}
+			},
+			{
 				"name": "trunc Tableau fact table- stores",
 				"description": "truncates \n[pos].[DAT622_POS_Fact_Alt_008bv]\n",
 				"type": "Script",
 				"dependsOn": [
 					{
-						"activity": "Wait001",
+						"activity": "usp_StartAudit",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -270,7 +426,7 @@
 				}
 			},
 			{
-				"name": "Wait002",
+				"name": "Wait1",
 				"type": "Wait",
 				"dependsOn": [
 					{
@@ -303,7 +459,7 @@
 				"type": "Script",
 				"dependsOn": [
 					{
-						"activity": "Wait001",
+						"activity": "usp_StartAudit",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -337,7 +493,7 @@
 				"type": "Script",
 				"dependsOn": [
 					{
-						"activity": "Wait001",
+						"activity": "usp_StartAudit",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -360,102 +516,6 @@
 						{
 							"type": "Query",
 							"text": "truncate table [pos].[DAT622_POS_Fact_Archive_008bv]\n\n"
-						}
-					],
-					"scriptBlockExecutionTimeout": "02:00:00"
-				}
-			},
-			{
-				"name": "Wait001",
-				"type": "Wait",
-				"dependsOn": [],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "email-- Info Facts",
-				"type": "ExecutePipeline",
-				"state": "Inactive",
-				"onInactiveMarkAs": "Succeeded",
-				"dependsOn": [
-					{
-						"activity": "POS_ETL_Facts_008b",
-						"dependencyConditions": [
-							"Completed"
-						]
-					}
-				],
-				"policy": {
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"pipeline": {
-						"referenceName": "PIPE_INT604_SendPOS_Email_008b",
-						"type": "PipelineReference"
-					},
-					"waitOnCompletion": true,
-					"parameters": {
-						"pFunction": "Information",
-						"pData1": "Email pipe run from: PIPE_INT604_DAT622_POS_ETL_PROCESS_FORCE_008b",
-						"pData2": "After executing pipeline PIPE_INT604_DAT622_POS_ETL_Facts_008b",
-						"pData3": " "
-					}
-				}
-			},
-			{
-				"name": "Wait003",
-				"type": "Wait",
-				"dependsOn": [
-					{
-						"activity": "ETLWork_Load_for_POS",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					},
-					{
-						"activity": "POSDW_Load_Dims_008",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"waitTimeInSeconds": 1
-				}
-			},
-			{
-				"name": "Load POS Report Control",
-				"description": "Populates table [stg_pos].[DAT622_POS_Report_Control]  from  [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b] table",
-				"type": "Script",
-				"dependsOn": [
-					{
-						"activity": "Wait002",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-					"type": "LinkedServiceReference"
-				},
-				"typeProperties": {
-					"scripts": [
-						{
-							"type": "NonQuery",
-							"text": "truncate table [stg_pos].[DAT622_POS_Report_Control];\n\ninsert into [stg_pos].[DAT622_POS_Report_Control]\nSELECT \ncast([Str01] as int) as [ID]\n,cast([Str02] as int) as [isActive]\n,[Str03] as [Action]\n,[Str04] as [Text1]\n,[Str05] as [Text2]\n,[Str06] as [Text3]\n,[Str07] as [Text4]\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nwhere\n[reference] in ('FactCutoff','SalesSubset')\n\n"
 						}
 					],
 					"scriptBlockExecutionTimeout": "02:00:00"
