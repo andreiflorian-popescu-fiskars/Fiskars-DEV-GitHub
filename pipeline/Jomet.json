@@ -20,6 +20,7 @@
 						"storeSettings": {
 							"type": "FtpReadSettings",
 							"recursive": true,
+							"wildcardFileName": "*",
 							"enablePartitionDiscovery": false,
 							"useBinaryTransfer": true,
 							"disableChunking": false
@@ -32,7 +33,7 @@
 						"type": "DelimitedTextSink",
 						"storeSettings": {
 							"type": "LakehouseWriteSettings",
-							"copyBehavior": "MergeFiles"
+							"copyBehavior": "FlattenHierarchy"
 						},
 						"formatSettings": {
 							"type": "DelimitedTextWriteSettings",
@@ -64,11 +65,11 @@
 				]
 			},
 			{
-				"name": "Delete1",
+				"name": "Delete from outbound",
 				"type": "Delete",
 				"dependsOn": [
 					{
-						"activity": "Web1",
+						"activity": "Until Pipeline Runs",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -99,7 +100,7 @@
 				}
 			},
 			{
-				"name": "Web1",
+				"name": "Get access token",
 				"type": "WebActivity",
 				"dependsOn": [
 					{
@@ -119,15 +120,143 @@
 				"userProperties": [],
 				"typeProperties": {
 					"method": "POST",
-					"url": "https://api.fabric.microsoft.com/v1/workspaces/{WORKSPACE_ID}/items/{PIPELINE_ID}/jobs/instances?jobType=Pipeline",
-					"body": "ontent-Type: application/json",
-					"authentication": {
-						"resource": "https://api.fabric.microsoft.com",
-						"type": "UserAssignedManagedIdentity"
+					"headers": {
+						"Content-Type": "application/x-www-form-urlencoded"
+					},
+					"url": {
+						"value": "@concat('https://login.microsoftonline.com/',pipeline().parameters.Tenant_Id,'/oauth2/v2.0/token')",
+						"type": "Expression"
+					},
+					"body": {
+						"value": "@concat('grant_type=client_credentials&client_id=',pipeline().parameters.Fabric_SP_AppId,'&client_secret=BFz8Q~EBXxWUsbNLAYL0JMu8pKvPuk1mJEstwb1u&scope=https%3A%2F%2Fanalysis.windows.net%2Fpowerbi%2Fapi%2F.default')",
+						"type": "Expression"
 					}
+				}
+			},
+			{
+				"name": "Fabric Pipeline Run",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Get access token",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json",
+						"Authorization": {
+							"value": "@concat('Bearer ',activity('Get access token').output.access_token)",
+							"type": "Expression"
+						}
+					},
+					"url": {
+						"value": "@concat('https://api.fabric.microsoft.com/v1/workspaces/',pipeline().parameters.Fabric_Workspace_Id,'/items/',pipeline().parameters.Fabric_Pipeline_Id,'/jobs/instances?jobType=Pipeline')",
+						"type": "Expression"
+					},
+					"body": {
+						"param1": "value1"
+					}
+				}
+			},
+			{
+				"name": "Until Pipeline Runs",
+				"type": "Until",
+				"dependsOn": [
+					{
+						"activity": "Fabric Pipeline Run",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@not(equals(activity('Fabric Pipeline Run').output.status, 'Running'))",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Wait Pipeline Run",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 45
+							}
+						},
+						{
+							"name": "If Status equal failed",
+							"type": "IfCondition",
+							"dependsOn": [
+								{
+									"activity": "Wait Pipeline Run",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"expression": {
+									"value": "@equals(activity('Fabric Pipeline Run').output.status, 'Failed')",
+									"type": "Expression"
+								},
+								"ifTrueActivities": [
+									{
+										"name": "Fail Message_copy1",
+										"type": "Fail",
+										"dependsOn": [],
+										"userProperties": [],
+										"typeProperties": {
+											"message": {
+												"value": "@activity('Fabric Pipeline Run').output.failureReason.message",
+												"type": "Expression"
+											},
+											"errorCode": {
+												"value": "@activity('Fabric Pipeline Run').output.failureReason.errorCode",
+												"type": "Expression"
+											}
+										}
+									}
+								]
+							}
+						}
+					],
+					"timeout": "0.12:00:00"
 				}
 			}
 		],
+		"parameters": {
+			"Fabric_Workspace_Id": {
+				"type": "string",
+				"defaultValue": "ff9b08de-3a7c-49a7-82bf-405ce5d46afc"
+			},
+			"Fabric_Pipeline_Id": {
+				"type": "string",
+				"defaultValue": "e87e9bde-5a7f-428c-9099-72b790398582"
+			},
+			"Tenant_Id": {
+				"type": "string",
+				"defaultValue": "54cc0dd4-1f08-454f-8055-66227c421fb6"
+			},
+			"Fabric_SP_AppId": {
+				"type": "string",
+				"defaultValue": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+			}
+		},
 		"annotations": []
 	}
 }
