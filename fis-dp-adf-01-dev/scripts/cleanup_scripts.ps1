@@ -181,7 +181,7 @@ if ($predeployment -eq $true) {
 }
 else {
     #Deleted resources
-    #pipelines
+    
     Write-Host "Getting pipelines"
 #Updated 20251021 - use reference ADF instead of ArmTemplate for listing Deleted Resources. Original code kept but commented
 #Additions 20251021 hard coded values for Reference ADF (DEV)
@@ -189,38 +189,71 @@ else {
 $RefResourceGroupName = "FIS-DP-DEV-RG"
 $RefDataFactoryName = "fis-dp-adf-01-dev"
 
+#pipelines
 $pipelinesADF = Get-SortedPipelines -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName 
 $pipelinesRefADF = Get-SortedPipelines -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
 $deletedpipelines = $pipelinesADF | Where-Object { $pipelinesRefADF.Name -notcontains $_.Name }
 
+    #Original Code
     #$pipelinesADF = Get-SortedPipelines -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
     #$pipelinesTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/pipelines" }
     #$pipelinesNames = $pipelinesTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40)}
     #$deletedpipelines = $pipelinesADF | Where-Object { $pipelinesNames -notcontains $_.Name }
+
+#dataflows
+$dataflowsADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+$dataflowsRefADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
+$deleteddataflow = $dataflowsADF | Where-Object { $dataflowsRefADF -notcontains $_.Name }
+
+
+    #Original code    
+    #$dataflowsADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+    #$dataflowsTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/dataflows" }
+    #$dataflowsNames = $dataflowsTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40) }
+    #$deleteddataflow = $dataflowsADF | Where-Object { $dataflowsNames -notcontains $_.Name }
     
-    #dataflows
-    $dataflowsADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
-    $dataflowsTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/dataflows" }
-    $dataflowsNames = $dataflowsTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40) }
-    $deleteddataflow = $dataflowsADF | Where-Object { $dataflowsNames -notcontains $_.Name }
-    #datasets
+
+#datasets
     Write-Host "Getting datasets"
-    $datasetsADF = Get-AzDataFactoryV2Dataset -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
-    $datasetsTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/datasets" }
-    $datasetsNames = $datasetsTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40) }
-    $deleteddataset = $datasetsADF | Where-Object { $datasetsNames -notcontains $_.Name }
+
+$datasetsADF = Get-AzDataFactoryV2Dataset -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+$datasetsRefADF = Get-AzDataFactoryV2Dataset -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
+$deleteddataset = $datasetsADF | Where-Object { $datasetsRefADF -notcontains $_.Name }
+
+    #Original code
+    #$datasetsADF = Get-AzDataFactoryV2Dataset -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+    #$datasetsTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/datasets" }
+    #$datasetsNames = $datasetsTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40) }
+    #$deleteddataset = $datasetsADF | Where-Object { $datasetsNames -notcontains $_.Name }
+    
+    
     #linkedservices
+
     Write-Host "Getting linked services"
-    $linkedservicesADF = Get-SortedLinkedServices -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
-    $linkedservicesTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/linkedservices" }
-    $linkedservicesNames = $linkedservicesTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40)}
-    $deletedlinkedservices = $linkedservicesADF | Where-Object { $linkedservicesNames -notcontains $_.Name }
+
+$linkedservicesADF = Get-SortedLinkedServices -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+$linkedservicesRefADF = Get-SortedLinkedServices -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
+$deletedlinkedservices = $linkedservicesADF | Where-Object { $linkedservicesRefADF -notcontains $_.Name }
+
+    #Original code
+    #$linkedservicesADF = Get-SortedLinkedServices -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+    #$linkedservicesTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/linkedservices" }
+    #$linkedservicesNames = $linkedservicesTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40)}
+    #$deletedlinkedservices = $linkedservicesADF | Where-Object { $linkedservicesNames -notcontains $_.Name }
+    
     #Integrationruntimes
+
     Write-Host "Getting integration runtimes"
-    $integrationruntimesADF = Get-AzDataFactoryV2IntegrationRuntime -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
-    $integrationruntimesTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/integrationruntimes" }
-    $integrationruntimesNames = $integrationruntimesTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40)}
-    $deletedintegrationruntimes = $integrationruntimesADF | Where-Object { $integrationruntimesNames -notcontains $_.Name }
+
+$integrationruntimesADF = Get-AzDataFactoryV2IntegrationRuntime -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+$integrationruntimesRefADF = Get-AzDataFactoryV2IntegrationRuntime -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
+$deletedintegrationruntimes = $integrationruntimesADF | Where-Object { $integrationruntimesRefADF -notcontains $_.Name }
+
+    #Original Code
+    #$integrationruntimesADF = Get-AzDataFactoryV2IntegrationRuntime -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+    #$integrationruntimesTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/integrationruntimes" }
+    #$integrationruntimesNames = $integrationruntimesTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40)}
+    #$deletedintegrationruntimes = $integrationruntimesADF | Where-Object { $integrationruntimesNames -notcontains $_.Name }
 
     #Delete resources
     Write-Host "Deleting triggers"
