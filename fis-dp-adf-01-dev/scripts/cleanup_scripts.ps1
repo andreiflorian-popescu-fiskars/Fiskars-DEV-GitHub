@@ -183,10 +183,21 @@ else {
     #Deleted resources
     #pipelines
     Write-Host "Getting pipelines"
-    $pipelinesADF = Get-SortedPipelines -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
-    $pipelinesTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/pipelines" }
-    $pipelinesNames = $pipelinesTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40)}
-    $deletedpipelines = $pipelinesADF | Where-Object { $pipelinesNames -notcontains $_.Name }
+#Updated 20251021 - use reference ADF instead of ArmTemplate for listing Deleted Resources. Original code kept but commented
+#Additions 20251021 hard coded values for Reference ADF (DEV)
+
+$RefResourceGroupName = "FIS-DP-DEV-RG"
+$RefDataFactoryName = "fis-dp-adf-01-dev"
+
+$pipelinesADF = Get-SortedPipelines -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName 
+$pipelinesRefADF = Get-SortedPipelines -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
+$deletedpipelines = $pipelinesADF | Where-Object { $pipelinesRefADF.Name -notcontains $_.Name }
+
+    #$pipelinesADF = Get-SortedPipelines -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+    #$pipelinesTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/pipelines" }
+    #$pipelinesNames = $pipelinesTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40)}
+    #$deletedpipelines = $pipelinesADF | Where-Object { $pipelinesNames -notcontains $_.Name }
+    
     #dataflows
     $dataflowsADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
     $dataflowsTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/dataflows" }
