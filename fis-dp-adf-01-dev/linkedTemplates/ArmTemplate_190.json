@@ -13,6 +13,277 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT175_DAT325_Load')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get Metadata From pos Folder",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_INT175_DAT325_POS_Folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "Filter out subfolders",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "Get Metadata From pos Folder",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get Metadata From pos Folder').output.childItems",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@equals(item().type,'File')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Variable FilesExist1",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Filter out subfolders",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "FilesExist1",
+							"value": {
+								"value": "@if(equals(int(activity('Filter out subfolders').output.FilteredItemsCount), 0), 'no', 'yes')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Switch",
+						"description": "Waits if no files in source folder. Loads any files in source folder\n",
+						"type": "Switch",
+						"state": "Active",
+						"onInactiveMarkAs": "Succeeded",
+						"dependsOn": [
+							{
+								"activity": "Set Variable FilesExist1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"on": {
+								"value": "@variables('FilesExist1')",
+								"type": "Expression"
+							},
+							"cases": [
+								{
+									"value": "yes",
+									"activities": [
+										{
+											"name": "DAT278_Copy File to Archive",
+											"description": "On success, copy file to Archive folder",
+											"type": "Copy",
+											"dependsOn": [
+												{
+													"activity": "Source to Stage to Raw",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "0.01:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"source": {
+													"type": "DelimitedTextSource",
+													"storeSettings": {
+														"type": "AzureBlobFSReadSettings",
+														"recursive": false,
+														"wildcardFileName": "*.csv"
+													},
+													"formatSettings": {
+														"type": "DelimitedTextReadSettings"
+													}
+												},
+												"sink": {
+													"type": "DelimitedTextSink",
+													"storeSettings": {
+														"type": "AzureBlobFSWriteSettings",
+														"copyBehavior": "PreserveHierarchy"
+													},
+													"formatSettings": {
+														"type": "DelimitedTextWriteSettings",
+														"quoteAllText": true,
+														"fileExtension": ".txt"
+													}
+												},
+												"enableStaging": false,
+												"translator": {
+													"type": "TabularTranslator",
+													"typeConversion": true,
+													"typeConversionSettings": {
+														"allowDataTruncation": true,
+														"treatBooleanAsNumber": false
+													}
+												}
+											},
+											"inputs": [
+												{
+													"referenceName": "SRC_INT175_DAT325_EuropeanPOS_to_archive",
+													"type": "DatasetReference",
+													"parameters": {}
+												}
+											],
+											"outputs": [
+												{
+													"referenceName": "DST_INT175_DAT325_EuropeanPOS_backup",
+													"type": "DatasetReference",
+													"parameters": {}
+												}
+											]
+										},
+										{
+											"name": "Source to Stage to Raw",
+											"type": "ExecutePipeline",
+											"dependsOn": [],
+											"policy": {
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"pipeline": {
+													"referenceName": "PIPE_INT175_DAT325_Load_Staging",
+													"type": "PipelineReference"
+												},
+												"waitOnCompletion": true,
+												"parameters": {}
+											}
+										},
+										{
+											"name": "Delete files",
+											"type": "Delete",
+											"dependsOn": [
+												{
+													"activity": "DAT278_Copy File to Archive",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "0.12:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"dataset": {
+													"referenceName": "SRC_INT175_DAT325_EuropeanPOS_to_archive",
+													"type": "DatasetReference",
+													"parameters": {}
+												},
+												"logStorageSettings": {
+													"linkedServiceName": {
+														"referenceName": "LS_ADLS_STAGE_01",
+														"type": "LinkedServiceReference"
+													},
+													"path": "ff8b444f-ce3a-4d7b-9b79-58ff4f0f694b"
+												},
+												"enableLogging": true,
+												"storeSettings": {
+													"type": "AzureBlobFSReadSettings",
+													"recursive": false,
+													"wildcardFileName": "*.csv",
+													"enablePartitionDiscovery": false
+												}
+											}
+										}
+									]
+								}
+							],
+							"defaultActivities": [
+								{
+									"name": "Wait for no files",
+									"description": "Waits one second. This is reached if there are no files in the source folder.",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"FileExists": {
+						"type": "String"
+					},
+					"FilesExist1": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT175/DAT325"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT178_DAT282_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -6234,582 +6505,6 @@
 						"type": "String"
 					},
 					"vProdSP": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT611/DAT178"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT178_ETLWork_Stores_PRE_01')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "loads tables [dbo].[CUSTOMER_STORES], \n[dbo].[CUSTOMER] from Madison server. Populates DimStore\n",
-				"activities": [
-					{
-						"name": "Copy data from Customer_Stores table",
-						"description": "[dbo].[CUSTOMER_STORES]\n",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_pos].[DAT637_POS_Customer_Stores_01]\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "CUSTOMER_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "CUSTOMER_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "CUSTOMER_NO",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "CUSTOMER_NO",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "STORE_STR",
-											"type": "String"
-										},
-										"sink": {
-											"name": "STORE_STR",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT178_ETLWork_POS_Customer_Stores",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT178_ETLWork_POS_Customer_Stores_01",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "before",
-						"type": "Wait",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "Copy data from Customer table",
-						"description": "[dbo].[CUSTOMER]\n",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_pos].[DAT637_POS_Customer_01]\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "CUSTOMER_SID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "CUSTOMER_SID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "CUSTOMER_NO",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "CUSTOMER_NO",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "CUSTOMER_NM",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CUSTOMER_NM",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "STREET_ADDRESS",
-											"type": "String"
-										},
-										"sink": {
-											"name": "STREET_ADDRESS",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CITY",
-											"type": "String"
-										},
-										"sink": {
-											"name": "CITY",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "POSTAL_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "POSTAL_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "REGION_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "REGION_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "COUNTRY_CD",
-											"type": "String"
-										},
-										"sink": {
-											"name": "COUNTRY_CD",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "LEVEL1_CUSTOMER_NO",
-											"type": "Decimal"
-										},
-										"sink": {
-											"name": "LEVEL1_CUSTOMER_NO",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "LEVEL1_CUSTOMER_NM",
-											"type": "String"
-										},
-										"sink": {
-											"name": "LEVEL1_CUSTOMER_NM",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "COMPANY_NO",
-											"type": "String"
-										},
-										"sink": {
-											"name": "COMPANY_NO",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CREATED_DT"
-										},
-										"sink": {
-											"name": "CREATED_DT"
-										}
-									},
-									{
-										"source": {
-											"name": "CHANGED_DT"
-										},
-										"sink": {
-											"name": "CHANGED_DT"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "src_DAT178_ETLWork_Customer_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT178_ETLWork_POS_Customer_01",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "after loads",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "Copy data from Customer_Stores table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Copy data from Customer table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "possibly load in DimStore History",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "Set variable vLoadHist",
-						"description": "Grab LoadHist value",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - LoadHist",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vLoadHist",
-							"value": {
-								"value": "@activity('read dynamic control table - LoadHist').output.firstRow.Str16",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "read dynamic control table - LoadHist",
-						"description": "reads 'LoadHist' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "before",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'LoadHist'\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "possibly load in DimStore History",
-						"description": "loads into table [stg_pos].[DAT637_POS_DimStore_History_01]\nif dynamic control value = 1.\nJust truncates table if value = 0.",
-						"type": "IfCondition",
-						"dependsOn": [
-							{
-								"activity": "Set variable vLoadHist",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@equals( variables('vLoadHist'),'1' )",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "truncate DimStore landing",
-									"description": "truncates table [stg_pos].[DAT637_POS_DimStore_History_01]\n",
-									"type": "Script",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.1:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"linkedServiceName": {
-										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-										"type": "LinkedServiceReference"
-									},
-									"typeProperties": {
-										"scripts": [
-											{
-												"type": "Query",
-												"text": "truncate table [stg_pos].[DAT637_POS_DimStore_History_01]\n"
-											}
-										],
-										"scriptBlockExecutionTimeout": "02:00:00"
-									}
-								}
-							],
-							"ifTrueActivities": [
-								{
-									"name": "POSDW_DimStore",
-									"description": "loads entire [DimStore] table",
-									"type": "ExecutePipeline",
-									"dependsOn": [],
-									"policy": {
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"pipeline": {
-											"referenceName": "PIPE_INT611_DAT177_POSDW_DimStore_01",
-											"type": "PipelineReference"
-										},
-										"waitOnCompletion": true,
-										"parameters": {}
-									}
-								}
-							]
-						}
-					},
-					{
-						"name": "read dynamic control table - Store",
-						"description": "reads 'Store' row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "after loads",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'Store'\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vStoreSP",
-						"description": "Grab Store SP name value",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - Store",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vStoreSP",
-							"value": {
-								"value": "@activity('read dynamic control table - Store').output.firstRow.Str09",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "run the SP that handles Stores",
-						"description": "combines store and customer date from JDE.\nPossibly truncate [DAT637_POS_DimStore_History_01], or truncate it and load it from 02.",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Set variable vStoreSP",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": {
-								"value": "@variables('vStoreSP')",
-								"type": "Expression"
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vLoadHist": {
-						"type": "String"
-					},
-					"vStoreSP": {
 						"type": "String"
 					}
 				},
