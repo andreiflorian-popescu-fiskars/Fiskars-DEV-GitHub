@@ -201,6 +201,10 @@ $deletedpipelines = $pipelinesADF | Where-Object { $pipelinesRefADF.Name -notcon
     #$deletedpipelines = $pipelinesADF | Where-Object { $pipelinesNames -notcontains $_.Name }
 
 #dataflows
+
+$RefResourceGroupName = "FIS-DP-DEV-RG"
+$RefDataFactoryName = "fis-dp-adf-01-dev"
+
 $dataflowsADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
 $dataflowsRefADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
 $deleteddataflow = $dataflowsADF | Where-Object { $dataflowsRefADF -notcontains $_.Name }
@@ -215,6 +219,9 @@ $deleteddataflow = $dataflowsADF | Where-Object { $dataflowsRefADF -notcontains 
 
 #datasets
     Write-Host "Getting datasets"
+
+$RefResourceGroupName = "FIS-DP-DEV-RG"
+$RefDataFactoryName = "fis-dp-adf-01-dev"
 
 $datasetsADF = Get-AzDataFactoryV2Dataset -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
 $datasetsRefADF = Get-AzDataFactoryV2Dataset -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
@@ -231,6 +238,9 @@ $deleteddataset = $datasetsADF | Where-Object { $datasetsRefADF -notcontains $_.
 
     Write-Host "Getting linked services"
 
+$RefResourceGroupName = "FIS-DP-DEV-RG"
+$RefDataFactoryName = "fis-dp-adf-01-dev"
+
 $linkedservicesADF = Get-SortedLinkedServices -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
 $linkedservicesRefADF = Get-SortedLinkedServices -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
 $deletedlinkedservices = $linkedservicesADF | Where-Object { $linkedservicesRefADF -notcontains $_.Name }
@@ -244,6 +254,9 @@ $deletedlinkedservices = $linkedservicesADF | Where-Object { $linkedservicesRefA
     #Integrationruntimes
 
     Write-Host "Getting integration runtimes"
+
+$RefResourceGroupName = "FIS-DP-DEV-RG"
+$RefDataFactoryName = "fis-dp-adf-01-dev"
 
 $integrationruntimesADF = Get-AzDataFactoryV2IntegrationRuntime -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
 $integrationruntimesRefADF = Get-AzDataFactoryV2IntegrationRuntime -DataFactoryName $RefDataFactoryName -ResourceGroupName $RefResourceGroupName
