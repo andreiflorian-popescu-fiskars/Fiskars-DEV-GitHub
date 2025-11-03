@@ -1,0 +1,190 @@
+{
+	"name": "PIPE_INT199_DAT330_GJ_Inventory_Movements",
+	"properties": {
+		"activities": [
+			{
+				"name": "Get Inventory Movements",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "usp_StartAudit",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlServerSource",
+						"sqlReaderQuery": "SELECT INVENTTRANS.ITEMID as ITEMID\n, INVENTTRANS.QTY as QTY\n, INVENTTRANS.INVENTDIMID as INVENTDIMID \n, INVENTTRANS.DATAAREAID as DATAAREAID\n, INVENTDIM.INVENTLOCATIONID as INVENTLOCATIONID\n, INVENTITEMGROUPITEM.ITEMGROUPID as ITEMGROUPID\n, INVENTDIM.INVENTSITEID as  INVENTSITEID\n, INVENTDIM.WMSLOCATIONID as WMSLOCATIONID\n, ECORESPRODUCT.LIFECYCLEID as LIFECYCLEID\n, ECORESPRODUCT.SELECTIONAX3 as SELECTIONAX3\n, ECORESPRODUCT.CATEGORYAX3 as CATEGORYAX3\n, ECORESPRODUCT.CONCEPT as CONCEPT\n, ECORESPRODUCT.DESIGNER as DESIGNER\n, ECORESPRODUCT.LAUNCHDATE as LAUNCHDATE\n, ECORESPRODUCT.DESIGNSTYLE as DESIGNSTYLE\n,ECORESPRODUCT.SHORTPRODUCTNAME as SHORTPRODUCTNAME\n,ECORESPRODUCT.PRODUCTTYPE as PRODUCTTYPE\n, INVENTTABLE.MOTHERITEMNUMBER as MOTHERITEMNUMBER\n, INVENTTABLE.NETWEIGHT as NETWEIGHT\n, INVENTTABLE.PRODGROUPID as PRODGROUPID\n, INVENTTRANS.DATEPHYSICAL as DATEPHYSICAL\nFROM AX2012PROD.dbo.ECORESPRODUCT ECORESPRODUCT, AX2012PROD.dbo.INVENTDIM INVENTDIM, AX2012PROD.dbo.INVENTITEMGROUPITEM INVENTITEMGROUPITEM, AX2012PROD.dbo.INVENTTABLE INVENTTABLE, AX2012PROD.dbo.INVENTTRANS INVENTTRANS\nWHERE INVENTTABLE.PARTITION = ECORESPRODUCT.PARTITION \nAND INVENTTRANS.DATAAREAID = INVENTDIM.DATAAREAID \nAND INVENTTRANS.DATAAREAID = INVENTTABLE.DATAAREAID \nAND INVENTTRANS.DATAAREAID = INVENTITEMGROUPITEM.ITEMGROUPDATAAREAID \nAND INVENTTRANS.INVENTDIMID = INVENTDIM.INVENTDIMID \nAND INVENTTRANS.ITEMID = ECORESPRODUCT.DISPLAYPRODUCTNUMBER \nAND INVENTTRANS.ITEMID = INVENTTABLE.ITEMID \nAND INVENTTRANS.ITEMID = INVENTITEMGROUPITEM.ITEMID \nAND INVENTTRANS.PARTITION = ECORESPRODUCT.PARTITION \nAND INVENTTRANS.PARTITION = INVENTTABLE.PARTITION \nAND INVENTTRANS.PARTITION = INVENTITEMGROUPITEM.PARTITION\nAND CAST(INVENTTRANS.DATEPHYSICAL as DATE) > DATEADD(D,-10, GETDATE())",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "SqlDWSink",
+						"preCopyScript": "truncate table [stg_gj].[DAT330_GJ_Inventory_Movements]",
+						"allowPolyBase": true,
+						"polyBaseSettings": {
+							"rejectValue": 0,
+							"rejectType": "value",
+							"useTypeDefault": true
+						},
+						"disableMetricsCollection": false
+					},
+					"enableStaging": true,
+					"stagingSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_STAGE_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT330_GJ_Inventory_Movements",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT330_GJ_Inventory_Movements",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "Stage 2 Raw",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Get Inventory Movements",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg_gj].[usp_DAT330_GJ_Inventory_Movements_Stg_to_Raw]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_StartAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.00:05:00",
+					"retry": 4,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_StartAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ETLStartDateTime": {
+							"value": {
+								"value": "@pipeline().TriggerTime",
+								"type": "Expression"
+							},
+							"type": "DateTime"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"Parent_AuditKEY": {
+							"value": "0",
+							"type": "Int64"
+						},
+						"TargetTableName": {
+							"value": null,
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "usp_EndAudit",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "Stage 2 Raw",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:05:00",
+					"retry": 4,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[dbo].[usp_EndAudit]",
+					"storedProcedureParameters": {
+						"ETLJobName": {
+							"value": {
+								"value": "@pipeline().Pipeline",
+								"type": "Expression"
+							},
+							"type": "String"
+						},
+						"ExecutionID": {
+							"value": {
+								"value": "@pipeline().RunId",
+								"type": "Expression"
+							},
+							"type": "String"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			}
+		],
+		"folder": {
+			"name": "INT199/Inventory"
+		},
+		"annotations": []
+	}
+}
