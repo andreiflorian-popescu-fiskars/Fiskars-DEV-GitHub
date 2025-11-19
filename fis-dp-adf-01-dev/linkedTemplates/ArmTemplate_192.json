@@ -13,6 +13,107 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_ETL_Facts_008b')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "\nupdates table\npos.DAT622_POS_ETL_POS_Fact_Sync_007\n",
+				"activities": [
+					{
+						"name": "POSDW_Fact_INSUPD_008",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "POSDW_DeletedFactKeys_008",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_INSUPD_008",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "POSDW_Fact_Table_008b",
+						"description": "makes delete/update/insert changes to the fact table",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Wait for fact data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_Table_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Wait for fact data",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "POSDW_Fact_INSUPD_008",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "POSDW_DeletedFactKeys_008",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT118_DAT156_POSDW_DeletedFactKeys_008",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT604/DAT622"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_ETL_Facts_008b_sv20250901')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -269,6 +370,660 @@
 				},
 				"folder": {
 					"name": "INT604/saved INT604 b"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_RefreshTableauExtracts_008b')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Kicks off Tableau extract refreshes",
+				"activities": [
+					{
+						"name": "Kicks off Tableau extract refreshes",
+						"description": "Gets names of Project and Tableau extracts from Excel file",
+						"type": "Wait",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "email-- Refresh Tableau",
+						"description": "Refreshing Tableau",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Kicks off Tableau extract refreshes",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_SendPOS_Email_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFunction": "Information",
+								"pData1": "Refreshing Tableau extracts now."
+							}
+						}
+					},
+					{
+						"name": "TableauProj - read table",
+						"description": "reads 'TableauProj' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nto get Project name\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Kicks off Tableau extract refreshes",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nwhere\n[Reference] = 'TableauProj'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vProjName",
+						"description": "Grab stored \"vProjName\" Value\n\nfor Tableau folder where Extracts reside.",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "TableauProj - read table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vProjName",
+							"value": {
+								"value": "@activity('TableauProj - read table').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "TableauStores - read table",
+						"description": "reads 'TableauStores' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nto get ExtractName2 value\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set variable vProjName",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nwhere\n[Reference] = 'TableauNoStores'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vExtractName2",
+						"description": "Grab stored \"TableauStores\" Value\n\nfor ExtractName2 value",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "TableauStores - read table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vExtractName2",
+							"value": {
+								"value": "@activity('TableauStores - read table').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Wait Variables done",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "Set variable vExtractName2",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vExtractName3",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vNotebookPath",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "TableauNoStores - read table",
+						"description": "reads 'TableauNoStores' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nto get ExtractName1 value\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Kicks off Tableau extract refreshes",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nwhere\n[Reference] = 'TableauNoStores'",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vExtractName1",
+						"description": "Grab stored \"TableauNoStores\" Value\n\nfor ExtractName1 value",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "TableauNoStores - read table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vExtractName1",
+							"value": {
+								"value": "@activity('TableauNoStores - read table').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "TableauArchive - read table",
+						"description": "reads 'TableauArchive' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nto get ExtractName3 value\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set variable vExtractName1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nwhere\n[Reference] = 'TableauArchive'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vExtractName3",
+						"description": "Grab stored \"TableauArchive\" Value\n\nfor ExtractName3 value",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "TableauArchive - read table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vExtractName3",
+							"value": {
+								"value": "@activity('TableauArchive - read table').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "read ETL Values table",
+						"description": "reads top row of \n[pos].[DAT622_POS_LoadFile_ETLValues_008b]",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Kicks off Tableau extract refreshes",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT top 1\n* from\n[pos].[DAT622_POS_LoadFile_ETLValues_008b]\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "pos",
+									"pTheTableName": "DAT622_POS_LoadFile_ETLValues_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vENV",
+						"description": "Grab stored \"Environment\" Value\n\nDEV, TST, PRD",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read ETL Values table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vENV",
+							"value": {
+								"value": "@activity('read ETL Values table').output.firstRow.Environment",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "TableauDBrick - read table",
+						"description": "reads 'TableauDBrick' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nto get Project name\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set variable vENV",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nwhere\n[Reference] = 'TableauDBrick'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vNotebookPath",
+						"description": "Grab stored \"TableauDBrick\" Value\n\nfor ExtractName3 value",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "TableauDBrick - read table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vNotebookPath",
+							"value": {
+								"value": "@activity('TableauDBrick - read table').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Switch on vENV",
+						"description": "DEV, TST, PRD\nOnly PRD will do the tableau refreshes",
+						"type": "Switch",
+						"dependsOn": [
+							{
+								"activity": "Wait Variables done",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"on": {
+								"value": "@variables('vENV')",
+								"type": "Expression"
+							},
+							"cases": [
+								{
+									"value": "TST",
+									"activities": [
+										{
+											"name": "Wait TST",
+											"type": "Wait",
+											"dependsOn": [],
+											"userProperties": [],
+											"typeProperties": {
+												"waitTimeInSeconds": 1
+											}
+										}
+									]
+								},
+								{
+									"value": "PRD",
+									"activities": [
+										{
+											"name": "Wait A 240",
+											"description": "4 min",
+											"type": "Wait",
+											"dependsOn": [],
+											"userProperties": [],
+											"typeProperties": {
+												"waitTimeInSeconds": 240
+											}
+										},
+										{
+											"name": "Wait C 3600",
+											"description": "60 min",
+											"type": "Wait",
+											"dependsOn": [
+												{
+													"activity": "008 no stores RLS PROD",
+													"dependencyConditions": [
+														"Skipped"
+													]
+												}
+											],
+											"userProperties": [],
+											"typeProperties": {
+												"waitTimeInSeconds": 3600
+											}
+										},
+										{
+											"name": "008 no stores RLS PROD",
+											"description": "Trigger Tableau Online Extract Refresh.\nPROD",
+											"type": "DatabricksNotebook",
+											"dependsOn": [
+												{
+													"activity": "Wait A 240",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "0.12:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"notebookPath": {
+													"value": "@variables('vNotebookPath')",
+													"type": "Expression"
+												},
+												"baseParameters": {
+													"name": {
+														"value": "@variables('vExtractName1')",
+														"type": "Expression"
+													},
+													"project_name": {
+														"value": "@variables('vProjName')",
+														"type": "Expression"
+													}
+												}
+											},
+											"linkedServiceName": {
+												"referenceName": "LS_DATABRICKS_01",
+												"type": "LinkedServiceReference"
+											}
+										},
+										{
+											"name": "008 stores RLS PROD",
+											"description": "Trigger Tableau Online Extract Refresh.\nPROD",
+											"type": "DatabricksNotebook",
+											"dependsOn": [
+												{
+													"activity": "Wait C 3600",
+													"dependencyConditions": [
+														"Succeeded"
+													]
+												}
+											],
+											"policy": {
+												"timeout": "0.12:00:00",
+												"retry": 0,
+												"retryIntervalInSeconds": 30,
+												"secureOutput": false,
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"notebookPath": {
+													"value": "@variables('vNotebookPath')",
+													"type": "Expression"
+												},
+												"baseParameters": {
+													"name": {
+														"value": "@variables('vExtractName2')",
+														"type": "Expression"
+													},
+													"project_name": {
+														"value": "@variables('vProjName')",
+														"type": "Expression"
+													}
+												}
+											},
+											"linkedServiceName": {
+												"referenceName": "LS_DATABRICKS_01",
+												"type": "LinkedServiceReference"
+											}
+										}
+									]
+								},
+								{
+									"value": "DEV",
+									"activities": [
+										{
+											"name": "Wait DEV",
+											"type": "Wait",
+											"dependsOn": [],
+											"userProperties": [],
+											"typeProperties": {
+												"waitTimeInSeconds": 1
+											}
+										}
+									]
+								}
+							],
+							"defaultActivities": [
+								{
+									"name": "fail default",
+									"description": "500",
+									"type": "Fail",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"message": "fail default",
+										"errorCode": "500"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vENV": {
+						"type": "String",
+						"defaultValue": "DEV"
+					},
+					"vProjName": {
+						"type": "String"
+					},
+					"vExtractName1": {
+						"type": "String"
+					},
+					"vExtractName2": {
+						"type": "String"
+					},
+					"vExtractName3": {
+						"type": "String"
+					},
+					"vNotebookPath": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT604/DAT622"
 				},
 				"annotations": []
 			},
@@ -9832,845 +10587,6 @@
 				},
 				"folder": {
 					"name": "INT611/version 103/Master Pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_Analytics_Masterdata_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT614_DAT603_Currency_to_Analytics",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT603_Currency_to_Analytics",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT614_DAT617_Avg_StdCost_SAP_to_Analytics",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT614_DAT603_Currency_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT617_Avg_StdCost_SAP_to_Analytics",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "DAT606_Dim_Product",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT614_DAT617_Avg_StdCost_SAP_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "ParquetSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "ParquetWriteSettings"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT606_Dim_Product",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT606_Dim_Product_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "DAT603_Dim_Customer",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "DAT606_Dim_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "ParquetSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "ParquetWriteSettings"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT602_Dim_Customer",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT602_Dim_Customer",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Dim Store",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "DAT603_Dim_Customer",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "ParquetSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "ParquetWriteSettings"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT602_Dim_Store",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT602_Dim_Store",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "PIPE_INT614_DAT129_SAPECC_to_Analytics",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Dim Store",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT129_SAPECC_to_Analytics",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT614_DAT614_BPMSopDemandForecast_to_Analytics",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT614_DAT129_SAPECC_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT614_BPMSopDemandForecast_to_Analytics",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT614_DAT610_gmd_to_Analytics",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT614_DAT246_CustomerDataShare_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT610_gmd_to_Analytics",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT614_DAT640_SAPECC_to_Analytics",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT614_DAT610_gmd_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT640_SAPECC_to_Analytics",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT614_DAT246_CustomerDataShare_to_Analytics",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT614_DAT614_BPMSopDemandForecast_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT246_CustomerDataShare_to_Analytics",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT614_DAT261_SapCx",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT614_DAT640_SAPECC_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT614_DAT261_SapCx",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT614"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT614_DAT296_GlobalPricingReset_Daily')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "RRPs",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "GenerateRRPs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT296_RRPs",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT296_RRPs",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Displays Sets",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "RRPs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT296_DisplaysSets",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT296_DisplaysSets",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "GenerateListPrices",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "LocalGlobal",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[BL_bpm].[usp_DAT640_sap_ecc_List_Validity_Periods_W2]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "ListPrices",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "GenerateListPrices",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT296_ListPrices",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT296_ListPrices",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "GenerateRRPs",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "ListPrices",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[BL_bpm].[usp_DAT640_sap_ecc_Price_Validity_Periods_W2]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "LocalGlobal",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT102_DAT111_PriceFX_RRPsList",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "select \nsourcesystemcode\n,localproductcode\n,globalproductcode\nfrom bpm.v_DAT296_PriceFX_LocalToGlobal",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT296_LocalGlobal",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT296_LocalGlobal",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "LocalProducts",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Displays Sets",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "RRPs_to_Analytics",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "select [sku]\n      ,[label]\n      ,[currency]\n      ,[unitOfMeasure]\n      ,[EANCode]\n      ,[BusinessArea]\n      ,[Brand]\n      ,[SubBrand]\n      ,[ProductLine]\n      ,[SubProductLine]\n      ,[ProductHierarchyL1]\n      ,[ProductHierarchyL2]\n      ,[ProductHierarchyL3]\n      ,[ProductDeliveryStartDate]\n      ,[ProductDelistingDate]\n      ,[ProductLifeCycleStage]\n      ,[MaterialType]\n      ,[Quality]\n      ,[RBX]\n      ,[DivisionInternal]\n      ,[PlanningClass]\n      ,[MinMaxStockGroup]\n      ,[SourceSystemCode]\n      ,[SourceSystemName]\n      ,[GlobalProductCode]\n      ,[GlobalProductName]\n      ,[LegacyCode]\n      ,[GrossWeight]\n      ,[NetWeight]\n      ,[Volume]\n      ,[Size/dimensions]\n      ,[WeightUnit]\n      ,[VolumeUnit]\n      ,[EANCategory]\n      ,[MappedTo]\n      ,[SourceSystemSelection]\n      ,[MaterialTypeSelection]\n      ,[SourceOnSAP]\n      ,'Local' as LocalProduct\n  FROM [bpm].[v_DAT296_PriceFX_Material_Master]\nwhere SourceSystemSelection = 'Yes'\nand MaterialTypeSelection = 'Yes'\nand MappedTo not in (0,1,2,3,6,102,103,105,116)\nand sku not in (select distinct globalproductcode from [bpm].[v_DAT296_PriceFX_LocalToGlobal])",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "DelimitedTextSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "DelimitedTextWriteSettings",
-									"quoteAllText": true,
-									"fileExtension": ".txt"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT296_LocalProducts",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT296_LocalProducts",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "PIPE_INT102_DAT111_PriceFX_RRPsList",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT102_DAT111_PriceFX_RRPsList",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "RRPs_to_Analytics",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "RRPs",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "ParquetSink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								},
-								"formatSettings": {
-									"type": "ParquetWriteSettings"
-								}
-							},
-							"enableStaging": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT296_RRPs",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DAT_DAT296_RRP_to_Analytics",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT614/DAT296 Price FX"
 				},
 				"annotations": []
 			},

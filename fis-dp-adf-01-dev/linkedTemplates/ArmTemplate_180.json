@@ -100,6 +100,223 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_SendPOS_Email_008b')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "PIPE_INT604_SendPOS_Email_008b",
+				"activities": [
+					{
+						"name": "get control - emailSP",
+						"description": "reads 'emailSP' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\n",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\nwhere\n[Reference] = 'emailSP'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " stg_pos",
+									"pTheTableName": " DAT622_POS_REPORTING_Dynamic_Control_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vEmailerSP",
+						"description": "Grab vEmailerSP value and set variable",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "get control - emailSP",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vEmailerSP",
+							"value": {
+								"value": "@activity('get control - emailSP').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Lookup-Grab-email-Values",
+						"description": "SP Returns these values:\n[RTN_emailTo]\n[RTN_emailFrom]\n[RTN_emailTitle]\n[RTN_emailBody]",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set variable vEmailerSP",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": {
+									"value": "@variables('vEmailerSP')",
+									"type": "Expression"
+								},
+								"storedProcedureParameters": {
+									"Function": {
+										"type": "String",
+										"value": {
+											"value": "@pipeline().parameters.pFunction",
+											"type": "Expression"
+										}
+									},
+									"PrevPipeline": {
+										"type": "String",
+										"value": {
+											"value": "@pipeline().TriggeredByPipelineName",
+											"type": "Expression"
+										}
+									},
+									"PrevPipeRunID": {
+										"type": "String",
+										"value": {
+											"value": "@pipeline().TriggeredByPipelineRunId",
+											"type": "Expression"
+										}
+									},
+									"ThisRunID": {
+										"type": "String",
+										"value": {
+											"value": "@pipeline().RunId",
+											"type": "Expression"
+										}
+									},
+									"Data1": {
+										"type": "String",
+										"value": {
+											"value": "@pipeline().parameters.pData1",
+											"type": "Expression"
+										}
+									},
+									"Data2": {
+										"type": "String",
+										"value": {
+											"value": "@pipeline().parameters.pData2",
+											"type": "Expression"
+										}
+									},
+									"Data3": {
+										"type": "String",
+										"value": {
+											"value": "@pipeline().parameters.pData3",
+											"type": "Expression"
+										}
+									}
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT622_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " ",
+									"pTheTableName": " "
+								}
+							}
+						}
+					},
+					{
+						"name": "send email",
+						"description": "sends email when called.\nUses Logic App:\nPOS-Email-Query\n",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Lookup-Grab-email-Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-01.centralus.logic.azure.com:443/workflows/6645864cce514f62a78c24fabbbf6528/triggers/request/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Frequest%2Frun&sv=1.0&sig=09b1YZuYPByYACKfVQb9fYvp9FpigbERepbV_aEPars",
+							"body": {
+								"value": "{\n\"recipient\": \"@{activity('Lookup-Grab-email-Values').output.firstRow.RTN_emailTo}\",\n\"theSender\": \"@{activity('Lookup-Grab-email-Values').output.firstRow.RTN_emailFrom}\",\n\"title\": \"@{activity('Lookup-Grab-email-Values').output.firstRow.RTN_emailTitle}\",\n\"theBody\": \"@{activity('Lookup-Grab-email-Values').output.firstRow.RTN_emailBody}\"\n}\n",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"pFunction": {
+						"type": "string",
+						"defaultValue": " "
+					},
+					"pData1": {
+						"type": "string",
+						"defaultValue": " "
+					},
+					"pData2": {
+						"type": "string",
+						"defaultValue": " "
+					},
+					"pData3": {
+						"type": "string",
+						"defaultValue": " "
+					}
+				},
+				"variables": {
+					"vEmailerSP": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT604/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_SendPOS_Email_009')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -7429,712 +7646,6 @@
 				},
 				"variables": {
 					"vENV": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT611/DAT247"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_MoveFiles_Dynamic_CSV_01')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Handle moving files back to file server",
-				"activities": [
-					{
-						"name": "read dynamic control table - CSV",
-						"description": "reads CSV row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "Set vETL_TimeStamp",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Set vETL_RunID",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'CSV'\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vDataLakeCSVPath",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - CSV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vDataLakeCSVPath",
-							"value": {
-								"value": "@activity('read dynamic control table - CSV').output.firstRow.Str01",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Set variable vFileServerSrcCSVPath",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - CSV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vFileServerSrcCSVPath",
-							"value": {
-								"value": "@activity('read dynamic control table - CSV').output.firstRow.Str02",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Set vETL_TimeStamp",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "GRAB ETL Values",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vETL_TimeStamp",
-							"value": {
-								"value": "@activity('GRAB ETL Values').output.firstRow.RTN_ETL_TimeStamp",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Set vETL_RunID",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "GRAB ETL Values",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vETL_RunID",
-							"value": {
-								"value": "@activity('GRAB ETL Values').output.firstRow.RTN_RunId",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "GRAB ETL Values",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderStoredProcedureName": "[[pos].[usp_DAT637_POS_LoadFile_ETLValues_01]",
-								"storedProcedureParameters": {
-									"Function": {
-										"type": "String",
-										"value": "GRAB"
-									},
-									"RunID": {
-										"type": "String",
-										"value": " "
-									},
-									"UTCNow": {
-										"type": "String",
-										"value": " "
-									},
-									"ADFName": {
-										"type": "String",
-										"value": "booboo"
-									},
-									"ETLPipeline": {
-										"type": "String",
-										"value": " "
-									}
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
-								"type": "DatasetReference",
-								"parameters": {
-									"pSchema": " ",
-									"pTableName": " "
-								}
-							}
-						}
-					},
-					{
-						"name": "Set variable vFileServerDstAcceptedCSVPath",
-						"description": "str07",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - CSV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vFileServerDstAcceptedCSVPath",
-							"value": {
-								"value": "@activity('read dynamic control table - CSV').output.firstRow.Str07",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Set variable vFileServerDstErrorCSVPath",
-						"description": "str08",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - CSV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vFileServerDstErrorCSVPath",
-							"value": {
-								"value": "@activity('read dynamic control table - CSV').output.firstRow.Str08",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "ForEach CSV file loaded or errored",
-						"type": "ForEach",
-						"dependsOn": [
-							{
-								"activity": "CSV files to delete on File Server",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('CSV files to delete on File Server').output.value",
-								"type": "Expression"
-							},
-							"activities": [
-								{
-									"name": "Delete CSV File Server files",
-									"description": "Delete files from File Server CSV folder.\nOnly deletes ones that were Loaded or ones that had an error.",
-									"type": "Delete",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.01:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"dataset": {
-											"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
-											"type": "DatasetReference",
-											"parameters": {
-												"pTheFolderPath": {
-													"value": "@variables('vFileServerSrcCSVPath')",
-													"type": "Expression"
-												}
-											}
-										},
-										"enableLogging": false,
-										"storeSettings": {
-											"type": "FileServerReadSettings",
-											"recursive": false,
-											"wildcardFileName": {
-												"value": "@{item().fileName}",
-												"type": "Expression"
-											},
-											"enablePartitionDiscovery": false
-										}
-									}
-								}
-							]
-						}
-					},
-					{
-						"name": "Dynamic data read",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "Set variable vFileServerDstErrorCSVPath",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Set variable vFileServerDstAcceptedCSVPath",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Set variable vFileServerSrcCSVPath",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "Set variable vDataLakeCSVPath",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "CSV files to delete on File Server",
-						"description": "Delete CSV files that were loaded or had errors loading from the File Server CSV folder.\n\n[isProcessed] not in ( 'Not Processed', 'Files Missing', 'File Loaded' )",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "Dynamic data read",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n[FileName]\nFROM [pos].[DAT637_CSV_File_List_01]\nwhere\n[isProcessed] not in ( 'Not Processed', 'Files Missing', 'File Loaded' )",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": " ",
-									"pTheTableName": " "
-								}
-							},
-							"firstRowOnly": false
-						}
-					},
-					{
-						"name": "deletes done",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "ForEach CSV file loaded or errored",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "CSV Good files to copy to File Server",
-						"description": "List Good CSV files to copy to Accepted folder on File Server",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "deletes done",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n[FileName]\nFROM [pos].[DAT637_CSV_File_List_01]\nwhere\n[isProcessed] in ('Processed')\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": " ",
-									"pTheTableName": " "
-								}
-							},
-							"firstRowOnly": false
-						}
-					},
-					{
-						"name": "ForEach CSV file Processed",
-						"type": "ForEach",
-						"dependsOn": [
-							{
-								"activity": "CSV Good files to copy to File Server",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('CSV Good files to copy to File Server').output.value",
-								"type": "Expression"
-							},
-							"activities": [
-								{
-									"name": "Copy to Accepted",
-									"description": "Copy file to Accepted folder on File server",
-									"type": "Copy",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.01:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "BinarySource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": false,
-												"wildcardFileName": {
-													"value": "@{item().fileName}",
-													"type": "Expression"
-												}
-											},
-											"formatSettings": {
-												"type": "BinaryReadSettings"
-											}
-										},
-										"sink": {
-											"type": "BinarySink",
-											"storeSettings": {
-												"type": "FileServerWriteSettings"
-											}
-										},
-										"enableStaging": false
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
-											"type": "DatasetReference",
-											"parameters": {
-												"pTheFolder": {
-													"value": "@variables('vDataLakeCSVPath')",
-													"type": "Expression"
-												}
-											}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
-											"type": "DatasetReference",
-											"parameters": {
-												"pTheFolderPath": {
-													"value": "@variables('vFileServerDstAcceptedCSVPath')",
-													"type": "Expression"
-												}
-											}
-										}
-									]
-								}
-							]
-						}
-					},
-					{
-						"name": "accepted done",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "ForEach CSV file Processed",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "CSV Bad files to copy to File Server",
-						"description": "List Bad & Error CSV files to copy to Errorfolder on File Server",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "accepted done",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n[FileName]\nFROM [pos].[DAT637_CSV_File_List_01]\nwhere\n[isProcessed] in ('Bad File', 'Error', 'No Rows')",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": " ",
-									"pTheTableName": " "
-								}
-							},
-							"firstRowOnly": false
-						}
-					},
-					{
-						"name": "ForEach Bad CSV file",
-						"type": "ForEach",
-						"dependsOn": [
-							{
-								"activity": "CSV Bad files to copy to File Server",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('CSV Bad files to copy to File Server').output.value",
-								"type": "Expression"
-							},
-							"activities": [
-								{
-									"name": "Copy to Error",
-									"description": "Copy file to Error folder on File server",
-									"type": "Copy",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.01:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "BinarySource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": false,
-												"wildcardFileName": {
-													"value": "@{item().fileName}",
-													"type": "Expression"
-												}
-											},
-											"formatSettings": {
-												"type": "BinaryReadSettings"
-											}
-										},
-										"sink": {
-											"type": "BinarySink",
-											"storeSettings": {
-												"type": "FileServerWriteSettings"
-											}
-										},
-										"enableStaging": false
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
-											"type": "DatasetReference",
-											"parameters": {
-												"pTheFolder": {
-													"value": "@variables('vDataLakeCSVPath')",
-													"type": "Expression"
-												}
-											}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
-											"type": "DatasetReference",
-											"parameters": {
-												"pTheFolderPath": {
-													"value": "@variables('vFileServerDstErrorCSVPath')",
-													"type": "Expression"
-												}
-											}
-										}
-									]
-								}
-							]
-						}
-					},
-					{
-						"name": "Error files done",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "ForEach Bad CSV file",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vDataLakeCSVPath": {
-						"type": "String"
-					},
-					"vFileServerSrcCSVPath": {
-						"type": "String"
-					},
-					"vDataDest_CSV_Schema": {
-						"type": "String"
-					},
-					"vDataDest_CSV_TableName": {
-						"type": "String"
-					},
-					"vFileListTable": {
-						"type": "String"
-					},
-					"vETL_TimeStamp": {
-						"type": "String"
-					},
-					"vETL_RunID": {
-						"type": "String"
-					},
-					"vFileServerDstAcceptedCSVPath": {
-						"type": "String"
-					},
-					"vFileServerDstErrorCSVPath": {
 						"type": "String"
 					}
 				},
