@@ -3,7 +3,7 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Copy data1",
+				"name": "Move to outbound",
 				"type": "Copy",
 				"dependsOn": [],
 				"policy": {
@@ -29,37 +29,11 @@
 							"type": "DelimitedTextReadSettings"
 						}
 					},
-					"sink": {
-						"type": "DelimitedTextSink",
-						"storeSettings": {
-							"type": "LakehouseWriteSettings",
-							"copyBehavior": "FlattenHierarchy"
-						},
-						"formatSettings": {
-							"type": "DelimitedTextWriteSettings",
-							"quoteAllText": true,
-							"fileExtension": ".txt"
-						}
-					},
-					"enableStaging": false,
-					"translator": {
-						"type": "TabularTranslator",
-						"typeConversion": true,
-						"typeConversionSettings": {
-							"allowDataTruncation": true,
-							"treatBooleanAsNumber": false
-						}
-					}
+					"enableStaging": false
 				},
 				"inputs": [
 					{
 						"referenceName": "SRC_Jomet_ftp",
-						"type": "DatasetReference"
-					}
-				],
-				"outputs": [
-					{
-						"referenceName": "DST_Jomet_Lakehouse",
 						"type": "DatasetReference"
 					}
 				]
@@ -67,14 +41,7 @@
 			{
 				"name": "Delete from outbound",
 				"type": "Delete",
-				"dependsOn": [
-					{
-						"activity": "Until Pipeline Runs",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -100,142 +67,26 @@
 				}
 			},
 			{
-				"name": "Get access token",
-				"type": "WebActivity",
+				"name": "Trigger_BL_Fabric_Pipelines",
+				"type": "ExecutePipeline",
 				"dependsOn": [
 					{
-						"activity": "Copy data1",
+						"activity": "Move to outbound",
 						"dependencyConditions": [
 							"Succeeded"
 						]
 					}
 				],
 				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"method": "POST",
-					"headers": {
-						"Content-Type": "application/x-www-form-urlencoded"
+					"pipeline": {
+						"referenceName": "Trigger_BL_Fabric_Pipelines",
+						"type": "PipelineReference"
 					},
-					"url": {
-						"value": "@concat('https://login.microsoftonline.com/',pipeline().parameters.Tenant_Id,'/oauth2/v2.0/token')",
-						"type": "Expression"
-					},
-					"body": {
-						"value": "@concat('grant_type=client_credentials&client_id=',pipeline().parameters.Fabric_SP_AppId,'&client_secret=BFz8Q~EBXxWUsbNLAYL0JMu8pKvPuk1mJEstwb1u&scope=https%3A%2F%2Fanalysis.windows.net%2Fpowerbi%2Fapi%2F.default')",
-						"type": "Expression"
-					}
-				}
-			},
-			{
-				"name": "Fabric Pipeline Run",
-				"type": "WebActivity",
-				"dependsOn": [
-					{
-						"activity": "Get access token",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"method": "POST",
-					"headers": {
-						"Content-Type": "application/json",
-						"Authorization": {
-							"value": "@concat('Bearer ',activity('Get access token').output.access_token)",
-							"type": "Expression"
-						}
-					},
-					"url": {
-						"value": "@concat('https://api.fabric.microsoft.com/v1/workspaces/',pipeline().parameters.Fabric_Workspace_Id,'/items/',pipeline().parameters.Fabric_Pipeline_Id,'/jobs/instances?jobType=Pipeline')",
-						"type": "Expression"
-					},
-					"body": {
-						"param1": "value1"
-					}
-				}
-			},
-			{
-				"name": "Until Pipeline Runs",
-				"type": "Until",
-				"dependsOn": [
-					{
-						"activity": "Fabric Pipeline Run",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"expression": {
-						"value": "@not(equals(activity('Fabric Pipeline Run').output.status, 'Running'))",
-						"type": "Expression"
-					},
-					"activities": [
-						{
-							"name": "Wait Pipeline Run",
-							"type": "Wait",
-							"dependsOn": [],
-							"userProperties": [],
-							"typeProperties": {
-								"waitTimeInSeconds": 45
-							}
-						},
-						{
-							"name": "If Status equal failed",
-							"type": "IfCondition",
-							"dependsOn": [
-								{
-									"activity": "Wait Pipeline Run",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"userProperties": [],
-							"typeProperties": {
-								"expression": {
-									"value": "@equals(activity('Fabric Pipeline Run').output.status, 'Failed')",
-									"type": "Expression"
-								},
-								"ifTrueActivities": [
-									{
-										"name": "Fail Message_copy1",
-										"type": "Fail",
-										"dependsOn": [],
-										"userProperties": [],
-										"typeProperties": {
-											"message": {
-												"value": "@activity('Fabric Pipeline Run').output.failureReason.message",
-												"type": "Expression"
-											},
-											"errorCode": {
-												"value": "@activity('Fabric Pipeline Run').output.failureReason.errorCode",
-												"type": "Expression"
-											}
-										}
-									}
-								]
-							}
-						}
-					],
-					"timeout": "0.12:00:00"
+					"waitOnCompletion": true
 				}
 			}
 		],
