@@ -13,6 +13,652 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE INT199_DAT671_GJ_MOQ')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Execute MOQ",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT330_GJ_AX12_REQITEMTABLE_MOQ",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Execute Warehouse",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT330_GJ_Inventory_Warehouse",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "MonthlySalesColumns",
+						"description": "Synchronizes the schema of gj.DAT671_MonthlySalesPivot by automatically adding monthly sales (Syy-MM) and inventory (Qyy-MM) columns for the last 24 months.\n\nThis ensures the pivot table has all required month-based fields before data is inserted by the pivot stored procedure.\n\nThe procedure does not modify or delete existing data; it only adds missing dynamic columns",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Execute MOQ",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Execute Warehouse",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gj].[usp_sync_DAT671_MonthlySalesColumns]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "InventorySalesPivot",
+						"description": "Final pivoted table with MOQ, SalesCurrentYear, SalesLastYear, SalesYearBeforeLast & monthly sales (Syy-MM) and inventory (Qyy-MM) columns for the last 24 months",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "MonthlySalesColumns",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gj].[usp_load_DAT671_InventorySalesPivot2]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/MOQ"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT278_INT175_Sellout_Dashboard')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Details Ingesting",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT278_INT175_Load_details",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"startOfFileNames": {
+									"value": "@pipeline().parameters.startOfFileNames",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Pos Ingesting",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_DAT278_INT175_Load_Staging",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Update table for dashboard",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Details Ingesting",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Pos Ingesting",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[Sellout].[usp_load_DAT278_FinlandPOS_joined_categories_Dashboard]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "TriggerTableauOnlineRefresh",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "Update table for dashboard",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "7.00:00:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
+							"baseParameters": {
+								"name": {
+									"value": "@pipeline().parameters.name",
+									"type": "Expression"
+								},
+								"project_name": {
+									"value": "@pipeline().parameters.project_name",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"name": {
+						"type": "string",
+						"defaultValue": "v_DAT278_FinlandPOS"
+					},
+					"project_name": {
+						"type": "string",
+						"defaultValue": "Certified Data Sources"
+					},
+					"startOfFileNames": {
+						"type": "array",
+						"defaultValue": [
+							"details_categories",
+							"details_chains",
+							"details_products",
+							"details_retailers",
+							"details_sites",
+							"details_suppliers",
+							"details_top_products",
+							"details_wholesale_unit_poms",
+							"details_wholesale_units"
+						]
+					}
+				},
+				"folder": {
+					"name": "INT175"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_DAT293_Sievo_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_DAT293_Sievo_Australia",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT293_Sievo_Australia",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT293_Sievo_China",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT293_Sievo_China",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_DAT293_Sievo_Thailand",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT614_DAT293_Sievo_Thailand",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT614/DAT293"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT101_DAT101_Infor_Oracle_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "chan_prods",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_chan_prods",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "channels",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "chan_prods",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_channels",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "fcast_tpw_cp",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "channels",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_fcast_tpw_cp",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "products",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "fcast_tpw_cp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_products",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "wwrd_net_fcast",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "products",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Oracle_wwrd_net_fcast",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "create cube",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "wwrd_net_fcast",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT601_DAT601_Infor_Cube_create",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "create cube",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_INT101_DAT101_Infor_Monthly_Data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "PIPE_INT101_DAT101_Infor_Monthly_Data_SYN",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "PIPE_INT101_DAT101_Infor_Monthly_Data",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "wwrd_net_fcast",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Monthly_Data",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT101_DAT101_Infor_Monthly_Data_SYN",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "wwrd_net_fcast",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT101_DAT101_Infor_Monthly_Data_SYN",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT101"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT101_DAT102_BPM_GDW_Actuals')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -6605,769 +7251,6 @@
 				},
 				"folder": {
 					"name": "INT108/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT129_MG_Material_DL_to_DW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_MARA",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_MARA",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_MARD",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT129_sap_ecc_MARA",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_MARD",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_MBEW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT129_sap_ecc_MARD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_MBEW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_MSKU",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT129_sap_ecc_MBEW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_MSKU",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_MSLB",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT129_sap_ecc_MSKU",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_MSLB",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_T001",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT129_sap_ecc_MARM",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_T001",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_T001K",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT129_sap_ecc_T001",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_T001K",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_T001L",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT129_sap_ecc_T001K",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_T001L",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT129_sap_ecc_MARM",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT129_sap_ecc_MARM",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT109/DAT129 MG Material"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT215_VA_Sales_DL_to_DW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT109_DAT215_sap_ecc_VBAK_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT215_sap_ecc_VBAK_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT215_sap_ecc_VBAP_7_DAYS_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT215_sap_ecc_VBAK_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT215_sap_ecc_VBAP_7_DAYS_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT109/DAT215 VA Sales"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT217_VF_Invoice_DL_to_DW')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A938_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A938_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A915_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A938_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A915_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A939_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A915_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A939_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A950_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A939_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A950_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A918_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A950_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A918_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A926_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A918_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A926_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A988_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A926_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A988_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A989_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A988_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A989_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_KONP_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A989_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_KONP_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT109/DAT217 VF Invoice"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT109_DAT217_VF_Invoice_DL_to_DW_SSIS_OLD')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_VBRK_7days_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_VBRK_7days_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_VBRP_7days_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_VBRP_7days_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A938_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A938_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A915_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A938_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A915_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A939_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A915_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A939_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A950_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A939_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A950_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A918_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A950_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A918_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A926_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A918_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A926_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A988_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A926_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A988_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_A989_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A988_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_A989_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT109_DAT217_sap_ecc_KONP_DL_to_DW",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT109_DAT217_sap_ecc_A989_DL_to_DW",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT109_DAT217_sap_ecc_KONP_DL_to_DW",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT109/DAT217 VF Invoice"
 				},
 				"annotations": []
 			},
