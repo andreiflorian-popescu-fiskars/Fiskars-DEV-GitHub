@@ -3,7 +3,7 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Copy data1",
+				"name": "Move to outbound",
 				"type": "Copy",
 				"dependsOn": [],
 				"policy": {
@@ -32,8 +32,7 @@
 					"sink": {
 						"type": "DelimitedTextSink",
 						"storeSettings": {
-							"type": "LakehouseWriteSettings",
-							"copyBehavior": "FlattenHierarchy"
+							"type": "AzureBlobFSWriteSettings"
 						},
 						"formatSettings": {
 							"type": "DelimitedTextWriteSettings",
@@ -59,17 +58,110 @@
 				],
 				"outputs": [
 					{
-						"referenceName": "DST_Jomet_Lakehouse",
+						"referenceName": "Jomet_sink_outbound",
 						"type": "DatasetReference"
 					}
 				]
 			},
 			{
-				"name": "Delete from outbound",
+				"name": "move to processed",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "Trigger_BL_Fabric_Pipelines_WithFailure",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"wildcardFolderPath": "Jomet",
+							"wildcardFileName": "*",
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "DelimitedTextSink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						},
+						"formatSettings": {
+							"type": "DelimitedTextWriteSettings",
+							"quoteAllText": true,
+							"fileExtension": ".txt"
+						}
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "Jomet_source_outbound",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "Jomet_sink_processed",
+						"type": "DatasetReference"
+					}
+				]
+			},
+			{
+				"name": "Trigger_BL_Fabric_Pipelines_WithFailure",
+				"type": "ExecutePipeline",
+				"dependsOn": [
+					{
+						"activity": "Move to outbound",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "Trigger_BL_Fabric_Pipelines_WithFailure",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"Fabric_Pipeline_Id": "e87e9bde-5a7f-428c-9099-72b790398582"
+					}
+				}
+			},
+			{
+				"name": "delete outbound data",
 				"type": "Delete",
 				"dependsOn": [
 					{
-						"activity": "Until Pipeline Runs",
+						"activity": "move to processed",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -85,178 +177,25 @@
 				"userProperties": [],
 				"typeProperties": {
 					"dataset": {
-						"referenceName": "SRC_Jomet_ftp",
+						"referenceName": "Jomet_sink_outbound",
 						"type": "DatasetReference"
 					},
-					"enableLogging": false,
+					"logStorageSettings": {
+						"linkedServiceName": {
+							"referenceName": "LS_ADLS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					"enableLogging": true,
 					"storeSettings": {
-						"type": "FtpReadSettings",
+						"type": "AzureBlobFSReadSettings",
 						"recursive": true,
-						"wildcardFileName": "*",
-						"enablePartitionDiscovery": false,
-						"useBinaryTransfer": true,
-						"disableChunking": false
+						"wildcardFileName": "*.csv",
+						"enablePartitionDiscovery": false
 					}
-				}
-			},
-			{
-				"name": "Get access token",
-				"type": "WebActivity",
-				"dependsOn": [
-					{
-						"activity": "Copy data1",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"method": "POST",
-					"headers": {
-						"Content-Type": "application/x-www-form-urlencoded"
-					},
-					"url": {
-						"value": "@concat('https://login.microsoftonline.com/',pipeline().parameters.Tenant_Id,'/oauth2/v2.0/token')",
-						"type": "Expression"
-					},
-					"body": {
-						"value": "@concat('grant_type=client_credentials&client_id=',pipeline().parameters.Fabric_SP_AppId,'&client_secret=BFz8Q~EBXxWUsbNLAYL0JMu8pKvPuk1mJEstwb1u&scope=https%3A%2F%2Fanalysis.windows.net%2Fpowerbi%2Fapi%2F.default')",
-						"type": "Expression"
-					}
-				}
-			},
-			{
-				"name": "Fabric Pipeline Run",
-				"type": "WebActivity",
-				"dependsOn": [
-					{
-						"activity": "Get access token",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"policy": {
-					"timeout": "0.12:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"method": "POST",
-					"headers": {
-						"Content-Type": "application/json",
-						"Authorization": {
-							"value": "@concat('Bearer ',activity('Get access token').output.access_token)",
-							"type": "Expression"
-						}
-					},
-					"url": {
-						"value": "@concat('https://api.fabric.microsoft.com/v1/workspaces/',pipeline().parameters.Fabric_Workspace_Id,'/items/',pipeline().parameters.Fabric_Pipeline_Id,'/jobs/instances?jobType=Pipeline')",
-						"type": "Expression"
-					},
-					"body": {
-						"param1": "value1"
-					}
-				}
-			},
-			{
-				"name": "Until Pipeline Runs",
-				"type": "Until",
-				"dependsOn": [
-					{
-						"activity": "Fabric Pipeline Run",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"expression": {
-						"value": "@not(equals(activity('Fabric Pipeline Run').output.status, 'Running'))",
-						"type": "Expression"
-					},
-					"activities": [
-						{
-							"name": "Wait Pipeline Run",
-							"type": "Wait",
-							"dependsOn": [],
-							"userProperties": [],
-							"typeProperties": {
-								"waitTimeInSeconds": 45
-							}
-						},
-						{
-							"name": "If Status equal failed",
-							"type": "IfCondition",
-							"dependsOn": [
-								{
-									"activity": "Wait Pipeline Run",
-									"dependencyConditions": [
-										"Succeeded"
-									]
-								}
-							],
-							"userProperties": [],
-							"typeProperties": {
-								"expression": {
-									"value": "@equals(activity('Fabric Pipeline Run').output.status, 'Failed')",
-									"type": "Expression"
-								},
-								"ifTrueActivities": [
-									{
-										"name": "Fail Message_copy1",
-										"type": "Fail",
-										"dependsOn": [],
-										"userProperties": [],
-										"typeProperties": {
-											"message": {
-												"value": "@activity('Fabric Pipeline Run').output.failureReason.message",
-												"type": "Expression"
-											},
-											"errorCode": {
-												"value": "@activity('Fabric Pipeline Run').output.failureReason.errorCode",
-												"type": "Expression"
-											}
-										}
-									}
-								]
-							}
-						}
-					],
-					"timeout": "0.12:00:00"
 				}
 			}
 		],
-		"parameters": {
-			"Fabric_Workspace_Id": {
-				"type": "string",
-				"defaultValue": "ff9b08de-3a7c-49a7-82bf-405ce5d46afc"
-			},
-			"Fabric_Pipeline_Id": {
-				"type": "string",
-				"defaultValue": "e87e9bde-5a7f-428c-9099-72b790398582"
-			},
-			"Tenant_Id": {
-				"type": "string",
-				"defaultValue": "54cc0dd4-1f08-454f-8055-66227c421fb6"
-			},
-			"Fabric_SP_AppId": {
-				"type": "string",
-				"defaultValue": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
-			}
-		},
 		"annotations": []
 	}
 }
