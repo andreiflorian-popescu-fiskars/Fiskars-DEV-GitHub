@@ -214,10 +214,10 @@ $dataflowsRefADF | ForEach-Object { Write-Host $_.Name }
 $deleteddataflow = $dataflowsADF | Where-Object { $dataflowsRefADF -notcontains $_.Name }
 
  #Original code    
- $dataflowsADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
- $dataflowsTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/dataflows" }
- $dataflowsNames = $dataflowsTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40) }
- $deleteddataflow = $dataflowsADF | Where-Object { $dataflowsNames -notcontains $_.Name }
+#$dataflowsADF = Get-AzDataFactoryV2DataFlow -DataFactoryName $DataFactoryName -ResourceGroupName $ResourceGroupName
+#$dataflowsTemplate = $resources | Where-Object { $_.type -eq "Microsoft.DataFactory/factories/dataflows" }
+#$dataflowsNames = $dataflowsTemplate | ForEach-Object {$_.name.Substring(37, $_.name.Length-40) }
+#$deleteddataflow = $dataflowsADF | Where-Object { $dataflowsNames -notcontains $_.Name }
     
 
 #datasets
