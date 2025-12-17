@@ -7,6 +7,10 @@
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
 		},
+		"TRG_INT149_DAT7009_pricing_properties_PIPE_INT149_DAT7009_Pricing_v1_parameters_nr_of_runs": {
+			"type": "string",
+			"defaultValue": "2"
+		},
 		"TRG_UTC_0030_Sunday_INT149_Weekly_properties_PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND_parameters_run_type": {
 			"type": "string",
 			"defaultValue": "weekly"
@@ -14,36 +18,435 @@
 		"TRG_UTC_0030_Sunday_INT149_Weekly_properties_PIPE_INT149_DAT7001_D2C_NBO_ALL_BRAND_parameters_logic_app_run_id": {
 			"type": "string",
 			"defaultValue": "00000000000"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start": {
-			"type": "string",
-			"defaultValue": "0"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length": {
-			"type": "string",
-			"defaultValue": "1"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc": {
-			"type": "string",
-			"defaultValue": "DAT7006/res/A/"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start": {
-			"type": "string",
-			"defaultValue": "1"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length": {
-			"type": "string",
-			"defaultValue": "2"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc": {
-			"type": "string",
-			"defaultValue": "DAT7006/res/B/"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/pipeline5')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy to FMDEE",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "FileServerWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_AX2012_FDMEE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT314_AX2012_FDMEE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/pipeline6')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy SAP CX Testing View_copy1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.02:00:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "\n  SELECT\n-- SAP CX dims and metrics\ncx.* \n-- Expand the creationTime\n,DAY(cx.CreationTime) AS [CreationTimeDay]\n,MONTH(cx.CreationTime) AS [CreationTimeMonth]\n,YEAR(cx.CreationTime) AS [CreationTimeYear]\n\n, curr.[Act_Ytd_Ave_Eur] as [Act_Ytd_Ave_Eur], std_curr.[Act_Ytd_Ave_Eur] AS [std_Act_Ytd_Ave_Eur]\n-- TABLEAU CALCULATIONS\n--      M1 EURO MEASURES\n, [actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [ActionDiscValue€]\n, [Deliverycost] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Delivery€]\n, [linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [LineDiscValue€]\n, [totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [OrderDisc€]\n, ([linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) AS [Productdiscount€]\n, [Ext_Adjustedbaseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [ProductNet€]\n, [ext_baseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [ProductPrice€]\n, [surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Surcharge€]\n, ([Ext_Adjustedbaseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) AS [ProductTot€]\n, [ExtStdCost] / NULLIF(std_curr.[Act_Ytd_Ave_Eur], 0) AS [StdCost€]\n, [totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Tax€]\n, CASE WHEN taxexempt = 'true' THEN 0 ELSE [totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) END AS [TaxPaid€]\n, [totalprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [TotalPricePaid€]\n, [appliedcrmvouchervalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Voucher€]\n\n--      M2 CHECKS\n, [ext_baseprice] - [ext_adjustedbaseprice] - [actiondiscountvalue] - [linediscountvalue] AS [DiscountCheck]\n, ([ext_adjustedbaseprice] + [surcharge]) - [subtotal] AS [HeadLineCheck]\n, ([Ext_Adjustedbaseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) -- ProductTot€\n    + ([Deliverycost] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Delivery€\n    - ([totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --OrderDisc€\n    - ([appliedcrmvouchervalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Voucher€\n    - ([totalprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --TotalProcePaid€\n    - (CASE WHEN [taxexempt] = 'True' THEN ([totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) ELSE 0 END)\n    + (CASE WHEN [currency_code] IN ('USD', 'CAD') THEN ([totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) ELSE 0 END) AS [TotalProceCheck€]\n\n--      M4 Euro Subtotals\n, ([linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --ProductDiscount€\n    + ([totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --OrderDisc€\n    + ([appliedcrmvouchervalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Voucher€\nAS [Discounts€]\n, ([ext_baseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --ProductPrice€\n    + ([surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Surcharge€\n    + ([Deliverycost] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Delivery€\n    AS [TotalPossible€]\n-- KEYS\n, CONCAT([currency_code], [CurrPeriod]) AS [KEYCurrencyCodeCurrencyPeriod]\n, CONCAT([StdCostCurrency], [CurrPeriod]) AS [KEYStdCostCurrencyCurrencyPeriod]\n, CONVERT(INT, CONVERT(CHAR(8), [CreationTime], 112)) AS [DateKEY]\n, CAST(HASHBYTES('SHA2_256',\n    CONCAT(\n      [code]\n      ,[SystemEnv]\n      )\n    ) AS VARBINARY(32)) AS BKHASH,\nCASE WHEN sum(([actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0))+([linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0))+([totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)))>0 THEN 1 ELSE 0 END AS DiscountWasApplied\nFROM [BL_bpm].[v_DAT269_SAP_CX_Testing] cx\nLEFT JOIN [BL_gmd].[DimCurrencyExchange_v3] curr\nON cx.currency_code = curr.Currency AND cx.CurrPeriod = curr.Period\nLEFT JOIN [BL_gmd].[DimCurrencyExchange_v3] std_curr\nON cx.StdCostCurrency = std_curr.Currency AND cx.CurrPeriod = std_curr.Period\nwhere cx.CreationTime >= DATEADD(MONTH, -1, GETDATE())",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "LakehouseTableSink",
+								"tableActionOption": "OverwriteSchema",
+								"partitionOption": "None"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT208_DAT269_SAP_CX_Testing",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT208_DAT269_SAP_CX_Testing_Stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines_copy1",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Copy SAP CX Testing View_copy1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Fabric_Workspace_Id": "3d7fb457-cdc3-4921-a070-36d0c1237ff3",
+								"Fabric_Pipeline_Id": "a2058eab-0f12-4cc6-819d-cc431c7247ef",
+								"Tenant_Id": "54cc0dd4-1f08-454f-8055-66227c421fb6",
+								"Fabric_SP_AppId": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_664_Product_Contribution_Tier')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT198_Product_Contribution_Tier",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-12-27T10:00:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								7
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_DAT298_DigitalMovers')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT193_DAT298_Rename_DigitalMovers_files",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2023-10-11T12:52:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								19
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_EET11_DAT655_DemantraInterface')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Stopped",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT181_DAT655_DemantraInterface",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 1,
+						"startTime": "2024-10-02T11:02:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								8
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_Every_4_Months_FRC_Conversion')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "INT602_DAT613_FRC_Conversion_Rate_Quarterly",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Month",
+						"interval": 3,
+						"startTime": "2025-12-31T12:58:00Z",
+						"timeZone": "UTC",
+						"schedule": {
+							"minutes": [
+								30
+							],
+							"hours": [
+								19
+							],
+							"monthDays": [
+								1
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_INT149_DAT7009_elasticities_pricing')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Trigger for the pricing elasticities pipeline",
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7009_Pricing_Elasticities_v1",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 30,
+						"startTime": "2024-11-19T11:00:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								11
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_INT149_DAT7009_etl_pricing')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Trigger that runs the etl pricing pipeline on a schedule",
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7009_Pricing_ETL_v1",
+							"type": "PipelineReference"
+						},
+						"parameters": {}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 30,
+						"startTime": "2024-11-19T09:00:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								9
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/TRG_INT149_DAT7009_pricing')]",
+			"type": "Microsoft.DataFactory/factories/triggers",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Trigger for pricing pipeline",
+				"annotations": [],
+				"runtimeState": "Started",
+				"pipelines": [
+					{
+						"pipelineReference": {
+							"referenceName": "PIPE_INT149_DAT7009_Pricing_v1",
+							"type": "PipelineReference"
+						},
+						"parameters": {
+							"nr_of_runs": "[parameters('TRG_INT149_DAT7009_pricing_properties_PIPE_INT149_DAT7009_Pricing_v1_parameters_nr_of_runs')]"
+						}
+					}
+				],
+				"type": "ScheduleTrigger",
+				"typeProperties": {
+					"recurrence": {
+						"frequency": "Day",
+						"interval": 30,
+						"startTime": "2024-11-19T22:00:00",
+						"timeZone": "GTB Standard Time",
+						"schedule": {
+							"minutes": [
+								0
+							],
+							"hours": [
+								22
+							]
+						}
+					}
+				}
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_INT184_DAT218_EDIDC_IDOC_STATUS')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
@@ -463,1141 +866,6 @@
 						}
 					}
 				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Trigger weekly demand forecasting run on Sundays",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7006_DEMAND_FORECAST",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"fh_start": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start')]",
-							"fh_length": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length')]",
-							"save_loc": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2023-11-14T11:21:00",
-						"timeZone": "W. Europe Standard Time",
-						"schedule": {
-							"minutes": [
-								50
-							],
-							"hours": [
-								23
-							],
-							"weekDays": [
-								"Sunday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Trigger weekly demand forecasting run on Wednesdays",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7006_DEMAND_FORECAST",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"fh_start": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start')]",
-							"fh_length": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length')]",
-							"save_loc": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2024-01-31T16:43:00",
-						"timeZone": "W. Europe Standard Time",
-						"schedule": {
-							"minutes": [
-								50
-							],
-							"hours": [
-								23
-							],
-							"weekDays": [
-								"Wednesday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/DF_DAT165_Date_Conversion')]",
-			"type": "Microsoft.DataFactory/factories/dataflows",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"folder": {
-					"name": "INT123"
-				},
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT165_Ax_POS_SQL",
-								"type": "DatasetReference"
-							},
-							"name": "source1"
-						}
-					],
-					"sinks": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT165_Ax_POS_SQL_v",
-								"type": "DatasetReference"
-							},
-							"name": "sink1"
-						}
-					],
-					"transformations": [
-						{
-							"name": "DerivedColumn1"
-						}
-					],
-					"script": "source(output(\n\t\tDate as timestamp,\n\t\t{Store number} as string,\n\t\tVisitors as double,\n\t\tContacts as double,\n\t\t{Net amount} as double,\n\t\t{Receipts Pcs} as double,\n\t\tReceipts as double,\n\t\t{Basketsize Amount} as double,\n\t\t{Basketsize Pcs} as double,\n\t\t{Hit Rate} as double,\n\t\tContact as double,\n\t\tCountry as string\n\t),\n\tallowSchemaDrift: true,\n\tvalidateSchema: false,\n\tisolationLevel: 'READ_UNCOMMITTED',\n\tformat: 'table') ~> source1\nsource1 derive(Date = toDate(toString(Date), 'yyyy-MM-dd')) ~> DerivedColumn1\nDerivedColumn1 sink(allowSchemaDrift: true,\n\tvalidateSchema: false,\n\tdeletable:false,\n\tinsertable:true,\n\tupdateable:false,\n\tupsertable:false,\n\tformat: 'table',\n\tskipDuplicateMapInputs: true,\n\tskipDuplicateMapOutputs: true,\n\terrorHandlingOption: 'stopOnFirstError') ~> sink1"
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/DF_INT213_DAT350_Adyen_toFabric')]",
-			"type": "Microsoft.DataFactory/factories/dataflows",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"dataset": {
-								"referenceName": "SRC_DAT350_Adyen_OneDay",
-								"type": "DatasetReference"
-							},
-							"name": "adyendata"
-						}
-					],
-					"sinks": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT350_Adyen_DW_Stg",
-								"type": "DatasetReference"
-							},
-							"name": "sink1"
-						}
-					],
-					"transformations": [
-						{
-							"name": "derivedColumn1"
-						},
-						{
-							"name": "select1"
-						}
-					],
-					"scriptLines": [
-						"source(output(",
-						"          {Company Account} as string,",
-						"          {Merchant Account} as string,",
-						"          {Psp Reference} as string,",
-						"          {Merchant Reference} as string,",
-						"          {Payment Method} as string,",
-						"          {Booking Date} as string,",
-						"          TimeZone as string,",
-						"          {Main Currency} as string,",
-						"          {Main Amount} as string,",
-						"          {Record Type} as string,",
-						"          {Payment Currency} as string,",
-						"          {Received (PC)} as string,",
-						"          {Authorised (PC)} as string,",
-						"          {Captured (PC)} as string,",
-						"          {Settlement Currency} as string,",
-						"          {Payable (SC)} as string,",
-						"          {Commission (SC)} as string,",
-						"          {Markup (SC)} as string,",
-						"          {Scheme Fees (SC)} as string,",
-						"          {Interchange (SC)} as string,",
-						"          {Processing Fee Currency} as string,",
-						"          {Processing Fee (FC)} as string,",
-						"          {User Name} as string,",
-						"          {Payment Method Variant} as string,",
-						"          {Modification Merchant Reference} as string,",
-						"          Reserved3 as string,",
-						"          Reserved4 as string,",
-						"          Reserved5 as string,",
-						"          Reserved6 as string,",
-						"          Reserved7 as string,",
-						"          Reserved8 as string,",
-						"          Reserved9 as string,",
-						"          Reserved10 as string",
-						"     ),",
-						"     allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false) ~> adyendata",
-						"adyendata derive(PART_day = toInteger(split(split({Booking Date}, '-')[3],' ')[1]),",
-						"          PART_month = toInteger(split({Booking Date}, '-')[2]),",
-						"          PART_year = toInteger(split({Booking Date}, '-')[1])) ~> derivedColumn1",
-						"derivedColumn1 select(mapColumn(",
-						"          Company_Account = {Company Account},",
-						"          Merchant_Account = {Merchant Account},",
-						"          Psp_Reference = {Psp Reference},",
-						"          Merchant_Reference = {Merchant Reference},",
-						"          Payment_Method = {Payment Method},",
-						"          Booking_Date = {Booking Date},",
-						"          TimeZone,",
-						"          Main_Currency = {Main Currency},",
-						"          Main_Amount = {Main Amount},",
-						"          Record_Type = {Record Type},",
-						"          Payment_Currency = {Payment Currency},",
-						"          Received_PC = {Received (PC)},",
-						"          Authorised_PC = {Authorised (PC)},",
-						"          Captured_PC = {Captured (PC)},",
-						"          Settlement_Currency = {Settlement Currency},",
-						"          Payable_SC = {Payable (SC)},",
-						"          Commission_SC = {Commission (SC)},",
-						"          Markup_SC = {Markup (SC)},",
-						"          Scheme_Fees_SC = {Scheme Fees (SC)},",
-						"          Interchange_SC = {Interchange (SC)},",
-						"          Processing_Fee_Currency = {Processing Fee Currency},",
-						"          Processing_Fee_FC = {Processing Fee (FC)},",
-						"          User_Name = {User Name},",
-						"          Payment_Method_Variant = {Payment Method Variant},",
-						"          Modification_Merchant_Reference = {Modification Merchant Reference},",
-						"          Reserved3,",
-						"          Reserved4,",
-						"          Reserved5,",
-						"          Reserved6,",
-						"          Reserved7,",
-						"          Reserved8,",
-						"          Reserved9,",
-						"          Reserved10,",
-						"          PART_day,",
-						"          PART_month,",
-						"          PART_year",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> select1",
-						"select1 sink(allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     deletable:false,",
-						"     insertable:true,",
-						"     updateable:false,",
-						"     upsertable:false,",
-						"     format: 'table',",
-						"     staged: true,",
-						"     allowCopyCommand: true,",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true,",
-						"     errorHandlingOption: 'stopOnFirstError') ~> sink1"
-					]
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Excel Emissions')]",
-			"type": "Microsoft.DataFactory/factories/dataflows",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"dataset": {
-								"referenceName": "SRC_DAT299_Emission_Factors_per_site",
-								"type": "DatasetReference"
-							},
-							"name": "EmmisionsPerSite"
-						},
-						{
-							"dataset": {
-								"referenceName": "SRC_DAT299_Emission_Factors_per_fuel_type",
-								"type": "DatasetReference"
-							},
-							"name": "EmmisionsPerFuelType"
-						}
-					],
-					"sinks": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT299_STG_Emission_Factors",
-								"type": "DatasetReference"
-							},
-							"name": "sink1"
-						},
-						{
-							"dataset": {
-								"referenceName": "DST_DAT299_STG_Emission_Factors",
-								"type": "DatasetReference"
-							},
-							"name": "sink2"
-						}
-					],
-					"transformations": [
-						{
-							"name": "SplitQuestionIdsToArray"
-						},
-						{
-							"name": "RenameColumnsWithoutSpaces"
-						},
-						{
-							"name": "ExplodeQuestionsIdsAsNewRows"
-						},
-						{
-							"name": "DataSource"
-						},
-						{
-							"name": "QuestionIdsToIntegers"
-						},
-						{
-							"name": "derivedColumn1"
-						},
-						{
-							"name": "select1"
-						},
-						{
-							"name": "derivedColumn2"
-						},
-						{
-							"name": "derivedColumn3"
-						},
-						{
-							"name": "flatten1"
-						},
-						{
-							"name": "cast1"
-						},
-						{
-							"name": "derivedColumn4"
-						}
-					],
-					"scriptLines": [
-						"source(output(",
-						"          Year as short,",
-						"          YearMonth as date 'yyyy-MM',",
-						"          Unit as string,",
-						"          location_id as integer,",
-						"          {Metric Group} as string,",
-						"          {Metric sub-category} as string,",
-						"          {Actual metric} as string,",
-						"          Value as double,",
-						"          QUESTION_ID as string",
-						"     ),",
-						"     allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false) ~> EmmisionsPerSite",
-						"source(output(",
-						"          Year as string,",
-						"          YearMonth as date 'yyyy-MM',",
-						"          {Metric Group} as string,",
-						"          {Metric sub-category} as string,",
-						"          {Actual metric} as string,",
-						"          Value as double,",
-						"          {Question ID} as string",
-						"     ),",
-						"     allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false) ~> EmmisionsPerFuelType",
-						"DataSource derive(QuestionID = split(QuestionID, ',')) ~> SplitQuestionIdsToArray",
-						"EmmisionsPerSite select(mapColumn(",
-						"          Year,",
-						"          YearMonth,",
-						"          Unit,",
-						"          LocationId = location_id,",
-						"          MetricGroup = {Metric Group},",
-						"          {MetricSub-category} = {Metric sub-category},",
-						"          ActualMetric = {Actual metric},",
-						"          Value,",
-						"          QuestionID = QUESTION_ID",
-						"     ),",
-						"     skipDuplicateMapInputs: false,",
-						"     skipDuplicateMapOutputs: false) ~> RenameColumnsWithoutSpaces",
-						"SplitQuestionIdsToArray foldDown(unroll(QuestionID),",
-						"     mapColumn(",
-						"          Year,",
-						"          YearMonth,",
-						"          Unit,",
-						"          {Location id} = LocationId,",
-						"          {Metric Group} = MetricGroup,",
-						"          {Metric sub-category} = {MetricSub-category},",
-						"          {Actual metric} = ActualMetric,",
-						"          Value,",
-						"          QuestionID,",
-						"          DataSource",
-						"     ),",
-						"     skipDuplicateMapInputs: false,",
-						"     skipDuplicateMapOutputs: false) ~> ExplodeQuestionsIdsAsNewRows",
-						"RenameColumnsWithoutSpaces derive(DataSource = 'Emission_Excel_per_site') ~> DataSource",
-						"ExplodeQuestionsIdsAsNewRows cast(output(",
-						"          QuestionID as integer",
-						"     ),",
-						"     errors: true) ~> QuestionIdsToIntegers",
-						"QuestionIdsToIntegers derive(AnswerId = md5(YearMonth, {Location id}, {Actual metric}, QuestionID)) ~> derivedColumn1",
-						"EmmisionsPerFuelType select(mapColumn(",
-						"          Year,",
-						"          YearMonth,",
-						"          MetricGroup = {Metric Group},",
-						"          {MetricSub-category} = {Metric sub-category},",
-						"          ActualMetric = {Actual metric},",
-						"          Value,",
-						"          QuestionID = {Question ID}",
-						"     ),",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true) ~> select1",
-						"select1 derive(DataSource = 'Emission_Excel_per_type') ~> derivedColumn2",
-						"derivedColumn2 derive(QuestionID = split(QuestionID, ',')) ~> derivedColumn3",
-						"derivedColumn3 foldDown(unroll(QuestionID),",
-						"     mapColumn(",
-						"          Year,",
-						"          YearMonth,",
-						"          MetricGroup,",
-						"          {MetricSub-category},",
-						"          ActualMetric,",
-						"          Value,",
-						"          QuestionID,",
-						"          DataSource",
-						"     ),",
-						"     skipDuplicateMapInputs: false,",
-						"     skipDuplicateMapOutputs: false) ~> flatten1",
-						"flatten1 cast(output(",
-						"          QuestionID as integer",
-						"     ),",
-						"     errors: true) ~> cast1",
-						"cast1 derive(AnswerId = md5(YearMonth, ActualMetric, QuestionID)) ~> derivedColumn4",
-						"derivedColumn1 sink(allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     input(",
-						"          match_question_id as integer,",
-						"          question as string,",
-						"          report_filter_date as timestamp,",
-						"          answer_as_float as double,",
-						"          location_id as integer",
-						"     ),",
-						"     deletable:false,",
-						"     insertable:true,",
-						"     updateable:false,",
-						"     upsertable:false,",
-						"     format: 'table',",
-						"     staged: true,",
-						"     preSQLs:['truncate table stg_QEHS.DAT299_Emission_factors'],",
-						"     saveOrder: 1,",
-						"     errorHandlingOption: 'stopOnFirstError',",
-						"     mapColumn(",
-						"          match_question_id = QuestionID,",
-						"          question = {Actual metric},",
-						"          report_filter_date = YearMonth,",
-						"          answer_as_float = Value,",
-						"          location_id = {Location id}",
-						"     )) ~> sink1",
-						"derivedColumn4 sink(allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     input(",
-						"          match_question_id as integer,",
-						"          question as string,",
-						"          report_filter_date as timestamp,",
-						"          answer_as_float as double,",
-						"          location_id as integer",
-						"     ),",
-						"     deletable:false,",
-						"     insertable:true,",
-						"     updateable:false,",
-						"     upsertable:false,",
-						"     format: 'table',",
-						"     staged: true,",
-						"     saveOrder: 2,",
-						"     errorHandlingOption: 'stopOnFirstError',",
-						"     mapColumn(",
-						"          match_question_id = QuestionID,",
-						"          question = ActualMetric,",
-						"          report_filter_date = YearMonth,",
-						"          answer_as_float = Value",
-						"     )) ~> sink2"
-					]
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Excel History')]",
-			"type": "Microsoft.DataFactory/factories/dataflows",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"dataset": {
-								"referenceName": "SRC_DAT288_QEHS_Historical",
-								"type": "DatasetReference"
-							},
-							"name": "source1"
-						}
-					],
-					"sinks": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT288_STG_QEHS_Historical",
-								"type": "DatasetReference"
-							},
-							"name": "sink1",
-							"description": "Export data to DST_DAT_288_History_STG"
-						}
-					],
-					"transformations": [
-						{
-							"name": "derivedColumn1"
-						}
-					],
-					"scriptLines": [
-						"source(output(",
-						"          QUESTION_ID as integer,",
-						"          Value as double,",
-						"          YearMonth as date,",
-						"          location_name as string,",
-						"          answer_id as string,",
-						"          category_name as string,",
-						"          question_group_name as string,",
-						"          question as string,",
-						"          location_id as integer,",
-						"          ba as string,",
-						"          data_source as string,",
-						"          location_type as string,",
-						"          location as string,",
-						"          region as string,",
-						"          site as string,",
-						"          answer_choice_id as integer,",
-						"          category_id as integer,",
-						"          report_id as string",
-						"     ),",
-						"     allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     format: 'parquet') ~> source1",
-						"source1 derive(report_id_azure = md5(location_id, YearMonth, report_id, Value)) ~> derivedColumn1",
-						"derivedColumn1 sink(allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     input(",
-						"          report_type as string,",
-						"          report_id as string,",
-						"          question_id as integer,",
-						"          match_question_id as integer,",
-						"          question as string,",
-						"          answer_id as string,",
-						"          answer_choice_id as integer,",
-						"          answer_type as string,",
-						"          report_filter_date as timestamp,",
-						"          answer as string,",
-						"          answer_as_float as double,",
-						"          answer_updated_at as timestamp,",
-						"          is_question_required as boolean,",
-						"          status as string,",
-						"          report_deadline as timestamp,",
-						"          report_created_at as timestamp,",
-						"          position as integer,",
-						"          category_id as integer,",
-						"          category_name as string,",
-						"          category_parent_id as integer,",
-						"          category_parent_name as string,",
-						"          category_requires_follow_up_actions as boolean,",
-						"          category_assignees_field_name as string,",
-						"          category_default_deadline_interval as string,",
-						"          question_group_id as integer,",
-						"          question_group_name as string,",
-						"          place_name as string,",
-						"          location_id as integer,",
-						"          ba as string,",
-						"          facility_type as string,",
-						"          location as string,",
-						"          region as string,",
-						"          site as string,",
-						"          audit_number as integer,",
-						"          audit_completed_at as timestamp,",
-						"          audit_inspection_date as timestamp,",
-						"          audit_inspector_id as integer,",
-						"          audit_last_observation_number as integer,",
-						"          audit_max_points as double,",
-						"          audit_points as double,",
-						"          audit_score as double,",
-						"          audit_published_at as timestamp,",
-						"          audit_open_at as timestamp,",
-						"          observation_is_published as boolean,",
-						"          observation_occurred_at as timestamp,",
-						"          observation_closed_at as timestamp,",
-						"          observation_observation_number as string,",
-						"          observation_updated_at as timestamp,",
-						"          observation_audit_id as string,",
-						"          observation_audit_question_id as integer,",
-						"          data_source as string",
-						"     ),",
-						"     deletable:false,",
-						"     insertable:true,",
-						"     updateable:false,",
-						"     upsertable:false,",
-						"     format: 'table',",
-						"     staged: true,",
-						"     preSQLs:['truncate table stg_QEHS.DAT288_History'],",
-						"     errorHandlingOption: 'stopOnFirstError',",
-						"     mapColumn(",
-						"          report_id,",
-						"          question_id = QUESTION_ID,",
-						"          answer_id,",
-						"          answer_choice_id,",
-						"          report_filter_date = YearMonth,",
-						"          answer = Value,",
-						"          answer_as_float = Value,",
-						"          category_id,",
-						"          category_name,",
-						"          question_group_name,",
-						"          place_name = location_name,",
-						"          location_id,",
-						"          ba,",
-						"          facility_type = location_type,",
-						"          location,",
-						"          region,",
-						"          site,",
-						"          data_source,",
-						"          question",
-						"     )) ~> sink1"
-					]
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Excel supplier spend')]",
-			"type": "Microsoft.DataFactory/factories/dataflows",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"dataset": {
-								"referenceName": "SRC_DAT300_Supplier_spend",
-								"type": "DatasetReference"
-							},
-							"name": "source1"
-						}
-					],
-					"sinks": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT300_STG_Supplier_Spend",
-								"type": "DatasetReference"
-							},
-							"name": "sink1"
-						}
-					],
-					"transformations": [
-						{
-							"name": "SplitLocatioIids"
-						},
-						{
-							"name": "RenamingColumns"
-						},
-						{
-							"name": "AddDataSource"
-						},
-						{
-							"name": "devideSpend"
-						},
-						{
-							"name": "cast1"
-						},
-						{
-							"name": "LocationIdsFlattened"
-						}
-					],
-					"scriptLines": [
-						"source(output(",
-						"          {Vendor/supplier} as string,",
-						"          {Falcony location id} as string,",
-						"          {BA（main)} as string,",
-						"          {Sourcing Office} as string,",
-						"          {Plant description (Master table)} as string,",
-						"          {Supplier Type} as string,",
-						"          Location as string,",
-						"          {Risk country} as boolean,",
-						"          {2022 spend consolidated (EUR)} as double,",
-						"          {Status (reference only)} as string,",
-						"          {Supplier SBT status} as string,",
-						"          Region as string",
-						"     ),",
-						"     allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     preferredIntegralType: 'integer',",
-						"     preferredFractionalType: 'double') ~> source1",
-						"AddDataSource derive(location_id = split(location_id, ',')) ~> SplitLocatioIids",
-						"source1 select(mapColumn(",
-						"          ss_vendor_supplier = {Vendor/supplier},",
-						"          location_id = {Falcony location id},",
-						"          ss_BA = {BA（main)},",
-						"          ss_Sourcing_Office = {Sourcing Office},",
-						"          ss_Plant_description = {Plant description (Master table)},",
-						"          ss_Supplier_Type = {Supplier Type},",
-						"          ss_Site_location = Location,",
-						"          ss_Risk_country = {Risk country},",
-						"          spend = {2022 spend consolidated (EUR)},",
-						"          ss_Status = {Status (reference only)},",
-						"          ss_Supplier_SBT_status = {Supplier SBT status},",
-						"          Region",
-						"     ),",
-						"     skipDuplicateMapInputs: false,",
-						"     skipDuplicateMapOutputs: false) ~> RenamingColumns",
-						"RenamingColumns derive(DataSource = 'Supplier_spend') ~> AddDataSource",
-						"SplitLocatioIids derive(answer_as_float = abs(",
-						"spend /size(location_id)",
-						")) ~> devideSpend",
-						"LocationIdsFlattened cast(output(",
-						"          location_id as integer",
-						"     ),",
-						"     errors: true) ~> cast1",
-						"devideSpend foldDown(unroll(location_id),",
-						"     mapColumn(",
-						"          ss_vendor_supplier,",
-						"          location_id,",
-						"          ss_BA,",
-						"          ss_Sourcing_Office,",
-						"          ss_Plant_description,",
-						"          ss_Supplier_Type,",
-						"          ss_Site_location,",
-						"          ss_Risk_country,",
-						"          spend,",
-						"          ss_Status,",
-						"          ss_Supplier_SBT_status,",
-						"          DataSource,",
-						"          answer_as_float,",
-						"          Region",
-						"     ),",
-						"     skipDuplicateMapInputs: false,",
-						"     skipDuplicateMapOutputs: false) ~> LocationIdsFlattened",
-						"cast1 sink(allowSchemaDrift: false,",
-						"     validateSchema: false,",
-						"     input(",
-						"          ss_vendor_supplier as string,",
-						"          location_id as integer,",
-						"          ss_BA as string,",
-						"          ss_Sourcing_Office as string,",
-						"          ss_Plant_description as string,",
-						"          ss_Supplier_Type as string,",
-						"          ss_Site_location as string,",
-						"          ss_Risk_country as boolean,",
-						"          answer_as_float as double,",
-						"          ss_Status as string,",
-						"          ss_Supplier_SBT_status as string,",
-						"          data_source as string,",
-						"          region as string",
-						"     ),",
-						"     deletable:false,",
-						"     insertable:true,",
-						"     updateable:false,",
-						"     upsertable:false,",
-						"     format: 'table',",
-						"     staged: true,",
-						"     preSQLs:['truncate table stg_qehs.DAT300_Supplier_Spend'],",
-						"     errorHandlingOption: 'stopOnFirstError',",
-						"     mapColumn(",
-						"          ss_vendor_supplier,",
-						"          location_id,",
-						"          ss_BA,",
-						"          ss_Sourcing_Office,",
-						"          ss_Plant_description,",
-						"          ss_Supplier_Type,",
-						"          ss_Site_location,",
-						"          ss_Risk_country,",
-						"          answer_as_float,",
-						"          ss_Status,",
-						"          ss_Supplier_SBT_status,",
-						"          region = Region",
-						"     )) ~> sink1"
-					]
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/Pricescraping')]",
-			"type": "Microsoft.DataFactory/factories/dataflows",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"type": "MappingDataFlow",
-				"typeProperties": {
-					"sources": [
-						{
-							"dataset": {
-								"referenceName": "SRC_DAT652_PriceMonitoringScrapingDataSlim2",
-								"type": "DatasetReference"
-							},
-							"name": "PriceMonitoringScrapingDataSlim2"
-						},
-						{
-							"dataset": {
-								"referenceName": "SRC_DAT652_Priceshape_DomainPrioritization",
-								"type": "DatasetReference"
-							},
-							"name": "PriceshapeDomainPrioritization"
-						}
-					],
-					"sinks": [
-						{
-							"dataset": {
-								"referenceName": "DST_DAT652_Priceshape_ScrapingDataDomain",
-								"type": "DatasetReference"
-							},
-							"name": "sink",
-							"rejectedDataLinkedService": {
-								"referenceName": "LS_ADLS_01",
-								"type": "LinkedServiceReference"
-							}
-						}
-					],
-					"transformations": [
-						{
-							"name": "innerjoin"
-						}
-					],
-					"scriptLines": [
-						"source(output(",
-						"          ImageLink as string,",
-						"          Filename as string,",
-						"          ProductHierarchyNameL1 as string,",
-						"          ProductHierarchyNameL2 as string,",
-						"          Domain as string,",
-						"          Median as decimal(19,2),",
-						"          {SAP/JDE} as string,",
-						"          Average as decimal(19,2),",
-						"          ShortCode as string,",
-						"          CustomLabel_0 as integer,",
-						"          Availability as string,",
-						"          Link as string,",
-						"          Description as string,",
-						"          Brand as string,",
-						"          LastRescrape as timestamp,",
-						"          IteMGroupId as string,",
-						"          ClearPrice as decimal(19,2),",
-						"          PeriodExchangeRate_ScrapingData as decimal(14,4),",
-						"          ClearPrice_Eur as decimal(38,19),",
-						"          mpn as string,",
-						"          Gtin as long,",
-						"          Currency_ScrapingData as string,",
-						"          Currency_Local_RRP as string,",
-						"          GlobalProductCode as string,",
-						"          ProductHierarchyNameL3 as string,",
-						"          GlobalProductName as string,",
-						"          CountryName as string,",
-						"          BusinessAreaName as string,",
-						"          Local_RRP as decimal(23,6),",
-						"          PeriodExchangeRate_Local_RRP as decimal(14,4),",
-						"          Local_RRP_Eur as decimal(38,19),",
-						"          VAT as string,",
-						"          BlackPrice as decimal(19,2),",
-						"          LoadDate as date,",
-						"          VAT_Available as string,",
-						"          {VAT%} as integer,",
-						"          VATIncluded as integer,",
-						"          SubBrand as string,",
-						"          SalesUnit as string,",
-						"          HasCompetitor as string,",
-						"          Competitor_EAN as long,",
-						"          Competitor_Link as string,",
-						"          Competitor_Brand as string,",
-						"          Competitor_ProductName as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     isolationLevel: 'READ_UNCOMMITTED',",
-						"     query: 'SELECT \\n[GlobalProductCode]\\n,sum([ClearPrice_Eur]) as [ClearPrice_Eur]\\n,sum([Median]) [Median]\\n,sum([Average]) as [Average]\\n,[Domain]\\n,[CountryName]\\n,[LastRescrape]\\n\\nFROM [BL_consumer].[v_DAT652_PriceMonitoring_ScrapingData_Slim2]\\nwhere GlobalProductCode is not null and Domain is not null  and ClearPrice_Eur is not null and CountryName is not null and LastRescrape is not null \\nGROUP BY [GlobalProductCode], [Domain], [CountryName], [LastRescrape]',",
-						"     format: 'query',",
-						"     staged: true,",
-						"     partitionBy('hash', 2,",
-						"          ERROR_FUNCTION('')",
-						"     )) ~> PriceMonitoringScrapingDataSlim2",
-						"source(output(",
-						"          Brand as string,",
-						"          CountryName as string,",
-						"          Domain as string,",
-						"          {#SKUs per old scope} as string,",
-						"          {Remove?} as string",
-						"     ),",
-						"     allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     ignoreNoFilesFound: false,",
-						"     partitionBy('hash', 2,",
-						"          ERROR_FUNCTION('')",
-						"     )) ~> PriceshapeDomainPrioritization",
-						"PriceMonitoringScrapingDataSlim2, PriceshapeDomainPrioritization join(PriceMonitoringScrapingDataSlim2@Domain == PriceshapeDomainPrioritization@Domain",
-						"     && PriceMonitoringScrapingDataSlim2@CountryName == PriceshapeDomainPrioritization@CountryName,",
-						"     joinType:'inner',",
-						"     matchType:'exact',",
-						"     ignoreSpaces: false,",
-						"     broadcast: 'auto')~> innerjoin",
-						"innerjoin sink(allowSchemaDrift: true,",
-						"     validateSchema: false,",
-						"     input(",
-						"          ImageLink as string,",
-						"          Filename as string,",
-						"          ProductHierarchyNameL1 as string,",
-						"          ProductHierarchyNameL2 as string,",
-						"          Domain as string,",
-						"          Median as decimal(19,2),",
-						"          {SAP/JDE} as string,",
-						"          Average as decimal(19,2),",
-						"          ShortCode as string,",
-						"          CustomLabel_0 as integer,",
-						"          Availability as string,",
-						"          Link as string,",
-						"          Description as string,",
-						"          Brand as string,",
-						"          LastRescrape as timestamp,",
-						"          IteMGroupId as string,",
-						"          ClearPrice as decimal(19,2),",
-						"          PeriodExchangeRate_ScrapingData as decimal(14,4),",
-						"          ClearPrice_Eur as decimal(38,19),",
-						"          Gtin as long,",
-						"          Currency_ScrapingData as string,",
-						"          Currency_Local_RRP as string,",
-						"          GlobalProductCode as string,",
-						"          ProductHierarchyNameL3 as string,",
-						"          GlobalProductName as string,",
-						"          CountryName as string,",
-						"          BusinessAreaName as string,",
-						"          Local_RRP as decimal(23,6),",
-						"          PeriodExchangeRate_Local_RRP as decimal(14,4),",
-						"          Local_RRP_Eur as decimal(38,19),",
-						"          VAT as string,",
-						"          BlackPrice as decimal(19,2),",
-						"          LoadDate as date,",
-						"          VAT_Available as string,",
-						"          {VAT%} as integer,",
-						"          VATIncluded as integer,",
-						"          SubBrand as string,",
-						"          SalesUnit as string,",
-						"          HasCompetitor as string,",
-						"          Competitor_EAN as long,",
-						"          Competitor_Link as string,",
-						"          Competitor_Brand as string,",
-						"          Competitor_ProductName as string",
-						"     ),",
-						"     format: 'parquet',",
-						"     umask: 0022,",
-						"     preCommands: [],",
-						"     postCommands: [],",
-						"     skipDuplicateMapInputs: true,",
-						"     skipDuplicateMapOutputs: true,",
-						"     mapColumn(",
-						"          GlobalProductCode,",
-						"          Domain = PriceMonitoringScrapingDataSlim2@Domain,",
-						"          CountryName = PriceMonitoringScrapingDataSlim2@CountryName,",
-						"          LastRescrape,",
-						"          ClearPrice_Eur,",
-						"          Median,",
-						"          Average",
-						"     ),",
-						"     partitionBy('hash', 2,",
-						"          ERROR_FUNCTION('')",
-						"     )) ~> sink"
-					]
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/INT114_DAT150_PA_Source_to_Stage')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Src to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 4,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "OracleSource",
-								"oracleReaderQuery": "SELECT\n    SDATE\n      ,LEVEL1\n      ,LEVEL2\n      ,LEVEL3\n      ,to_char(S_PREDX) as S_PREDX\n      ,to_char(SALES_FCST) as SALES_FCST\n      ,to_char(XXX_FCST_PUB_STAT) as XXX_FCST_PUB_STAT\n      ,to_char(XXX_M_VAL_OLD) as XXX_M_VAL_OLD\n      ,to_char(XXX_FCST_PUP_ADJ) as XXX_FCST_PUP_ADJ\n      ,to_char(XXX_FCST_PUB_CONS) as XXX_FCST_PUB_CONS\n      ,to_char(XXX_FSK_ASP_FNL) as XXX_FSK_ASP_FNL\n      ,FSK_OVR_REASON_CODE_EXP\n      ,to_char(RECORD_TYPE) as RECORD_TYPE\n  FROM DEMANTRA.BIEO_FSK_COGNOS_EXPORT",
-								"partitionOption": "None",
-								"queryTimeout": "02:00:00"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table stg_demantra.DAT150_Demantra_PA_BIEO_FSK_COGNOS_EXPORT",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DEMANTRA_PA_BIEO_FSK_COGNOS_EXPORT",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DEMANTRA_PA_BIEO_COGNOS",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "StgToRaw",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Src to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 4,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_demantra].[usp_DAT150_Demantra_PA_BIEO_FSK_COGNOS_EXPORT_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT114_DAT150_Demantra_Item_Chaining",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "StgToRaw",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT114_DAT150_Demantra_Item_Chaining",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "INT102_DAT150_Demantra_Deltas",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT114_DAT150_Demantra_Item_Chaining",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT102_DAT150_Demantra_Deltas",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT114_DAT150_ForecastGroups",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "INT102_DAT150_Demantra_Deltas",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT114_DAT150_ForecastGroups",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT114/Post_Apollo"
-				},
-				"annotations": []
 			},
 			"dependsOn": []
 		}
