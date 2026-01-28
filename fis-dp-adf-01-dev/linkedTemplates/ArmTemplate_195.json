@@ -13,6 +13,1625 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_LoadFiles_Dynamic_Excel_01')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Load excel files into [stg_pos].[DAT637_EXCEL_Landing_Generic_01] table.\n(one Excel row in control table)",
+				"activities": [
+					{
+						"name": "Delete old Excel files",
+						"description": "Delete old files from Data Lake Excel folder.",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "Set variable vDataLakeExcelPath",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vFileServerSrcExcelPath",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable SPName_FileListTables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable SP Data to Tables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vSPName_FileLoadErrorLog",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vSPName_LoadFileAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vSPName_ExcelLanding",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": {
+										"value": "@variables('vDataLakeExcelPath')",
+										"type": "Expression"
+									}
+								}
+							},
+							"enableLogging": false,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": false,
+								"wildcardFileName": "*.xls*",
+								"enablePartitionDiscovery": false
+							}
+						}
+					},
+					{
+						"name": "read dynamic control table - Excel",
+						"description": "reads Excel row of \n[stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\n",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set vETL_TimeStamp",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set vETL_RunID",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT637_POS_LOAD_Dynamic_Control_01]\nwhere\n[Reference] = 'Excel'\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT637_POS_LOAD_Dynamic_Control_01"
+								}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "Set variable vDataLakeExcelPath",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataLakeExcelPath",
+							"value": {
+								"value": "@activity('read dynamic control table - Excel').output.firstRow.Str01",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vFileServerSrcExcelPath",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vFileServerSrcExcelPath",
+							"value": {
+								"value": "@activity('read dynamic control table - Excel').output.firstRow.Str02",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Copy-in files-Excel to DataLake",
+						"description": "Copies Excel files to Data Lake (BIN)\n",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Delete old Excel files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BinarySource",
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": false,
+									"wildcardFileName": "*.xls*",
+									"deleteFilesAfterCompletion": false
+								},
+								"formatSettings": {
+									"type": "BinaryReadSettings"
+								}
+							},
+							"sink": {
+								"type": "BinarySink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								}
+							},
+							"enableStaging": false,
+							"enableSkipIncompatibleRow": false,
+							"skipErrorFile": {
+								"fileMissing": false,
+								"dataInconsistency": false
+							},
+							"validateDataConsistency": true
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolderPath": {
+										"value": "@variables('vFileServerSrcExcelPath')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": {
+										"value": "@variables('vDataLakeExcelPath')",
+										"type": "Expression"
+									}
+								}
+							}
+						]
+					},
+					{
+						"name": "Set variable SPName_FileListTables",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_FileListTables",
+							"value": {
+								"value": "@activity('read dynamic control table - Excel').output.firstRow.Str03",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Truncate Excel File List table",
+						"description": "Truncates Excel File list table by calling the Stored Procedure",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy-in files-Excel to DataLake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": {
+								"value": "@variables('vSPName_FileListTables')",
+								"type": "Expression"
+							},
+							"storedProcedureParameters": {
+								"Function": {
+									"value": "Truncate",
+									"type": "String"
+								},
+								"FileName": {
+									"value": " ",
+									"type": "String"
+								},
+								"Table": {
+									"value": "Excel",
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Get FileNames Excel",
+						"description": "uses 'Excel' dataset type",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "Truncate Excel File List table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": {
+										"value": "@variables('vDataLakeExcelPath')",
+										"type": "Expression"
+									}
+								}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "BinaryReadSettings"
+							}
+						}
+					},
+					{
+						"name": "Filter Excel files",
+						"description": "make sure they are Excel files",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "Get FileNames Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get FileNames Excel').output.childitems",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@and(\nequals( item().type , 'File' )\n,\nor(\nendswith(   item().name  , '.xls' ),\nendswith(   item().name  , '.xlsx' )\n)\n)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "ForEach Excel File Insert name to Excel File List",
+						"description": "uses stored procedure to list the Excel files into the Excel file list table.",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Filter Excel files",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Filter Excel files').output.Value\n",
+								"type": "Expression"
+							},
+							"isSequential": false,
+							"activities": [
+								{
+									"name": "Populate Excel File List table",
+									"type": "SqlServerStoredProcedure",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"storedProcedureName": {
+											"value": "@variables('vSPName_FileListTables')",
+											"type": "Expression"
+										},
+										"storedProcedureParameters": {
+											"Function": {
+												"value": "Insert",
+												"type": "String"
+											},
+											"FileName": {
+												"value": {
+													"value": "@item().name",
+													"type": "Expression"
+												},
+												"type": "String"
+											},
+											"Table": {
+												"value": "Excel",
+												"type": "String"
+											}
+										}
+									},
+									"linkedServiceName": {
+										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+										"type": "LinkedServiceReference"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Truncate dest data table",
+						"description": "This stored Proc takes three input parameters:\n@Function    ('Truncate', 'CopyData')\n@FileName\n@Type  ('Excel', 'TXT','CSV')\n\nmakes parameters: \nRtn_Schema\nRtn_TableName \navailable.",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "ForEach Excel File Insert name to Excel File List",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": {
+									"value": "@variables('vSPName_DataToTables')",
+									"type": "Expression"
+								},
+								"storedProcedureParameters": {
+									"Function": {
+										"type": "String",
+										"value": "Truncate"
+									},
+									"FileName": {
+										"type": "String",
+										"value": " "
+									},
+									"Type": {
+										"type": "String",
+										"value": "Excel"
+									}
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " ",
+									"pTheTableName": " "
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable SP Data to Tables",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_DataToTables",
+							"value": {
+								"value": "@activity('read dynamic control table - Excel').output.firstRow.Str06",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Lookup Excel Files in Table",
+						"description": "Gets list of source filenames for the following \"ForEach\" loop.",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "Set variable vDataDest_Excel_Schema",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vDataDest_Excel_FileCategory",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vFileListTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vDataSRC_Excel_Schema",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set variable vDataDest_Excel_TableName",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+								"type": "DatasetReference",
+								"parameters": {
+									"pSchema": {
+										"value": "@variables('vDataSRC_Excel_Schema')",
+										"type": "Expression"
+									},
+									"pTableName": {
+										"value": "@variables('vFileListTable')",
+										"type": "Expression"
+									}
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "Set variable vDataDest_Excel_Schema",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataDest_Excel_Schema",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_Schema",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vDataDest_Excel_FileCategory",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataDest_Excel_FileCategory",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_FileCategory",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "ForEach Excel File in List do copy data",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup Excel Files in Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup Excel Files in Table').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Find file info",
+									"description": "Business logic to find match against table of filename patterns. Get file info.",
+									"type": "Lookup",
+									"dependsOn": [
+										{
+											"activity": "Set variable vFileName_Excel",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "SqlDWSource",
+											"sqlReaderStoredProcedureName": {
+												"value": "@variables('vSPName_DataToTables')\n",
+												"type": "Expression"
+											},
+											"storedProcedureParameters": {
+												"Function": {
+													"type": "String",
+													"value": "copyData"
+												},
+												"FileName": {
+													"type": "String",
+													"value": {
+														"value": "@item().FileName",
+														"type": "Expression"
+													}
+												},
+												"Type": {
+													"type": "String",
+													"value": "Excel"
+												}
+											},
+											"queryTimeout": "02:00:00",
+											"partitionOption": "None"
+										},
+										"dataset": {
+											"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+											"type": "DatasetReference",
+											"parameters": {
+												"pSchema": " ",
+												"pTableName": " "
+											}
+										}
+									}
+								},
+								{
+									"name": "If pattern match found",
+									"description": "If Filename matches a Pattern in the table.\nChecks Rtn_RetailerExtractKey value returned from stored procedure... if 0, then no match was found.",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Find file info",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@not(equals(0, activity('Find file info').output.firstRow.Rtn_RetailerExtractKey ))",
+											"type": "Expression"
+										},
+										"ifFalseActivities": [
+											{
+												"name": "Bad File",
+												"description": "no pattern match found",
+												"type": "Wait",
+												"dependsOn": [],
+												"userProperties": [],
+												"typeProperties": {
+													"waitTimeInSeconds": 1
+												}
+											}
+										],
+										"ifTrueActivities": [
+											{
+												"name": "Bad - update file list",
+												"description": "update row in file list table to show file was NOT loaded\n(B)",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Load Excel file data into Table",
+														"dependencyConditions": [
+															"Failed"
+														]
+													},
+													{
+														"activity": "run SP work around",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_FileListTables')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"Function": {
+															"value": "Load-Bad",
+															"type": "String"
+														},
+														"FileName": {
+															"value": {
+																"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Table": {
+															"value": "Excel",
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Good - update file list",
+												"description": "update row in file list table to show file was loaded OK\n(L)",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "run SP work around",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_FileListTables')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"Function": {
+															"value": "Loaded-File",
+															"type": "String"
+														},
+														"FileName": {
+															"value": {
+																"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Table": {
+															"value": "Excel",
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Wait dummy on-skipped",
+												"type": "Wait",
+												"dependsOn": [
+													{
+														"activity": "Good - update file list",
+														"dependencyConditions": [
+															"Skipped"
+														]
+													},
+													{
+														"activity": "Good - write Audit row",
+														"dependencyConditions": [
+															"Skipped"
+														]
+													},
+													{
+														"activity": "log- EXCEL files copied",
+														"dependencyConditions": [
+															"Skipped"
+														]
+													}
+												],
+												"userProperties": [],
+												"typeProperties": {
+													"waitTimeInSeconds": 1
+												}
+											},
+											{
+												"name": "Bad - Log error to table",
+												"description": "",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Load Excel file data into Table",
+														"dependencyConditions": [
+															"Failed"
+														]
+													},
+													{
+														"activity": "run SP work around",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_FileLoadErrorLog')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"FileType": {
+															"value": "Excel",
+															"type": "String"
+														},
+														"RunID": {
+															"value": {
+																"value": "@{pipeline().RunId}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Source": {
+															"value": {
+																"value": "@{item().FileName}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Execution_Status": {
+															"value": {
+																"value": "@{activity('Load Excel file data into Table').output.executionDetails[0].status}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"ErrorDescription": {
+															"value": {
+																"value": "@{activity('Load Excel file data into Table').error.message}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"ErrorCode": {
+															"value": {
+																"value": "@{activity('Load Excel file data into Table').error.errorCode}",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"FailureType": {
+															"value": {
+																"value": "@activity('Load Excel file data into Table').error.failureType\n",
+																"type": "Expression"
+															},
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Good - write Audit row",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "run SP work around",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_LoadFileAudit')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"FileName": {
+															"value": {
+																"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Type": {
+															"value": "Excel",
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "Load Excel file data into Table",
+												"description": "Load file contents of Excel file into generic table. 1st row is assumed to be column headers.",
+												"type": "Copy",
+												"dependsOn": [],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"source": {
+														"type": "ExcelSource",
+														"additionalColumns": [
+															{
+																"name": "ETL_TimeStamp",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.RTN_ETL_TimeStamp",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "ETL_RunID",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_ETL_RunID",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "Date",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_Date",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "Time",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_Time",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "FileCategory",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_FileCategory",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "FileName",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_FileName",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "RetailerExtractKey",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_RetailerExtractKey",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "RetailerInfoID",
+																"value": {
+																	"value": "@activity('Find file info').output.firstRow.Rtn_ID",
+																	"type": "Expression"
+																}
+															},
+															{
+																"name": "DestinationTableName",
+																"value": {
+																	"value": "@activity('Find file info').output.FirstRow.Rtn_DestTblName",
+																	"type": "Expression"
+																}
+															}
+														],
+														"storeSettings": {
+															"type": "AzureBlobFSReadSettings",
+															"recursive": false,
+															"wildcardFileName": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_FileName",
+																"type": "Expression"
+															},
+															"enablePartitionDiscovery": false
+														}
+													},
+													"sink": {
+														"type": "SqlDWSink",
+														"allowPolyBase": true,
+														"polyBaseSettings": {
+															"rejectValue": 0,
+															"rejectType": "value",
+															"useTypeDefault": true
+														}
+													},
+													"enableStaging": true,
+													"stagingSettings": {
+														"linkedServiceName": {
+															"referenceName": "LS_ADLS_01",
+															"type": "LinkedServiceReference"
+														}
+													},
+													"enableSkipIncompatibleRow": false,
+													"translator": {
+														"value": "@json(activity('Find file info').output.firstRow.Rtn_json_mapping)",
+														"type": "Expression"
+													}
+												},
+												"inputs": [
+													{
+														"referenceName": "SRC_DAT247_Dynamic_DataLake_EXCEL",
+														"type": "DatasetReference",
+														"parameters": {
+															"pTheFolderPath": {
+																"value": "@variables('vDataLakeExcelPath')",
+																"type": "Expression"
+															},
+															"pTheSheetName": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_SheetName",
+																"type": "Expression"
+															},
+															"pTheRange": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_TheCellRange",
+																"type": "Expression"
+															}
+														}
+													}
+												],
+												"outputs": [
+													{
+														"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+														"type": "DatasetReference",
+														"parameters": {
+															"pTheSchema": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_Schema",
+																"type": "Expression"
+															},
+															"pTheTableName": {
+																"value": "@activity('Find file info').output.firstRow.Rtn_TableName",
+																"type": "Expression"
+															}
+														}
+													}
+												]
+											},
+											{
+												"name": "log- EXCEL files copied",
+												"description": "EXCEL files copied to data lake",
+												"type": "Script",
+												"dependsOn": [
+													{
+														"activity": "run SP work around",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												},
+												"typeProperties": {
+													"scripts": [
+														{
+															"type": "Query",
+															"text": {
+																"value": "execute [pos].[usp_DAT637_POS_LOG_PROGRESS_01]  '-------------------- pipeline --------------------', 0, 'EXCEL file copied to data lake', '@{activity('Find file info').output.FirstRow.Rtn_FileName}';\n",
+																"type": "Expression"
+															}
+														}
+													],
+													"scriptBlockExecutionTimeout": "02:00:00"
+												}
+											},
+											{
+												"name": "run SP work around",
+												"description": "work around for sudden Excel copy data not working. populates 'additional rows' data that was taken out from previous activity",
+												"type": "SqlServerStoredProcedure",
+												"dependsOn": [
+													{
+														"activity": "Load Excel file data into Table",
+														"dependencyConditions": [
+															"Succeeded"
+														]
+													}
+												],
+												"policy": {
+													"timeout": "0.01:00:00",
+													"retry": 0,
+													"retryIntervalInSeconds": 30,
+													"secureOutput": false,
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"storedProcedureName": {
+														"value": "@variables('vSPName_ExcelLanding')",
+														"type": "Expression"
+													},
+													"storedProcedureParameters": {
+														"Function": {
+															"value": "copyData",
+															"type": "String"
+														},
+														"FileName": {
+															"value": {
+																"value": "@variables('vFileName_Excel')",
+																"type": "Expression"
+															},
+															"type": "String"
+														},
+														"Type": {
+															"value": "Excel",
+															"type": "String"
+														}
+													}
+												},
+												"linkedServiceName": {
+													"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+													"type": "LinkedServiceReference"
+												}
+											},
+											{
+												"name": "send Excel File failure email",
+												"type": "ExecutePipeline",
+												"dependsOn": [
+													{
+														"activity": "Load Excel file data into Table",
+														"dependencyConditions": [
+															"Failed"
+														]
+													}
+												],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT611_SendPOSEmail_01",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"pFunction": "FileLoadFailure",
+														"pData1": {
+															"value": "@variables('vFileName_Excel')",
+															"type": "Expression"
+														},
+														"pData2": " ",
+														"pData3": " "
+													}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Set variable vFileName_Excel",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "vFileName_Excel",
+										"value": {
+											"value": "@item().FileName",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Set variable vFileListTable",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vFileListTable",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_SrcTableName",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vSPName_FileLoadErrorLog",
+						"description": "str04",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_FileLoadErrorLog",
+							"value": {
+								"value": "@activity('read dynamic control table - Excel').output.firstRow.Str04",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set vETL_TimeStamp",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "GRAB ETL Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vETL_TimeStamp",
+							"value": {
+								"value": "@activity('GRAB ETL Values').output.firstRow.RTN_ETL_TimeStamp",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set vETL_RunID",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "GRAB ETL Values",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vETL_RunID",
+							"value": {
+								"value": "@activity('GRAB ETL Values').output.firstRow.RTN_RunId",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "GRAB ETL Values",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[[pos].[usp_DAT637_POS_LoadFile_ETLValues_01]",
+								"storedProcedureParameters": {
+									"Function": {
+										"type": "String",
+										"value": "GRAB"
+									},
+									"RunID": {
+										"type": "String",
+										"value": " "
+									},
+									"UTCNow": {
+										"type": "String",
+										"value": " "
+									},
+									"ADFName": {
+										"type": "String",
+										"value": "dummy"
+									},
+									"ETLPipeline": {
+										"type": "String",
+										"value": " "
+									}
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileList_SQL",
+								"type": "DatasetReference",
+								"parameters": {
+									"pSchema": " ",
+									"pTableName": " "
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vSPName_LoadFileAudit",
+						"description": "str05",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_LoadFileAudit",
+							"value": {
+								"value": "@activity('read dynamic control table - Excel').output.firstRow.Str05",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Done Loading Excel files",
+						"type": "Wait",
+						"dependsOn": [
+							{
+								"activity": "ForEach Excel File in List do copy data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"waitTimeInSeconds": 1
+						}
+					},
+					{
+						"name": "Set variable vDataSRC_Excel_Schema",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataSRC_Excel_Schema",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_SrcSchema",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vDataDest_Excel_TableName",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Truncate dest data table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vDataDest_Excel_TableName",
+							"value": {
+								"value": "@activity('Truncate dest data table').output.firstRow.Rtn_TableName",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set variable vSPName_ExcelLanding",
+						"description": "str09",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read dynamic control table - Excel",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vSPName_ExcelLanding",
+							"value": {
+								"value": "@activity('read dynamic control table - Excel').output.firstRow.Str09",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vDataLakeExcelPath": {
+						"type": "String"
+					},
+					"vFileServerSrcExcelPath": {
+						"type": "String"
+					},
+					"vSPName_FileListTables": {
+						"type": "String"
+					},
+					"vSPName_DataToTables": {
+						"type": "String"
+					},
+					"vDataDest_Excel_Schema": {
+						"type": "String"
+					},
+					"vDataDest_Excel_TableName": {
+						"type": "String"
+					},
+					"vFileListTable": {
+						"type": "String"
+					},
+					"vSPName_FileLoadErrorLog": {
+						"type": "String"
+					},
+					"vETL_TimeStamp": {
+						"type": "String"
+					},
+					"vETL_RunID": {
+						"type": "String"
+					},
+					"vETL_UTCNow": {
+						"type": "String"
+					},
+					"vSPName_LoadFileAudit": {
+						"type": "String"
+					},
+					"vDataSRC_Excel_Schema": {
+						"type": "String"
+					},
+					"vDataDest_Excel_FileCategory": {
+						"type": "String"
+					},
+					"vFileName_Excel": {
+						"type": "String"
+					},
+					"vSPName_ExcelLanding": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT611/DAT247"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT611_DAT247_LoadFiles_Dynamic_TXT_01')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -4735,34 +6354,6 @@
 								"Monday"
 							]
 						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_Copa_DAT644_SubTotals_Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT614_DAT644_SAP_COPA_SubTotals",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-05-24T12:54:00Z",
-						"timeZone": "UTC"
 					}
 				}
 			},
