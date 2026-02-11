@@ -13,6 +13,216 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT153_DAT269_History_ArchiveFiles')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get SAP CX Files in Inbound DAT269",
+						"type": "GetMetadata",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "SRC_DAT269_SAPCX_Inbound_Folder",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"fieldList": [
+								"childItems"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "BinaryReadSettings"
+							}
+						}
+					},
+					{
+						"name": "Get csv files only",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "Get SAP CX Files in Inbound DAT269",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get SAP CX Files in Inbound DAT269').output.childItems",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@endswith(item()['name'], '.csv') ",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Get files older than 7 days only",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "Get csv files only",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get csv files only').output.Value",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@less(substring(split(item()['name'],'_')[3],0,8),formatDateTime(addDays(utcNow(),-7),'yyyyMMdd'))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Archive files older than 7 days",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Get files older than 7 days only",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Get files older than 7 days only').output.Value",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Archive file SAP CX",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "BinarySource",
+											"storeSettings": {
+												"type": "AzureBlobFSReadSettings",
+												"recursive": true,
+												"deleteFilesAfterCompletion": false
+											},
+											"formatSettings": {
+												"type": "BinaryReadSettings"
+											}
+										},
+										"sink": {
+											"type": "BinarySink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "SRC_DAT269_SAPCX_Inbound_File",
+											"type": "DatasetReference",
+											"parameters": {
+												"filename": {
+													"value": "@item()['name']",
+													"type": "Expression"
+												}
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "SRC_DAT269_SAPCX_Inbound_Archive_File",
+											"type": "DatasetReference",
+											"parameters": {
+												"filename": {
+													"value": "@item()['name']",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "Delete original file",
+									"type": "Delete",
+									"dependsOn": [
+										{
+											"activity": "Archive file SAP CX",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"dataset": {
+											"referenceName": "SRC_DAT269_SAPCX_Inbound_File",
+											"type": "DatasetReference",
+											"parameters": {
+												"filename": {
+													"value": "@item()['name']",
+													"type": "Expression"
+												}
+											}
+										},
+										"enableLogging": false,
+										"storeSettings": {
+											"type": "AzureBlobFSReadSettings",
+											"recursive": true,
+											"enablePartitionDiscovery": false
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT153/History"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT153_DAT269_SAPCX_STG_RAW')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3616,53 +3826,6 @@
 				},
 				"folder": {
 					"name": "INT157/Daily run"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_FullLoadRAWToMappedCurrencyTable')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Full Load from RAW to Currency Mapped Table",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_consumer].[usp_load_DAT267_Priceshape_scrapingdata_full_load]",
-							"storedProcedureParameters": {
-								"StartDate": {
-									"value": "",
-									"type": "Datetime"
-								},
-								"EndDate": {
-									"value": "",
-									"type": "Datetime"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT157/Refactoring"
 				},
 				"annotations": []
 			},
