@@ -13,6 +13,1234 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_FP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Date Range Generator",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0, add(div(pipeline().parameters.api_number_of_days,pipeline().parameters.api_number_of_days_to_fetch_at_once),1))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Append variable1",
+									"type": "AppendVariable",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "end_dates",
+										"value": {
+											"value": "@adddays(if(equals(pipeline().parameters.api_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.api_end_date),mul(mul(-1, item()),pipeline().parameters.api_number_of_days_to_fetch_at_once))",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Execute the notebooks",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Date Range Generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('end_dates')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Increase number of runs",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "number_of_runs",
+										"value": {
+											"value": "@string(add(int(variables('count_keeper')),1))",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Copy that value to avoid self referencing",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Increase number of runs",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "count_keeper",
+										"value": {
+											"value": "@variables('number_of_runs')",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "If AdsInsights",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Copy that value to avoid self referencing",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@contains(pipeline().parameters.execution_array, 'AdsInsights')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "MetaAds_Notebooks_AdsInsights_FP",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_AdsInsights_FP",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"load_day": {
+															"value": "@pipeline().parameters.load_day",
+															"type": "Expression"
+														},
+														"load_month": {
+															"value": "@pipeline().parameters.load_month",
+															"type": "Expression"
+														},
+														"load_year": {
+															"value": "@pipeline().parameters.load_year",
+															"type": "Expression"
+														},
+														"ad_accounts": {
+															"value": "@pipeline().parameters.ads_accounts",
+															"type": "Expression"
+														},
+														"api_start_date": {
+															"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+															"type": "Expression"
+														},
+														"api_end_date": {
+															"value": "@split(item(),'T')[0]",
+															"type": "Expression"
+														},
+														"number_of_ad_insights_parts": {
+															"value": "@pipeline().parameters.num_AdsInsights_parts",
+															"type": "Expression"
+														},
+														"progress": {
+															"value": "@div(mul(float(variables('number_of_runs')),100),length(variables('end_dates')))",
+															"type": "Expression"
+														},
+														"wait_seconds_between_notebooks": {
+															"value": "@pipeline().parameters.api_number_of_seconds_to_wait",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "If metricsMKT",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "If AdsInsights",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@contains(pipeline().parameters.execution_array, 'MetricsMKT')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "PIPE_INT158_DAT266_MetaAds_Notebooks_metricsMKT_FP",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_metricsMKT_FP",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"load_day": {
+															"value": "@pipeline().parameters.load_day",
+															"type": "Expression"
+														},
+														"load_month": {
+															"value": "@pipeline().parameters.load_month",
+															"type": "Expression"
+														},
+														"load_year": {
+															"value": "@pipeline().parameters.load_year",
+															"type": "Expression"
+														},
+														"ad_accounts": {
+															"value": "@pipeline().parameters.ads_accounts",
+															"type": "Expression"
+														},
+														"api_start_date": {
+															"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+															"type": "Expression"
+														},
+														"api_end_date": {
+															"value": "@split(item(),'T')[0]",
+															"type": "Expression"
+														},
+														"wait_seconds_between_notebooks": {
+															"value": "@pipeline().parameters.api_number_of_seconds_to_wait",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "If Dimensions",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "If metricsMKT",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@contains(pipeline().parameters.execution_array, 'Dimensions')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "PIPE_INT158_DAT266_MetaAds_Notebooks_Dimensions_FP",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Dimensions_FP",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"load_day": {
+															"value": "@pipeline().parameters.load_day",
+															"type": "Expression"
+														},
+														"load_month": {
+															"value": "@pipeline().parameters.load_month",
+															"type": "Expression"
+														},
+														"load_year": {
+															"value": "@pipeline().parameters.load_year",
+															"type": "Expression"
+														},
+														"ad_accounts": {
+															"value": "@pipeline().parameters.ads_accounts",
+															"type": "Expression"
+														},
+														"api_start_date": {
+															"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+															"type": "Expression"
+														},
+														"api_end_date": {
+															"value": "@split(item(),'T')[0]",
+															"type": "Expression"
+														},
+														"wait_seconds_between_notebooks": {
+															"value": "@pipeline().parameters.api_number_of_seconds_to_wait",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"api_end_date": {
+						"type": "string"
+					},
+					"api_number_of_days": {
+						"type": "int"
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int"
+					},
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					},
+					"ads_accounts": {
+						"type": "string"
+					},
+					"execution_array": {
+						"type": "string"
+					},
+					"num_AdsInsights_parts": {
+						"type": "int"
+					},
+					"num_metricsMKT_parts": {
+						"type": "int"
+					},
+					"api_number_of_seconds_to_wait": {
+						"type": "int"
+					}
+				},
+				"variables": {
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					},
+					"number_of_runs": {
+						"type": "String",
+						"defaultValue": "0"
+					},
+					"count_keeper": {
+						"type": "String",
+						"defaultValue": "0"
+					}
+				},
+				"folder": {
+					"name": "INT158/Full Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_InitialLoadAdsInsights')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Date Range Generator",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0, add(div(pipeline().parameters.api_number_of_days,pipeline().parameters.api_number_of_days_to_fetch_at_once),1))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Append variable1",
+									"type": "AppendVariable",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "end_dates",
+										"value": {
+											"value": "@adddays(if(equals(pipeline().parameters.api_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.api_end_date),mul(mul(-1, item()),pipeline().parameters.api_number_of_days_to_fetch_at_once))",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Execute the notebooks",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Date Range Generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('end_dates')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "execute notebook",
+									"type": "ExecutePipeline",
+									"dependsOn": [
+										{
+											"activity": "Copy that value to avoid self referencing",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_InitialLoadAdsInsights",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_day": {
+												"value": "@pipeline().parameters.load_day",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@pipeline().parameters.load_month",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@pipeline().parameters.load_year",
+												"type": "Expression"
+											},
+											"ad_accounts": {
+												"value": "@pipeline().parameters.ads_accounts",
+												"type": "Expression"
+											},
+											"api_start_date": {
+												"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+												"type": "Expression"
+											},
+											"api_end_date": {
+												"value": "@split(item(),'T')[0]",
+												"type": "Expression"
+											},
+											"progress": {
+												"value": "@div(mul(float(variables('number_of_runs')),100),length(variables('end_dates')))",
+												"type": "Expression"
+											}
+										}
+									}
+								},
+								{
+									"name": "Increase number of runs",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "number_of_runs",
+										"value": {
+											"value": "@string(add(int(variables('count_keeper')),1))",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Copy that value to avoid self referencing",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Increase number of runs",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "count_keeper",
+										"value": {
+											"value": "@variables('number_of_runs')",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"api_end_date": {
+						"type": "string"
+					},
+					"api_number_of_days": {
+						"type": "int"
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int"
+					},
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					},
+					"ads_accounts": {
+						"type": "string"
+					}
+				},
+				"variables": {
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					},
+					"number_of_runs": {
+						"type": "String",
+						"defaultValue": "0"
+					},
+					"count_keeper": {
+						"type": "String",
+						"defaultValue": "0"
+					}
+				},
+				"folder": {
+					"name": "INT158/Fluid Budgeting/initial_load_fluid_budgeting"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_MKT')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Date Range Generator",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0, add(div(pipeline().parameters.api_number_of_days,pipeline().parameters.api_number_of_days_to_fetch_at_once),1))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Append variable1",
+									"type": "AppendVariable",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "end_dates",
+										"value": {
+											"value": "@adddays(if(equals(pipeline().parameters.api_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.api_end_date),mul(mul(-1, item()),pipeline().parameters.api_number_of_days_to_fetch_at_once))",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Execute the notebooks",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Date Range Generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('end_dates')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "execute notebook",
+									"type": "ExecutePipeline",
+									"dependsOn": [
+										{
+											"activity": "Copy that value to avoid self referencing",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_MKT",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_day": {
+												"value": "@pipeline().parameters.load_day",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@pipeline().parameters.load_month",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@pipeline().parameters.load_year",
+												"type": "Expression"
+											},
+											"ad_accounts": {
+												"value": "@pipeline().parameters.ads_accounts",
+												"type": "Expression"
+											},
+											"api_start_date": {
+												"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+												"type": "Expression"
+											},
+											"api_end_date": {
+												"value": "@split(item(),'T')[0]",
+												"type": "Expression"
+											},
+											"number_of_MKT_parts": {
+												"value": "@pipeline().parameters.number_of_MKT_parts",
+												"type": "Expression"
+											},
+											"progress": {
+												"value": "@div(mul(float(variables('number_of_runs')),100),length(variables('end_dates')))",
+												"type": "Expression"
+											},
+											"wait_seconds_between_notebooks": {
+												"value": "@pipeline().parameters.wait_seconds_between_notebooks",
+												"type": "Expression"
+											}
+										}
+									}
+								},
+								{
+									"name": "Increase number of runs",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "number_of_runs",
+										"value": {
+											"value": "@string(add(int(variables('count_keeper')),1))",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Copy that value to avoid self referencing",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Increase number of runs",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "count_keeper",
+										"value": {
+											"value": "@variables('number_of_runs')",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "execute notebook_copy1",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_MKT",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_day": {
+												"value": "@pipeline().parameters.load_day",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@pipeline().parameters.load_month",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@pipeline().parameters.load_year",
+												"type": "Expression"
+											},
+											"ad_accounts": {
+												"value": "@pipeline().parameters.ads_accounts",
+												"type": "Expression"
+											},
+											"api_start_date": {
+												"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+												"type": "Expression"
+											},
+											"api_end_date": {
+												"value": "@split(item(),'T')[0]",
+												"type": "Expression"
+											},
+											"number_of_MKT_parts": {
+												"value": "@pipeline().parameters.number_of_MKT_parts",
+												"type": "Expression"
+											},
+											"progress": {
+												"value": "@div(mul(float(variables('number_of_runs')),100),length(variables('end_dates')))",
+												"type": "Expression"
+											},
+											"wait_seconds_between_notebooks": {
+												"value": "@pipeline().parameters.wait_seconds_between_notebooks",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"api_end_date": {
+						"type": "string"
+					},
+					"api_number_of_days": {
+						"type": "int"
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int"
+					},
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					},
+					"ads_accounts": {
+						"type": "string"
+					},
+					"wait_seconds_between_notebooks": {
+						"type": "int"
+					},
+					"number_of_MKT_parts": {
+						"type": "int"
+					}
+				},
+				"variables": {
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					},
+					"number_of_runs": {
+						"type": "String",
+						"defaultValue": "0"
+					},
+					"count_keeper": {
+						"type": "String",
+						"defaultValue": "0"
+					}
+				},
+				"folder": {
+					"name": "INT158/MKT Dashboards"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_SP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Date Range Generator",
+						"type": "ForEach",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@range(0, add(div(pipeline().parameters.api_number_of_days,pipeline().parameters.api_number_of_days_to_fetch_at_once),1))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Append variable1",
+									"type": "AppendVariable",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "end_dates",
+										"value": {
+											"value": "@adddays(if(equals(pipeline().parameters.api_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.api_end_date),mul(mul(-1, item()),pipeline().parameters.api_number_of_days_to_fetch_at_once))",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Execute the notebooks",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Date Range Generator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@variables('end_dates')",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Increase number of runs",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "number_of_runs",
+										"value": {
+											"value": "@string(add(int(variables('count_keeper')),1))",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Copy that value to avoid self referencing",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Increase number of runs",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "count_keeper",
+										"value": {
+											"value": "@variables('number_of_runs')",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "If AdsInsights",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Copy that value to avoid self referencing",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@contains(pipeline().parameters.execution_array, 'AdsInsights')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "MetaAds_Notebooks_AdsInsights_FP",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_AdsInsights_FP",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"load_day": {
+															"value": "@pipeline().parameters.load_day",
+															"type": "Expression"
+														},
+														"load_month": {
+															"value": "@pipeline().parameters.load_month",
+															"type": "Expression"
+														},
+														"load_year": {
+															"value": "@pipeline().parameters.load_year",
+															"type": "Expression"
+														},
+														"ad_accounts": {
+															"value": "@pipeline().parameters.ads_accounts",
+															"type": "Expression"
+														},
+														"api_start_date": {
+															"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+															"type": "Expression"
+														},
+														"api_end_date": {
+															"value": "@split(item(),'T')[0]",
+															"type": "Expression"
+														},
+														"number_of_ad_insights_parts": {
+															"value": "@pipeline().parameters.num_AdsInsights_parts",
+															"type": "Expression"
+														},
+														"progress": {
+															"value": "@div(mul(float(variables('number_of_runs')),100),length(variables('end_dates')))",
+															"type": "Expression"
+														},
+														"wait_seconds_between_notebooks": {
+															"value": "@pipeline().parameters.api_number_of_seconds_to_wait",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "If metricsMKT",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "If AdsInsights",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@contains(pipeline().parameters.execution_array, 'MetricsMKT')",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "PIPE_INT158_DAT266_MetaAds_Notebooks_metricsMKT_FP",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_metricsMKT_SP",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {
+														"load_day": {
+															"value": "@pipeline().parameters.load_day",
+															"type": "Expression"
+														},
+														"load_month": {
+															"value": "@pipeline().parameters.load_month",
+															"type": "Expression"
+														},
+														"load_year": {
+															"value": "@pipeline().parameters.load_year",
+															"type": "Expression"
+														},
+														"ad_accounts": {
+															"value": "@pipeline().parameters.ads_accounts",
+															"type": "Expression"
+														},
+														"api_start_date": {
+															"value": "@split(addDays(item(), add(mul(-1, pipeline().parameters.api_number_of_days_to_fetch_at_once),1)),'T')[0]",
+															"type": "Expression"
+														},
+														"api_end_date": {
+															"value": "@split(item(),'T')[0]",
+															"type": "Expression"
+														},
+														"wait_seconds_between_notebooks": {
+															"value": "@pipeline().parameters.api_number_of_seconds_to_wait",
+															"type": "Expression"
+														}
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"api_end_date": {
+						"type": "string"
+					},
+					"api_number_of_days": {
+						"type": "int"
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int"
+					},
+					"load_day": {
+						"type": "string"
+					},
+					"load_month": {
+						"type": "string"
+					},
+					"load_year": {
+						"type": "string"
+					},
+					"ads_accounts": {
+						"type": "string"
+					},
+					"execution_array": {
+						"type": "string"
+					},
+					"num_AdsInsights_parts": {
+						"type": "int"
+					},
+					"num_metricsMKT_parts": {
+						"type": "int"
+					},
+					"api_number_of_seconds_to_wait": {
+						"type": "int"
+					}
+				},
+				"variables": {
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					},
+					"number_of_runs": {
+						"type": "String",
+						"defaultValue": "0"
+					},
+					"count_keeper": {
+						"type": "String",
+						"defaultValue": "0"
+					}
+				},
+				"folder": {
+					"name": "INT158/Simple Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_STG_RAW_FP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "If AdsInsights",
+						"type": "IfCondition",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@contains(pipeline().parameters.execution_array, 'AdsInsights')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "MetaAds_STG_RAW_AdsInsights_FP",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_AdsInsights_FP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"number_of_insights_run_partitions": {
+												"value": "@pipeline().parameters.num_AdsInsights_parts",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "If metricsMKT",
+						"type": "IfCondition",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@contains(pipeline().parameters.execution_array, 'MetricsMKT')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metricsMKT_FP",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metricsMKT_FP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"number_of_MKT_partitions": {
+												"value": "@pipeline().parameters.num_metricsMKT_parts",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"execution_array": {
+						"type": "string",
+						"defaultValue": "AdsInsights,metricsMKT"
+					},
+					"num_AdsInsights_parts": {
+						"type": "int",
+						"defaultValue": 10
+					},
+					"num_metricsMKT_parts": {
+						"type": "int",
+						"defaultValue": 3
+					}
+				},
+				"folder": {
+					"name": "INT158/Full Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_STG_RAW_SP')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3128,679 +4356,6 @@
 						"outputs": [
 							{
 								"referenceName": "DST_DAT282_Genders_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT178/DAT282/Source to Staging and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT178_DAT282_Industries')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT178_DAT282_Industries",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "inbound/DAT282/industries.csv"
-							},
-							{
-								"name": "Destination",
-								"value": "brand_tracker.DAT282_industries"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings",
-									"skipLineCount": 0
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBehavior": "Insert",
-								"tableOption": "autoCreate"
-							},
-							"enableStaging": false,
-							"validateDataConsistency": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Id",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Id",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT282_Industries_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT282_Industries_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT178/DAT282/Source to Staging and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT178_DAT282_Question_Areas')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT178_DAT282_Question_Areas",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "inbound/DAT282/question-areas.csv"
-							},
-							{
-								"name": "Destination",
-								"value": "brand_tracker.DAT282_question_areas"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings",
-									"skipLineCount": 0
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBehavior": "Insert",
-								"tableOption": "autoCreate"
-							},
-							"enableStaging": false,
-							"validateDataConsistency": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Id",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Id",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Description",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Description",
-											"type": "String"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT282_Question_Areas_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT282_Question_Areas_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT178/DAT282/Source to Staging and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT178_DAT282_Questions')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT178_DAT282_Questions",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "inbound/DAT282/questions.csv"
-							},
-							{
-								"name": "Destination",
-								"value": "brand_tracker.DAT282_questions"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings",
-									"skipLineCount": 0
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBehavior": "Insert",
-								"tableOption": "autoCreate"
-							},
-							"enableStaging": false,
-							"validateDataConsistency": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Id",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Id",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IndustryId",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "IndustryId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IsCoded",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "IsCoded",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IsMultichoice",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "IsMultichoice",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IsOpen",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "IsOpen",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "QuestionArea",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "QuestionArea",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Text",
-											"type": "String"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT282_Questions_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT282_Questions_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT178/DAT282/Source to Staging and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT178_DAT282_Respondent_Weights')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT178_DAT282_Respondent_Weights",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "inbound/DAT282/respondent-weights.csv"
-							},
-							{
-								"name": "Destination",
-								"value": "brand_tracker.DAT282_respondent_weights"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings",
-									"skipLineCount": 0
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBehavior": "Insert",
-								"tableOption": "autoCreate"
-							},
-							"enableStaging": false,
-							"validateDataConsistency": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "RespondentId",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "RespondentId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "IndustryId",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "IndustryId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Weight",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Weight",
-											"type": "String"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT282_Respondent_Weights_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT282_Respondent_Weights_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT178/DAT282/Source to Staging and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT178_DAT282_Respondents')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT178_DAT282_Respondents",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [
-							{
-								"name": "Source",
-								"value": "inbound/DAT282/respondents.csv"
-							},
-							{
-								"name": "Destination",
-								"value": "brand_tracker.DAT282_respondents"
-							}
-						],
-						"typeProperties": {
-							"source": {
-								"type": "DelimitedTextSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": true,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "DelimitedTextReadSettings",
-									"skipLineCount": 0
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"writeBehavior": "Insert",
-								"tableOption": "autoCreate"
-							},
-							"enableStaging": false,
-							"validateDataConsistency": false,
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Id",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Id",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Date",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Date",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Year",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Year",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Week",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Week",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Age",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "Age",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "GenderId",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "GenderId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "CountryId",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "CountryId",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "PostalCode",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "PostalCode",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "SurveyId",
-											"type": "String",
-											"physicalType": "String"
-										},
-										"sink": {
-											"name": "SurveyId",
-											"type": "String"
-										}
-									}
-								],
-								"typeConversion": true,
-								"typeConversionSettings": {
-									"allowDataTruncation": true,
-									"treatBooleanAsNumber": false
-								}
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT282_Respondents_DL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT282_Respondents_SQL",
 								"type": "DatasetReference",
 								"parameters": {}
 							}
