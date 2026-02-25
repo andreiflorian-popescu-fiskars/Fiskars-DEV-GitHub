@@ -13,6 +13,155 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_Trigger_Handler_008b')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "POSDW_Copy_Trigger_Flag",
+						"description": "Copies most recent record from [forAzure].[POS_Trigger_Flag] table on [madCogSQL02].[POSDW]\n ",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POSDW_Copy_Trigger_Flag",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Get Trigger Logic Result 008",
+						"description": "calls SP:\n[pos].[usp_DAT622_POS_Trigger_Logic_008b] and gets result.",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "POSDW_Copy_Trigger_Flag",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.01:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderStoredProcedureName": "[[pos].[usp_DAT622_POS_Trigger_Logic_008b]",
+								"storedProcedureParameters": {
+									"Result": {
+										"type": "String",
+										"value": null
+									}
+								},
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT622_POS_ReadFromTrigger_USP",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": true
+						}
+					},
+					{
+						"name": "POS Trigger Switch 008b",
+						"description": "Switches control depending upon what value the previous Stored Procedure returned",
+						"type": "Switch",
+						"dependsOn": [
+							{
+								"activity": "Get Trigger Logic Result 008",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"on": {
+								"value": "@activity('Get Trigger Logic Result 008').output.firstRow.Result",
+								"type": "Expression"
+							},
+							"cases": [
+								{
+									"value": "0",
+									"activities": [
+										{
+											"name": "Zero - do not start processing pipeline",
+											"type": "Wait",
+											"dependsOn": [],
+											"userProperties": [],
+											"typeProperties": {
+												"waitTimeInSeconds": 1
+											}
+										}
+									]
+								},
+								{
+									"value": "1",
+									"activities": [
+										{
+											"name": "POS_ETL_Pre_PROCESS_008b",
+											"description": "continue with processing",
+											"type": "ExecutePipeline",
+											"dependsOn": [],
+											"policy": {
+												"secureInput": false
+											},
+											"userProperties": [],
+											"typeProperties": {
+												"pipeline": {
+													"referenceName": "PIPE_INT604_DAT622_Pre_POSProcess_008b",
+													"type": "PipelineReference"
+												},
+												"waitOnCompletion": true,
+												"parameters": {}
+											}
+										}
+									]
+								}
+							],
+							"defaultActivities": [
+								{
+									"name": "Default",
+									"type": "Wait",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 1
+									}
+								}
+							]
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT604/Master Pipelines"
+				},
+				"annotations": [
+					"POS_Reporting_008b"
+				]
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_POS_Reporting_Start_009')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1059,7 +1208,9 @@
 					}
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT604_DAT622_POS_Trigger_Handler_008b')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_INT604_008b_Madison-late_Monday_every-15-min-b')]",
@@ -1101,7 +1252,9 @@
 					}
 				}
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PIPE_INT604_DAT622_POS_Trigger_Handler_008b')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_UTC_0600_GJ_from_FTP')]",

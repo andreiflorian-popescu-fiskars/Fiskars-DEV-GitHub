@@ -57,6 +57,382 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_Pre_POSProcess_008b')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "pre process before Main job",
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "Datetime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "ETL PROCESS 008b",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobname": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunID",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Load Azure ETL Values - INIT",
+						"description": "INIT.\nPopulates table:\n[pos].[DAT622_POS_LoadFile_ETLValues_008b]\n",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[pos].[usp_DAT622_POS_LoadFile_ETLValues_008b]",
+							"storedProcedureParameters": {
+								"Function": {
+									"value": "INIT",
+									"type": "String"
+								},
+								"UTCNow": {
+									"value": {
+										"value": "@utcnow()",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"RunID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLPipeline": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ADFName": {
+									"value": {
+										"value": "@pipeline().DataFactory",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Get Control File",
+						"description": "reads in Excel control file from Madison File Server into table:  [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Load Azure ETL Values - INIT",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT247_GetControlFiles_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "email-- start",
+						"description": "sends out \"start' email",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Get Control File",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_SendPOS_Email_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFunction": "JobStarted",
+								"pData1": "POS Reporting job Started",
+								"pData2": " ",
+								"pData3": " "
+							}
+						}
+					},
+					{
+						"name": "ETL PROCESS 008b",
+						"description": "Run the main POS Reporting Job processing",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Get Control File",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POS_ETL_PROCESS_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "update Processed Saved Table",
+						"description": "put in a low (Early) date",
+						"type": "Script",
+						"dependsOn": [
+							{
+								"activity": "ETL PROCESS 008b",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						},
+						"typeProperties": {
+							"scripts": [
+								{
+									"type": "NonQuery",
+									"text": "update  S\nset [TimeStamp] = '2020-01-01 01:01:00.000'\nfrom [pos].[DAT622_POS_Trigger_Process_Saved] S\n"
+								}
+							],
+							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "email-- error",
+						"description": "sends out \"error' email",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "update Processed Saved Table",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_SendPOS_Email_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFunction": "JobFailure",
+								"pData1": "Email pipe run from: PIPE_INT604_DAT622_Pre_POSProcess_008b",
+								"pData2": "POS Reporting Failed",
+								"pData3": " "
+							}
+						}
+					},
+					{
+						"name": "email-- success",
+						"description": "sends out \"success' email",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "ETL PROCESS 008b",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_SendPOS_Email_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"pFunction": "JobSuccess",
+								"pData1": "Email pipe run from: PIPE_INT604_DAT622_Pre_POSProcess_008b",
+								"pData2": "POS Reporting Success",
+								"pData3": " "
+							}
+						}
+					},
+					{
+						"name": "Decision Tableau",
+						"description": "Decision: Tableau extract refreshes",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "email-- success",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_Tableau_Decision_008b",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT604/Master Pipelines"
+				},
+				"annotations": [
+					"POS_Reporting_008b"
+				]
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_POS_Reporting_Main_009')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -2150,155 +2526,6 @@
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
 							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/Master Pipelines"
-				},
-				"annotations": [
-					"POS_Reporting_008b"
-				]
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_Trigger_Handler_008b')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "POSDW_Copy_Trigger_Flag",
-						"description": "Copies most recent record from [forAzure].[POS_Trigger_Flag] table on [madCogSQL02].[POSDW]\n ",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT604_DAT622_POSDW_Copy_Trigger_Flag",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Get Trigger Logic Result 008",
-						"description": "calls SP:\n[pos].[usp_DAT622_POS_Trigger_Logic_008b] and gets result.",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "POSDW_Copy_Trigger_Flag",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderStoredProcedureName": "[[pos].[usp_DAT622_POS_Trigger_Logic_008b]",
-								"storedProcedureParameters": {
-									"Result": {
-										"type": "String",
-										"value": null
-									}
-								},
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DAT622_POS_ReadFromTrigger_USP",
-								"type": "DatasetReference",
-								"parameters": {}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "POS Trigger Switch 008b",
-						"description": "Switches control depending upon what value the previous Stored Procedure returned",
-						"type": "Switch",
-						"dependsOn": [
-							{
-								"activity": "Get Trigger Logic Result 008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"on": {
-								"value": "@activity('Get Trigger Logic Result 008').output.firstRow.Result",
-								"type": "Expression"
-							},
-							"cases": [
-								{
-									"value": "0",
-									"activities": [
-										{
-											"name": "Zero - do not start processing pipeline",
-											"type": "Wait",
-											"dependsOn": [],
-											"userProperties": [],
-											"typeProperties": {
-												"waitTimeInSeconds": 1
-											}
-										}
-									]
-								},
-								{
-									"value": "1",
-									"activities": [
-										{
-											"name": "POS_ETL_Pre_PROCESS_008b",
-											"description": "continue with processing",
-											"type": "ExecutePipeline",
-											"dependsOn": [],
-											"policy": {
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"pipeline": {
-													"referenceName": "PIPE_INT604_DAT622_Pre_POSProcess_008b",
-													"type": "PipelineReference"
-												},
-												"waitOnCompletion": true,
-												"parameters": {}
-											}
-										}
-									]
-								}
-							],
-							"defaultActivities": [
-								{
-									"name": "Default",
-									"type": "Wait",
-									"dependsOn": [],
-									"userProperties": [],
-									"typeProperties": {
-										"waitTimeInSeconds": 1
-									}
-								}
-							]
 						}
 					}
 				],

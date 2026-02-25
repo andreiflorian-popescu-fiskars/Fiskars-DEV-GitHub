@@ -30,24 +30,104 @@
 		"TRG_UTC_2150_INT149_DAT7006_Weekly_Sundays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc": {
 			"type": "string",
 			"defaultValue": "DAT7006/res/A/"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start": {
-			"type": "string",
-			"defaultValue": "1"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length": {
-			"type": "string",
-			"defaultValue": "2"
-		},
-		"TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc": {
-			"type": "string",
-			"defaultValue": "DAT7006/res/B/"
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/pipeline6')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy SAP CX Testing View_copy1",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.02:00:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "\n  SELECT\n-- SAP CX dims and metrics\ncx.* \n-- Expand the creationTime\n,DAY(cx.CreationTime) AS [CreationTimeDay]\n,MONTH(cx.CreationTime) AS [CreationTimeMonth]\n,YEAR(cx.CreationTime) AS [CreationTimeYear]\n\n, curr.[Act_Ytd_Ave_Eur] as [Act_Ytd_Ave_Eur], std_curr.[Act_Ytd_Ave_Eur] AS [std_Act_Ytd_Ave_Eur]\n-- TABLEAU CALCULATIONS\n--      M1 EURO MEASURES\n, [actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [ActionDiscValue€]\n, [Deliverycost] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Delivery€]\n, [linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [LineDiscValue€]\n, [totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [OrderDisc€]\n, ([linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) AS [Productdiscount€]\n, [Ext_Adjustedbaseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [ProductNet€]\n, [ext_baseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [ProductPrice€]\n, [surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Surcharge€]\n, ([Ext_Adjustedbaseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) AS [ProductTot€]\n, [ExtStdCost] / NULLIF(std_curr.[Act_Ytd_Ave_Eur], 0) AS [StdCost€]\n, [totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Tax€]\n, CASE WHEN taxexempt = 'true' THEN 0 ELSE [totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) END AS [TaxPaid€]\n, [totalprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [TotalPricePaid€]\n, [appliedcrmvouchervalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0) AS [Voucher€]\n\n--      M2 CHECKS\n, [ext_baseprice] - [ext_adjustedbaseprice] - [actiondiscountvalue] - [linediscountvalue] AS [DiscountCheck]\n, ([ext_adjustedbaseprice] + [surcharge]) - [subtotal] AS [HeadLineCheck]\n, ([Ext_Adjustedbaseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) -- ProductTot€\n    + ([Deliverycost] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Delivery€\n    - ([totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --OrderDisc€\n    - ([appliedcrmvouchervalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Voucher€\n    - ([totalprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --TotalProcePaid€\n    - (CASE WHEN [taxexempt] = 'True' THEN ([totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) ELSE 0 END)\n    + (CASE WHEN [currency_code] IN ('USD', 'CAD') THEN ([totaltax] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) ELSE 0 END) AS [TotalProceCheck€]\n\n--      M4 Euro Subtotals\n, ([linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) + ([actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --ProductDiscount€\n    + ([totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --OrderDisc€\n    + ([appliedcrmvouchervalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Voucher€\nAS [Discounts€]\n, ([ext_baseprice] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --ProductPrice€\n    + ([surcharge] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Surcharge€\n    + ([Deliverycost] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)) --Delivery€\n    AS [TotalPossible€]\n-- KEYS\n, CONCAT([currency_code], [CurrPeriod]) AS [KEYCurrencyCodeCurrencyPeriod]\n, CONCAT([StdCostCurrency], [CurrPeriod]) AS [KEYStdCostCurrencyCurrencyPeriod]\n, CONVERT(INT, CONVERT(CHAR(8), [CreationTime], 112)) AS [DateKEY]\n, CAST(HASHBYTES('SHA2_256',\n    CONCAT(\n      [code]\n      ,[SystemEnv]\n      )\n    ) AS VARBINARY(32)) AS BKHASH,\nCASE WHEN sum(([actiondiscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0))+([linediscountvalue] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0))+([totaldiscounts] / NULLIF(curr.[Act_Ytd_Ave_Eur], 0)))>0 THEN 1 ELSE 0 END AS DiscountWasApplied\nFROM [BL_bpm].[v_DAT269_SAP_CX_Testing] cx\nLEFT JOIN [BL_gmd].[DimCurrencyExchange_v3] curr\nON cx.currency_code = curr.Currency AND cx.CurrPeriod = curr.Period\nLEFT JOIN [BL_gmd].[DimCurrencyExchange_v3] std_curr\nON cx.StdCostCurrency = std_curr.Currency AND cx.CurrPeriod = std_curr.Period\nwhere cx.CreationTime >= DATEADD(MONTH, -1, GETDATE())",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "LakehouseTableSink",
+								"tableActionOption": "OverwriteSchema",
+								"partitionOption": "None"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT208_DAT269_SAP_CX_Testing",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT208_DAT269_SAP_CX_Testing_Stg",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines_copy1",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Copy SAP CX Testing View_copy1",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Fabric_Workspace_Id": "3d7fb457-cdc3-4921-a070-36d0c1237ff3",
+								"Fabric_Pipeline_Id": "a2058eab-0f12-4cc6-819d-cc431c7247ef",
+								"Tenant_Id": "54cc0dd4-1f08-454f-8055-66227c421fb6",
+								"Fabric_SP_AppId": "21a05eb3-6f1d-480b-ace7-aabd574b1ea3"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/TRG_664_Product_Contribution_Tier')]",
 			"type": "Microsoft.DataFactory/factories/triggers",
@@ -767,50 +847,6 @@
 							],
 							"weekDays": [
 								"Sunday"
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Trigger weekly demand forecasting run on Wednesdays",
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7006_DEMAND_FORECAST",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"fh_start": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_start')]",
-							"fh_length": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_fh_length')]",
-							"save_loc": "[parameters('TRG_UTC_2150_INT149_DAT7006_Weekly_Wednesdays_properties_PIPE_INT149_DAT7006_DEMAND_FORECAST_parameters_save_loc')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2024-01-31T16:43:00",
-						"timeZone": "W. Europe Standard Time",
-						"schedule": {
-							"minutes": [
-								50
-							],
-							"hours": [
-								23
-							],
-							"weekDays": [
-								"Wednesday"
 							]
 						}
 					}
