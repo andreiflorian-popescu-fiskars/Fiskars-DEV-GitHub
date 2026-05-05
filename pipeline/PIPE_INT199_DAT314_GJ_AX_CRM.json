@@ -3,11 +3,11 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "CIT Src to Stage",
+				"name": "CUSTINVOICETRANS src to stg",
 				"type": "Copy",
 				"dependsOn": [
 					{
-						"activity": "Markeup",
+						"activity": "Set cutoff date",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -25,7 +25,7 @@
 					"source": {
 						"type": "SqlServerSource",
 						"sqlReaderQuery": {
-							"value": "@concat('(select * from  dbo.CUSTINVOICETRANS WHERE cast(CreatedDateTime as Date) >= ', variables('Last7Days'),'\n    OR cast(ModifiedDateTime as Date) >= ',variables('Last7Days'))",
+							"value": "@concat('select * from dbo.CUSTINVOICETRANS WHERE cast(CreatedDateTime as Date) >= ''', variables('cutoff_date'),'''\n    OR cast(ModifiedDateTime as Date) >= ''',variables('cutoff_date'),'''')",
 							"type": "Expression"
 						},
 						"queryTimeout": "02:00:00",
@@ -33,13 +33,13 @@
 					},
 					"sink": {
 						"type": "SqlDWSink",
+						"preCopyScript": "truncate table stg_gj.DAT314_AX12_CUSTINVOICETRANS",
 						"allowPolyBase": true,
 						"polyBaseSettings": {
 							"rejectValue": 0,
 							"rejectType": "value",
 							"useTypeDefault": true
 						},
-						"tableOption": "autoCreate",
 						"disableMetricsCollection": false
 					},
 					"enableStaging": true,
@@ -64,11 +64,11 @@
 				]
 			},
 			{
-				"name": "CIJ Source2Stg",
+				"name": "CUSTINVOICEJOUR src to stg",
 				"type": "Copy",
 				"dependsOn": [
 					{
-						"activity": "CIT Src to Stage",
+						"activity": "Set cutoff date",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -85,19 +85,22 @@
 				"typeProperties": {
 					"source": {
 						"type": "SqlServerSource",
-						"sqlReaderQuery": "select * from  dbo.CUSTINVOICEJOUR\n\nWHERE\n   cast(CreatedDateTime as Date) >= '2025-01-01'\n    OR cast(ModifiedDateTime as Date) >= '2025-01-01'\n",
+						"sqlReaderQuery": {
+							"value": "@concat('select * from  dbo.CUSTINVOICEJOUR  WHERE cast(CreatedDateTime as Date) >= ''', variables('cutoff_date'),''' OR cast(ModifiedDateTime as Date) >= ''',variables('cutoff_date'),'''')",
+							"type": "Expression"
+						},
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
 					"sink": {
 						"type": "SqlDWSink",
+						"preCopyScript": "truncate table stg_gj.DAT314_AX12_CUSTINVOICEJOUR",
 						"allowPolyBase": true,
 						"polyBaseSettings": {
 							"rejectValue": 0,
 							"rejectType": "value",
 							"useTypeDefault": true
 						},
-						"tableOption": "autoCreate",
 						"disableMetricsCollection": false
 					},
 					"enableStaging": true,
@@ -116,15 +119,22 @@
 				],
 				"outputs": [
 					{
-						"referenceName": "DST_DAT314_CUSTINVOICEJOUR2",
+						"referenceName": "DST_DAT314_GJ_AX12_CUSTINVOICEJOUR",
 						"type": "DatasetReference"
 					}
 				]
 			},
 			{
-				"name": "Markeup",
+				"name": "MARKUPTRANS src to stg",
 				"type": "Copy",
-				"dependsOn": [],
+				"dependsOn": [
+					{
+						"activity": "Set cutoff date",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
 				"policy": {
 					"timeout": "0.12:00:00",
 					"retry": 0,
@@ -136,18 +146,22 @@
 				"typeProperties": {
 					"source": {
 						"type": "SqlServerSource",
+						"sqlReaderQuery": {
+							"value": "@concat('select * from dbo.MARKUPTRANS WHERE cast(CreatedDateTime as Date) >= ''', variables('cutoff_date'),''' OR cast(ModifiedDateTime as Date) >= ''',variables('cutoff_date'),'''')",
+							"type": "Expression"
+						},
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
 					"sink": {
 						"type": "SqlDWSink",
+						"preCopyScript": "truncate table stg_gj.DAT314_MARKUPTRANS",
 						"allowPolyBase": true,
 						"polyBaseSettings": {
 							"rejectValue": 0,
 							"rejectType": "value",
 							"useTypeDefault": true
 						},
-						"tableOption": "autoCreate",
 						"disableMetricsCollection": false
 					},
 					"enableStaging": true,
@@ -166,16 +180,119 @@
 				],
 				"outputs": [
 					{
-						"referenceName": "AzureSynapseAnalyticsTable8",
+						"referenceName": "DST_DAT314_GJ_AX12_MARKUPTRANS",
 						"type": "DatasetReference"
 					}
 				]
+			},
+			{
+				"name": "Set cutoff date",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "cutoff_date",
+					"value": {
+						"value": "@split(addDays(utcNow(),mul(-1, pipeline().parameters.number_of_days_to_load)),'T')[0]",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "MARKUPTRANS stg to raw",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "MARKUPTRANS src to stg",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg_gj].[usp_load_DAT314_MARKUPTRANS_stg_to_raw]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "CUSTINVOICETRANS stg to raw",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "CUSTINVOICETRANS src to stg",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg_gj].[usp_load_DAT314_AX12_CUSTINVOICETRANS_stg_to_raw]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "CUSTINVOICEJOUR stg to raw",
+				"type": "SqlServerStoredProcedure",
+				"dependsOn": [
+					{
+						"activity": "CUSTINVOICEJOUR src to stg",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"storedProcedureName": "[stg_gj].[usp_load_DAT314_AX12_CUSTINVOICEJOUR_stg_to_raw]"
+				},
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				}
 			}
 		],
+		"parameters": {
+			"number_of_days_to_load": {
+				"type": "int",
+				"defaultValue": 7
+			}
+		},
 		"variables": {
-			"Last7Days": {
-				"type": "String",
-				"defaultValue": "2026-01-01"
+			"cutoff_date": {
+				"type": "String"
 			}
 		},
 		"folder": {
