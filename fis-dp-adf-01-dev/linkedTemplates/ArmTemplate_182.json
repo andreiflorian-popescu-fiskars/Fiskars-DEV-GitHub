@@ -13,6 +13,360 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT189_DAT302_Laserfiche_InvoiceArchiving')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "DAT302_Laserfiche_InvoiceArchiving_DailyLoad",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "with CTE as (SELECT \n vbrk.BUKRS\n,vbrk.FKART\n,vbrk.VBELN\n,vbrk.FKDAT\n,vbrk.KUNAG\n,vbrk.STCEG\n,vbrk.ERDAT\n,vbrk.ERZET\n,kna.KDKG1\n,vbrk.RFBSK\n,case \n    when FKART in ('ZF4','ZRC') then\n         case \n\t\t     when kna.KUNNR = '0000003001' then 'N' \n         else\n              case \n\t\t\t       when kna.KTOKD  in ('Z012','Z015','Z013','Z003', 'Z011') then 'Y' \n\t\t\t\t   else 'N' \n\t\t\t  end\n\t\t end\n else 'N' \n end as Exclusions\n       \nFROM [sap_ecc_ae].[v_DAT217_VBRK] vbrk\n  left outer join sap_ecc_ae.v_DAT227_KNA1 kna on vbrk.KUNAG = kna.KUNNR\nwhere vbrk.ERDAT = DATEADD(day, -1, convert(date, GETDATE())) \nand vbrk.NETWR <> 0.00\n)\n\nselect \nBUKRS\n,FKART\n,VBELN\n,FKDAT\n,KUNAG\n,STCEG\n,ERDAT\n,ERZET\n,KDKG1\n,RFBSK\nfrom CTE where \nFKART in (\n'IG'\n,'IV'\n,'ZB1'\n,'ZB2'\n,'ZB3'\n,'ZB4'\n,'ZF2'\n,'ZF3'\n,'ZF4'\n,'ZG2'\n,'ZG3'\n,'ZG4'\n,'ZGN1'\n,'ZGP1'\n,'ZIV'\n,'ZL2'\n,'ZL3'\n,'ZLN1'\n,'ZLP1'\n,'ZRC'\n,'ZRE'\n,'S1'\n,'S2'\n,'IVS'\n,'IGA'\n,'IGS'\n,'IVA')\nand Exclusions = 'N'",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "FileServerWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT302_Laserfiche_InvoiceArchiving",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_302_Laserfiche_InvoiceArchiving",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "DAT302_Laserfiche_InvoiceArchiving_DailyLoad",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT189"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT190_DAT305_SAP_Sales_BOMs')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SOURCE TO STG",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Extract_data",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"wildcardFileName": {
+										"value": "@activity('Extract_data').output.runOutput",
+										"type": "Expression"
+									},
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_sap_ecc].[DAT305_SAP_Sales_BOMs];",
+								"writeBehavior": "Insert",
+								"sqlWriterUseTableLock": false,
+								"disableMetricsCollection": false
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT305_SAP_Sales_BOMs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT305_SAP_Sales_BOMs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "STG TO RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SOURCE TO STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_sap_ecc].[usp_load_DAT305_SAP_Sales_BOMs_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Extract_data",
+						"description": "Extract data from source and save to file\n\nNotebook paths newly created file name to copyactivity",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT190/BoM_Sales"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Delete Old Files",
+						"type": "Delete",
+						"dependsOn": [
+							{
+								"activity": "STG TO RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "DST_DAT305_Delete_old",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"logStorageSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"enableLogging": true,
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"modifiedDatetimeEnd": {
+									"value": "@adddays(utcnow(),-3)",
+									"type": "Expression"
+								},
+								"wildcardFileName": "*.csv",
+								"enablePartitionDiscovery": false
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"filenames": {
+						"type": "Array"
+					}
+				},
+				"folder": {
+					"name": "INT190"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT195_DAT301_SCT_Fact_Inventory')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -1689,6 +2043,72 @@
 				},
 				"folder": {
 					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT199_DAT337_GJ_ItemInventDimMaster')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX to Fabric",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT \r\nREQITEMTABLE.ITEMID\r\n,REQITEMTABLE.COVINVENTDIMID\r\n, INVENTDIM.INVENTLOCATIONID\r\n, REQITEMTABLE.COVPERIOD\r\n, REQITEMTABLE.MININVENTONHAND\r\n, REQITEMTABLE.MAXINVENTONHAND\r\n, REQITEMTABLE.LEADTIMEPURCHASE\r\n, REQITEMTABLE.LEADTIMEPRODUCTION\r\n, REQITEMTABLE.VENDID\r\n, REQITEMTABLE.REQPOTYPE\r\n, REQITEMTABLE.COVTIMEFENCE\r\n, REQITEMTABLE.MINSAFETYPERIOD\r\n, REQITEMTABLE.LEADTIMETRANSFER\r\n, REQITEMTABLE.DATAAREAID\r\n, REQITEMTABLE.MODIFIEDDATETIME\r\n, REQITEMTABLE.MODIFIEDBY\r\nFROM AX2012PROD.dbo.INVENTDIM INVENTDIM\r\n,AX2012PROD.dbo.REQITEMTABLE REQITEMTABLE\r\nWHERE INVENTDIM.DATAAREAID = REQITEMTABLE.DATAAREAID AND INVENTDIM.PARTITION = REQITEMTABLE.PARTITION AND REQITEMTABLE.COVINVENTDIMID = INVENTDIM.INVENTDIMID AND ((INVENTDIM.INVENTLOCATIONID Not In ('10','988','216','931','22','60','941','950','120','965','913','GDKR05A','948','GDKR01A','207','GAUR49A','GDKR02A','116','936','901',\r\n'GAUR69A','GUSW32A','GDKR03A','GSER02A','923','AMAZON_UK','GUSW52B','GSER06A','GAUR01A','GAUR59A','943','GAUR61A','GAUR67A','gjar53a','A33','GTWR13A','GAUR29A','GAUR68A','GAUR08A','GAUR74A','GAUR02A','GAUR62A','GAUR22A','GAUR37A','GAUR50A','GAUR47A','GAUR36A','g31','GTWR07A','GAUR60A','GAUR63A','GAUR13A','GAUR54A','GAUR09A','Amazon_DE','GAUR28A','G80','GAUR21A','GAUR30A','GAUR32A','GAUR19A','GTWR04A','GJAB99G','GAUR46A','GAUR18A','G29','GAUR39A','GAUR51A','GAUR27A','GAUR73A','GTWR94A','GAUR41A','GAUR45A','GAUR43A','GTWR18A','GUKR23A','GAUR23A','GTWR12A','GAUR24A','GUSG02','GAUR38A','GTWR11A','GTWR06A','K40','B15','GAUR57A','GAUR53A','GAUR33A','GAUD99D','B26','GAUR42A','GTWR26A','GTWR33A','GAUR25A','gjar15a','GUSW52L','GTWR16A','GTWR36A','gjab28f','GAUR44A','GAUR40A','GTWR15A','GAUR75A','995','gjab27f','gjar47a','GAUR35A','gjar18a','GAUR49H','GUSW03','gjab22f','GJAR36A','gjar27a','GTWD99D','GTWR22A','GAUR77A','GAUR76A','GAUR64A','GTWR17A','GTWR91A','gjar28a','gjar13a','SA41','a32','gjar25a','gjar19a','gjar16a','b22','GJAR51A','gjar07a','gjar10a','GAUR88A','GTWR34A','309','GUKR24A','a12','G10','GTWB99X','B12','GTWB01M','GJAR58A','219',\r\n'GTWR40A','SA51','SA50','GAUR56H','SA40','217','G06','12','gjab01f','GJAB99H','gjab13f','gjab24f','GUSG01','SA28','gjab25f',\r\n'315','SA02','GTWW01B','G01','SA59','SA52','SA57','961','255','GAUB97S','GTWB01F','GUSW01A','G82','SA01','SA34','SA56','SA61',\r\n'GAUB95B','GAUB97M','190','SA11','GAUR49E','GJAB01H','903','GUSW52K','SA20','SA24','953','GJAB01E','SA22','GJAB01X','GUSW30A',\r\n'SA60','GDKR01E','914','GAUB95H','551','gjab21f','GJAD99D','SA58','218','gjab26f','GUKR22E','GUKB01F','GAUB97F','SA53','119',\r\n'GDKR03E','GAUR59E','118','GAUR51E','GAUR61E','GSER06E','GAUR49X','GUSW02A','195','g05','GAUR60E','gjab29e','800','GTWB01E',\r\n'GAUR13E','GDKR05E','B29','GAUR67E','gjab12f','927','GAUB97X','GAUR09E','GUSW02H','GAUR26A','GDKR02E','GJAR53E','GAUR62E',\r\n'G23','GTWR04E','GTWR07E','GTWR11E','M1','GJAR28E','213','CDGHNDK_UK','GAUR02E','GAUR08E','GAUR68E','GJAR15E','GTWR15E',\r\n'13','C012','GJAR13E','GTWR12E','GTWR16E','GAUR64E','GJAR25E','GJAR10E','GJAR16E','GJAR19E','GTWR33E','GJAR07E','GJAR27E','201',\r\n'GAUR73E','GJAB99X','GJAR47E','GJAR51E','GJAR58E','GTWR06E','GTWR22E','GTWR26E','GTWR34E','GTWR36E','GTWR94E','A32','GDKR03X',\r\n'GJAR18E','GUKB01D','GUKR23E','G02','GAUR74E','GDKB01D','GTWR17E','GTWR18E','GTWR91E','sa43','SA47','209','GSER02X','M10',\r\n'SA46','SA48','B13','GAUR01E','GTWB02F','SA42','CDDAZUK_DE','CDOCKFF_DE','CDOCKFF_UK','DiscWH','G03','GDKR01X','GDKR12A',\r\n'GUSW62K','M18','SA38','117','16','310','810','925','991','994','C021','G95','GAUR02X','GAUR08X','GAUR09X','GAUR13X',\r\n'GAUR51X','GAUR59X','GAUR60X','GAUR61X','GAUR62X','GAUR64X','GAUR67X','GAUR68X','GAUR73X','GAUR74X','GDKR02X','GDKR05X',\r\n'GSER06X','GUSA01','GUSR01A','GUSR12A','GUSW02K','SA10','SA12','SA19','SA29','SA33','sa35','SA36','SA45','CDDAZDE_DK','CDDAZDE_NO','CDDAZDE_SE','CDDAZDE_UK','CDDAZUK_DK','CDDAZUK_NO','CDDAZUK_SE','CDGAZDE_DE','CDGAZDE_DK','CDGAZDE_NO','CDGAZDE_SE','CDGAZDE_UK','CDGAZUK_DE','CDGAZUK_DK','CDGAZUK_NO','CDGAZUK_SE','CDOCKWB_UK')))\r\n--ORDER BY REQITEMTABLE.ITEMID",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "LakehouseTableSink",
+								"tableActionOption": "OverwriteSchema",
+								"partitionOption": "None"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_Item_Wh_Dim",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT199_DAT314_Item_Wh",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/BPM/Dimensions"
 				},
 				"annotations": []
 			},
@@ -9287,1166 +9707,6 @@
 				},
 				"folder": {
 					"name": "INT603"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT247_GetControlFiles_008b')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Loads in excel files/sheets into table:  [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\n",
-				"activities": [
-					{
-						"name": "read ETL Values table",
-						"description": "reads top row of \n[pos].[DAT622_POS_LoadFile_ETLValues_008b]",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.1:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT top 1\n* from\n[pos].[DAT622_POS_LoadFile_ETLValues_008b]",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": " pos",
-									"pTheTableName": " DAT622_POS_LoadFile_ETLValues_008b"
-								}
-							}
-						}
-					},
-					{
-						"name": "Set variable vENV",
-						"description": "Grab stored \"Environment\" Value\n\nDEV, TST, PRD",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read ETL Values table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vENV",
-							"value": {
-								"value": "@activity('read ETL Values table').output.firstRow.Environment",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Copy-in file POS REPORTING 008b Dynamic Control",
-						"description": "copies Excel control file (Binary) to Data Lake.\nPOS_REPORTING_008b_Dynamic_Control.xlsx\n\nused vENV to determine which folder",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Set variable vENV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.1:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "BinarySource",
-								"storeSettings": {
-									"type": "FileServerReadSettings",
-									"recursive": false,
-									"fileFilter": "POS_REPORTING_008b_Dynamic_Control.xlsx",
-									"deleteFilesAfterCompletion": false
-								},
-								"formatSettings": {
-									"type": "BinaryReadSettings"
-								}
-							},
-							"sink": {
-								"type": "BinarySink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								}
-							},
-							"enableStaging": false
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheFolderPath": {
-										"value": "@concat('Azure/',variables('vENV'))",
-										"type": "Expression"
-									}
-								}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheFolder": "DAT247/Control"
-								}
-							}
-						]
-					},
-					{
-						"name": "Load to table Control File",
-						"description": "read control file from Azure Data Lake into table:\n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Copy-in file POS REPORTING 008b Dynamic Control",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.1:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "ExcelSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": false,
-									"wildcardFileName": "POS_REPORTING_008b_Dynamic_Control.xlsx",
-									"enablePartitionDiscovery": false
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table\n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Reference",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Reference",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str01",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str01",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str02",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str02",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str03",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str03",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str04",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str04",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str05",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str05",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str06",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str06",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str07",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str07",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str08",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str08",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str09",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str09",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str10",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str10",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str11",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str11",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str12",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str12",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str13",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str13",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str14",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str14",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str15",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str15",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str16",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str16",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str17",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str17",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str18",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str18",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str19",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str19",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str20",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str20",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str21",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str21",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str22",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str22",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str23",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str23",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str24",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str24",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str25",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str25",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Notes",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Notes",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT247_Dynamic_DataLake_EXCEL_Control",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheFolderPath": "DAT247/Control",
-									"pTheSheetName": "Control"
-								}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "SRC_DST_DAT622_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
-								}
-							}
-						]
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vENV": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT604/DAT247"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT247_GetControlFiles_009')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Loads in excel files/sheets into tables.\n",
-				"activities": [
-					{
-						"name": "read ETL Values table",
-						"description": "reads top row of \n[pos].[DAT622_POS_LoadFile_ETLValues_009]\n",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT top 1\n* from\n[pos].[DAT622_POS_LoadFile_ETLValues_009]\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "pos",
-									"pTheTableName": "DAT622_POS_LoadFile_ETLValues_009"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vENV",
-						"description": "Grab stored \"Environment\" Value\n\nDEV, TST, PRD",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read ETL Values table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vENV",
-							"value": {
-								"value": "@activity('read ETL Values table').output.firstRow.Environment",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Copy-in file POS REPORTING Dynamic Control",
-						"description": "copies Excel control file (Binary) to Data Lake.\nPOS_REPORTING_Dynamic_Control.xlsx\n\nused vENV to determine which folder",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Set variable vENV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "BinarySource",
-								"storeSettings": {
-									"type": "FileServerReadSettings",
-									"recursive": false,
-									"fileFilter": "POS_REPORTING_Dynamic_Control.xlsx",
-									"deleteFilesAfterCompletion": false
-								},
-								"formatSettings": {
-									"type": "BinaryReadSettings"
-								}
-							},
-							"sink": {
-								"type": "BinarySink",
-								"storeSettings": {
-									"type": "AzureBlobFSWriteSettings"
-								}
-							},
-							"enableStaging": false
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheFolderPath": {
-										"value": "@concat('Azure/',variables('vENV'))",
-										"type": "Expression"
-									}
-								}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheFolder": "DAT247/Control"
-								}
-							}
-						]
-					},
-					{
-						"name": "Load to table Control File",
-						"description": "read control file into table:\n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\n",
-						"type": "Copy",
-						"dependsOn": [
-							{
-								"activity": "Copy-in file POS REPORTING Dynamic Control",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "ExcelSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": false,
-									"wildcardFileName": "POS_REPORTING_Dynamic_Control.xlsx",
-									"enablePartitionDiscovery": false
-								}
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table\n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								}
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Reference",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Reference",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str01",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str01",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str02",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str02",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str03",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str03",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str04",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str04",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str05",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str05",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str06",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str06",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str07",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str07",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str08",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str08",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str09",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str09",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str10",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str10",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str11",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str11",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str12",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str12",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str13",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str13",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str14",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str14",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str15",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str15",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str16",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str16",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str17",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str17",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str18",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str18",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str19",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str19",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str20",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str20",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str21",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str21",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str22",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str22",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str23",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str23",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str24",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str24",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Str25",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Str25",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Notes",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Notes"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT247_Dynamic_DataLake_EXCEL_Control",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheFolderPath": "DAT247/Control",
-									"pTheSheetName": "Control"
-								}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "SRC_DST_DAT622_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_009"
-								}
-							}
-						]
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vENV": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT604/v009/DAT247"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_ETLWork_Report_Control_008b')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy Report Control data from table",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_pos].[DAT622_POS_Report_Control]\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "isActive",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "isActive",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Action",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Action",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text1",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text1",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text2",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text2",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text3",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text3",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text4",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text4",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT622_Report_Control",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT622_Report_Control",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/DAT622"
 				},
 				"annotations": []
 			},
