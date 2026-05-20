@@ -13,6 +13,784 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_BPM_Master_Pipeline_Monthly')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Execute INVENTITEMGROUP",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Exec  LegacyDepartmentMapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT314_GJ_INVENTITEMGROUP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Exec  LegacyDepartmentMapping",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT200_DAT315_GJ_Masterdata_LegacyDepartmentMapping",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200/BPM"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_Trigger')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Lookup_Finnish_Holidays",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "SRC_DAT650_FinnishDays",
+								"type": "DatasetReference",
+								"parameters": {}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "CheckIfTodayIsFinnishHoliday",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "Lookup_Finnish_Holidays",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('Lookup_Finnish_Holidays').output.value\n",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "Check if current date is WD1",
+									"type": "IfCondition",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD1_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute AX 3 Pipeline",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT315_GJ_AX3_FDMEE_Account_Entries",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Check if current date is WD2",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Check if current date is WD1",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD2_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute AX 3 Pipeline_copy1",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT315_GJ_AX3_FDMEE_Account_Entries",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Check if current date is WD3",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Check if current date is WD2",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD3_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute AX 3 Pipeline_copy2",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT315_GJ_AX3_FDMEE_Account_Entries",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								},
+								{
+									"name": "Check if current date is WD4",
+									"type": "IfCondition",
+									"dependsOn": [
+										{
+											"activity": "Check if current date is WD3",
+											"dependencyConditions": [
+												"Completed"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"expression": {
+											"value": "@equals(formatDateTime(item().WD4_GJ, 'MM/dd/yyyy'), formatDateTime(utcNow(), 'MM/dd/yyyy'))",
+											"type": "Expression"
+										},
+										"ifTrueActivities": [
+											{
+												"name": "Execute AX 3 Pipeline_copy3",
+												"type": "ExecutePipeline",
+												"dependsOn": [],
+												"policy": {
+													"secureInput": false
+												},
+												"userProperties": [],
+												"typeProperties": {
+													"pipeline": {
+														"referenceName": "INT200_DAT315_GJ_AX3_FDMEE_Account_Entries",
+														"type": "PipelineReference"
+													},
+													"waitOnCompletion": true,
+													"parameters": {}
+												}
+											}
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "CheckIfTodayIsFinnishHoliday",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT316_FDMEE_Master_Pipeline')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:10:00",
+							"retry": 3,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Trigger_BL_Fabric_Pipelines",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "INT199_DAT316_GJ_AX3_FDMEE_Mapping",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT199_DAT316_GJ_AX12_FDMEE_Mapping",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "USP Fact Table for GJ_FDMEE_Mapping",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "INT199_DAT316_GJ_AX3_FDMEE_Mapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[bpm].[usp_DAT316_GJ_FDMEE_Mapping_Actual_PNL]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "USP Fact Table for GJ_FDMEE_Mapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Fabric_Pipeline_Id": "22328168-7154-4ed1-a67f-35b12932965b"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT615_DAT649_OnlineAdsData_LoadSteeringTables')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "INT615_DAT649_OnlineAdsData_RoasAndMultipliers",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT615_DAT649_OnlineAdsData_RoasAndMultipliers",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT615_DAT649_OnlineAdsData_CampaignMapping",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "INT615_DAT649_OnlineAdsData_CampaignCategoryMapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT615_DAT649_OnlineAdsData_CampaignsLookup",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT615_DAT649_OnlineAdsData_CampaignCategoryMapping",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT615_DAT649_OnlineAdsData_CampaignCategoryMapping",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT615_DAT649_OnlineAdsData_AccountsLookup",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "INT615_DAT649_OnlineAdsData_RoasAndMultipliers",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT615_DAT649_OnlineAdsData_AccountLookup",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT615_DAT649_OnlineAdsData_CountryPatterns",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "INT615_DAT649_OnlineAdsData_BrandPatterns",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT615_DAT649_OnlineAdsData_CountryPatterns",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT615_DAT649_OnlineAdsData_BrandPatterns",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT615_DAT649_OnlineAdsData_BrandPatterns",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "INT615_DAT649_OnlineAdsData_CampaignCategoryPatterns",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "INT615_DAT649_OnlineAdsData_CampaignCategoryPatterns",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT615"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT616_DAT272_Allocations_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "PIPE_INT616_Allocation_Table_Copy_to_DL",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT616_Allocation_Table_Copy_to_DL",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "PIPE_INT616_DAT272_Copy_MDS_to_Allocations",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "PIPE_INT616_Allocation_Table_Copy_to_DL",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT616_DAT272_Copy_MDS_to_Allocations",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT616/Master Pipelines"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT619_DAT659_QEHS_Dashboard')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -169,11 +947,11 @@
 							},
 							{
 								"table_name": "audit",
-								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.completed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.created_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.deadline,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.duplicated_from_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.foreign_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.inspection_date,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.inspector_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.last_observation_number,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.meta,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.number,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.open_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash as pdf_report_html_hash_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash as varchar)               END as pdf_report_html_hash,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key as pdf_report_key_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key as varchar)               END as pdf_report_key,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id as pdf_report_status_id_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id as varchar)               END as pdf_report_status_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.published_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.schedule_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.score,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.status,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.template_id FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit; "
+								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.completed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.created_at,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.deadline AS timestamp) AS deadline ,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.duplicated_from_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.foreign_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.id,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.inspection_date AS timestamp) AS inspection_date,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.inspector_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.last_observation_number,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.meta,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.number,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.open_at AS timestamp) AS open_at ,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash as pdf_report_html_hash_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_html_hash as varchar)               END as pdf_report_html_hash,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key as pdf_report_key_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_key as varchar)               END as pdf_report_key,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id as pdf_report_status_id_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.pdf_report_status_id as varchar)               END as pdf_report_status_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.published_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.schedule_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.score,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.status,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit.template_id FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit; "
 							},
 							{
 								"table_name": "audit_answer_mv",
-								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_completed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_date,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_month,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_quarter,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_week,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_year,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_score,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.choices,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.inspector_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.inspector_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.place_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations as question_group_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations as varchar)               END as question_group_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations as question_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations as varchar)               END as question_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.tags,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations as template_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations as varchar)               END as template_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.value FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv; "
+								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_completed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_id,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_date AS timestamp) AS audit_inspection_date,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_month,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_quarter,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_week,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_inspection_year,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.audit_score,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.choices,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.inspector_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.inspector_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.place_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations as question_group_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_group_name_translations as varchar)               END as question_group_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations as question_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.question_name_translations as varchar)               END as question_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.tags,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations as template_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.template_name_translations as varchar)               END as template_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv.value FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_answer_mv; "
 							},
 							{
 								"table_name": "audit_assignee",
@@ -185,7 +963,7 @@
 							},
 							{
 								"table_name": "audit_mv",
-								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.completed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_date,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_month,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_quarter,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_week,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_year,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspector_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspector_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.percentage,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.place_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.score,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.tags,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations as template_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations as varchar)               END as template_name_translations FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv; "
+								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.completed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.id,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_date AS timestamp) AS inspection_date,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_month,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_quarter,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_week,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspection_year,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspector_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.inspector_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.max_points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.percentage,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.place_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.points,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.score,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.tags,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations as template_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv.template_name_translations as varchar)               END as template_name_translations FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".audit_mv; "
 							},
 							{
 								"table_name": "comment",
@@ -201,7 +979,7 @@
 							},
 							{
 								"table_name": "observation",
-								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.audit_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.audit_question_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.category_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.closed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.closed_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.closed_by_id_redacted_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.comments_locked,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.created_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.deadline,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.expires_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.external_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.external_source,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.fat_search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.integration_data,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.integrations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.is_issued_by_anonymized,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.is_published,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.issued_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.issued_by_id_redacted_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.name_other,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.new_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.observation_number,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.occurred_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.reported_from_open_link_slug,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.reporter_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.status,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.tags,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.updated_at FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation; "
+								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.audit_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.audit_question_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.category_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.closed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.closed_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.closed_by_id_redacted_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.comments_locked,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.created_at,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.deadline AS timestamp) AS deadline,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.expires_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.external_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.external_source,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.fat_search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.integration_data,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.integrations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.is_issued_by_anonymized,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.is_published,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.issued_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.issued_by_id_redacted_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.name_other,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.new_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.observation_number,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.occurred_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.reported_from_open_link_slug,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.reporter_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.status,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.tags,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation.updated_at FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation; "
 							},
 							{
 								"table_name": "observation_answer",
@@ -225,7 +1003,7 @@
 							},
 							{
 								"table_name": "observation_mv",
-								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.answers,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.assignees,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_question_group_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_question_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_template_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations as category_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations as varchar)               END as category_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.closed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.closed_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.created_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.deadline,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.external_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.external_source,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.fat_search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.integration_data,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.integrations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.is_issued_by_anonymized,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.is_published,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.issued_by_email,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.issued_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.issued_by_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.name_other,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.observation_number,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_day,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_hour,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_month,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_quarter,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_week,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_weekday,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_year,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations as parent_category_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations as varchar)               END as parent_category_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.place_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.reported_from_open_link_slug,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.reporter_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.status,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.tags FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv; "
+								"sql_querry": "SELECT          \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.answers,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.assignees,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_question_group_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_question_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.audit_template_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations as category_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.category_name_translations as varchar)               END as category_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.closed_at,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.closed_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.created_at,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.deadline AS timestamp) AS deadline,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.external_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.external_source,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.fat_search_vector,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.integration_data,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.integrations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.is_issued_by_anonymized,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.is_published,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.issued_by_email,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.issued_by_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.issued_by_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.name_other,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.observation_number,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_at,         CAST(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_day AS timestamp) AS occurred_day,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_hour,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_month,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_quarter,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_week,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_weekday,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.occurred_year,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.organization_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations as parent_category_name_translations_raw,              CASE                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'en' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'en'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'fi' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'fi'                   WHEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'pl' is not null THEN \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.parent_category_name_translations as varchar)               END as parent_category_name_translations,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.place_id,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.place_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.reported_from_open_link_slug,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.reporter_name,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.status,         \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv.tags FROM    \"incy_schema_7405e6b8-978c-416f-9771-42c134a35957\".observation_mv; "
 							},
 							{
 								"table_name": "observation_participant",
@@ -326,11 +1104,11 @@
 							},
 							{
 								"table_name": "audit",
-								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.completed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.created_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.deadline,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.duplicated_from_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.foreign_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.inspection_date,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.inspector_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.last_observation_number,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.max_points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.meta,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.number,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.open_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash as pdf_report_html_hash_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash as varchar)               END as pdf_report_html_hash,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key as pdf_report_key_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key as varchar)               END as pdf_report_key,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id as pdf_report_status_id_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id as varchar)               END as pdf_report_status_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.published_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.schedule_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.score,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.status,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.template_id FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit; "
+								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.completed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.created_at,         CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.deadline AS timestamp) AS deadline,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.duplicated_from_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.foreign_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.id,         CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.inspection_date AS timestamp) AS inspection_date ,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.inspector_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.last_observation_number,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.max_points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.meta,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.number,         CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.open_at AS timestamp) AS open_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash as pdf_report_html_hash_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_html_hash as varchar)               END as pdf_report_html_hash,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key as pdf_report_key_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_key as varchar)               END as pdf_report_key,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id as pdf_report_status_id_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.pdf_report_status_id as varchar)               END as pdf_report_status_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.published_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.schedule_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.score,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.status,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit.template_id FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit; "
 							},
 							{
 								"table_name": "audit_answer_mv",
-								"sql_querry": "SELECT \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_completed_at, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_date, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_month, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_quarter, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_week, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_year, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_max_points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_score, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.choices, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.inspector_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.inspector_name, cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.max_points as varchar) as max_points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.organization_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.place_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.place_name, cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.points as varchar) as points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations as question_group_name_translations_raw, CASE WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'en' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'fi' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'pl' ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations as varchar) END as question_group_name_translations, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations as question_name_translations_raw, CASE WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'en' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'fi' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'pl' ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations as varchar) END as question_name_translations, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.tags, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations as template_name_translations_raw, CASE WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'en' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'fi' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'pl' ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations as varchar) END as template_name_translations, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.value FROM   \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv; "
+								"sql_querry": "SELECT \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_completed_at, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_id, CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_date AS timestamp) AS audit_inspection_date, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_month, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_quarter, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_week, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_inspection_year, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_max_points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.audit_score, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.choices, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.inspector_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.inspector_name, cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.max_points as varchar) as max_points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.organization_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.place_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.place_name, cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.points as varchar) as points, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations as question_group_name_translations_raw, CASE WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'en' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'fi' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations -> 'pl' ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_group_name_translations as varchar) END as question_group_name_translations, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations as question_name_translations_raw, CASE WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'en' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'fi' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations -> 'pl' ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.question_name_translations as varchar) END as question_name_translations, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.tags, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_id, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations as template_name_translations_raw, CASE WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'en' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'fi' WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations -> 'pl' ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.template_name_translations as varchar) END as template_name_translations, \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv.value FROM   \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_answer_mv; "
 							},
 							{
 								"table_name": "audit_assignee",
@@ -342,7 +1120,7 @@
 							},
 							{
 								"table_name": "audit_mv",
-								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.completed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_date,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_month,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_quarter,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_week,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_year,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspector_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspector_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.max_points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.percentage,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.place_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.score,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.tags,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations as template_name_translations_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations as varchar)               END as template_name_translations FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv; "
+								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.completed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.id,         CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_date AS timestamp) AS inspection_date,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_month,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_quarter,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_week,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspection_year,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspector_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.inspector_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.max_points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.percentage,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.place_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.points,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.score,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.tags,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations as template_name_translations_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv.template_name_translations as varchar)               END as template_name_translations FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".audit_mv; "
 							},
 							{
 								"table_name": "comment",
@@ -358,7 +1136,7 @@
 							},
 							{
 								"table_name": "observation",
-								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.audit_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.audit_question_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.category_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.closed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.closed_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.closed_by_id_redacted_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.comments_locked,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.created_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.deadline,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.expires_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.external_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.external_source,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.fat_search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.integration_data,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.integrations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.is_issued_by_anonymized,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.is_published,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.issued_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.issued_by_id_redacted_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.name_other,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.new_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.observation_number,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.occurred_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.reported_from_open_link_slug,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.reporter_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.status,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.tags,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.updated_at FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation; "
+								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.audit_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.audit_question_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.category_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.closed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.closed_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.closed_by_id_redacted_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.comments_locked,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.created_at,         CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.deadline AS timestamp) AS deadline,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.expires_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.external_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.external_source,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.fat_search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.integration_data,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.integrations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.is_issued_by_anonymized,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.is_published,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.issued_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.issued_by_id_redacted_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.name_other,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.new_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.observation_number,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.occurred_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.reported_from_open_link_slug,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.reporter_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.status,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.tags,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation.updated_at FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation; "
 							},
 							{
 								"table_name": "observation_answer",
@@ -382,7 +1160,7 @@
 							},
 							{
 								"table_name": "observation_mv",
-								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.answers,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.assignees,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_question_group_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_question_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_template_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations as category_name_translations_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations as varchar)               END as category_name_translations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.closed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.closed_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.created_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.deadline,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.external_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.external_source,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.fat_search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.integration_data,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.integrations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.is_issued_by_anonymized,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.is_published,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.issued_by_email,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.issued_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.issued_by_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.name_other,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.observation_number,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_day,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_hour,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_month,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_quarter,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_week,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_weekday,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_year,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations as parent_category_name_translations_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations as varchar)               END as parent_category_name_translations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.place_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.reported_from_open_link_slug,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.reporter_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.status,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.tags FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv; "
+								"sql_querry": "SELECT          \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.answers,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.assignees,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_question_group_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_question_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.audit_template_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations as category_name_translations_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.category_name_translations as varchar)               END as category_name_translations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.closed_at,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.closed_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.created_at,         CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.deadline AS timestamp) AS deadline,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.external_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.external_source,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.fat_search_vector,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.integration_data,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.integrations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.is_issued_by_anonymized,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.is_published,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.issued_by_email,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.issued_by_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.issued_by_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.name_other,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.observation_number,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_at,         CAST(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_day AS timestamp) AS occurred_day,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_hour,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_month,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_quarter,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_week,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_weekday,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.occurred_year,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.organization_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations as parent_category_name_translations_raw,              CASE                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'en' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'en'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'fi' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'fi'                   WHEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'pl' is not null THEN \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations -> 'pl'                   ELSE cast(\"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.parent_category_name_translations as varchar)               END as parent_category_name_translations,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.place_id,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.place_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.reported_from_open_link_slug,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.reporter_name,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.status,         \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv.tags FROM    \"incy_schema_57104bf0-2a31-4d12-9903-1d9b334e74bc\".observation_mv; "
 							},
 							{
 								"table_name": "observation_participant",
@@ -5780,1449 +6558,6 @@
 				},
 				"folder": {
 					"name": "INT102/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT102_Load_from_MDS_Master6_POS')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT104_DAT108_MDS_Media_Market",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT108_MDS_Media_Market",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT102_DAT111_PROD_POS_ITEM_XREF",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT108_MDS_Media_Market",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT102_DAT111_PROD_POS_ITEM_XREF",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT102_DAT107_CIM_CUST_POS_XREF",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT102_DAT111_PROD_POS_ITEM_XREF",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT102_DAT107_CIM_CUST_POS_XREF",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT102_DAT111_CIM_POS_ItemLifeCycle",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT102_DAT107_CIM_CUST_POS_XREF",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT102_DAT111_CIM_POS_ItemLifeCycle",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT102_DAT111_PROD_POS_US_ITEM_XREF",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT102_DAT111_CIM_POS_ItemLifeCycle",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT102_DAT111_PROD_POS_US_ITEM_XREF",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT103_Load_From_FileShare_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_DAT114_HFM_FXRates",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT114_HFM_FXRates",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT603_DimHFMCurrencyRate_RF",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "PIPE_INT103_DAT141_HFM_WKL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT122_HFM_ACT",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_DAT114_HFM_FXRates",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT122_HFM_ACT",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT169_HFM_BUD",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT122_HFM_ACT_BS",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT169_HFM_BUD",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT180_HFM_OTHER_COGS",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT169_HFM_BUD",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT180_HFM_OTHER_COGS",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT626_Fact_Other_COGS",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT180_HFM_OTHER_COGS",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT626_Fact_Other_COGS",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT233_HFM_MetaData",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT626_Fact_Other_COGS",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT233_HFM_MetaData",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT122_HFM_ACT_PnL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT122_HFM_ACT",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT122_HFM_ACT_PnL",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT141_HFM_RF",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT233_HFM_MetaData",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT141_HFM_RF",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT141_HFM_RF_FX",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT141_HFM_RF",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT141_HFM_RF_FX",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_DAT603_DimHFMCurrencyRate_RF",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT141_HFM_RF_FX",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_DAT603_DimHFMCurrencyRate_RF",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT141_HFM_WKL",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT141_HFM_WKL",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT103_DAT122_HFM_ACT_BS",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT103_DAT122_HFM_ACT_PnL",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT103_DAT122_HFM_ACT_BS",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT103/Master pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT104_Load_From_FTP_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Start Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "End Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "RRPs for Global Pricing",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT115_Taiwan_Sales",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT115_Taiwan_Sales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT159_Taiwan_Customer",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT115_Taiwan_Sales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT159_Taiwan_Customer",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT161_Taiwan_Product",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT159_Taiwan_Customer",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT161_Taiwan_Product",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT162_Taiwan_Inventory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT161_Taiwan_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT162_Taiwan_Inventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT168_Taiwan_Warehouse",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT162_Taiwan_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT168_Taiwan_Warehouse",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT159_Taiwan_IC_FILTER_LIST",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "DAT613_DAT115",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT104_DAT168_Taiwan_Warehouse",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "PIPE_INT104_DAT115_Taiwan_Sales_Cost_Adjustment",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT613_FactNS_NIS_SCost_QTY_DAT115]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "RRPs for Global Pricing",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "DAT613_DAT115",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[taiwan].[usp_DAT161_Taiwan_Product_Price_Validity_Periods]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT104/Master Pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT105_GJ_Load_From_FTP_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "PIPE_INT105_DAT347_GJ_HongKong_Sales",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Sales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT105_DAT347_GJ_HongKong_Inventory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Sales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Inventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT105_DAT347_GJ_HongKong_Warehouse",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Warehouse",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT105_DAT347_GJ_HongKong_Customer",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Warehouse",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Customer",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT105_DAT347_GJ_HongKong_Product",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Customer",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT105_DAT347_GJ_HongKong_Product",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "BPM Table Creation",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT105_DAT347_GJ_HongKong_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT613_FactNS_NIS_SCost_QTY_DAT347]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT105/Master Pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT106_Load_From_FTP_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Start Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "DateTime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "End Audit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "DAT613_DAT117 continue on completition",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "DAT613_DAT336",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunId",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT117_China_Retail_Sales",
-						"description": "runs also the original China_Sales procedure with the old schema",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT117_China_Retail_Sales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT140_China_Product",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT117_China_Retail_Sales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT140_China_Product",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT142_China_Customer",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT140_China_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT142_China_Customer",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT143_China_Inventory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT142_China_Customer",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT143_China_Inventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT144_China_Warehouse",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT143_China_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT144_China_Warehouse",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "DAT613_DAT117 continue on completition",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT304_China_BOM",
-								"dependencyConditions": [
-									"Completed"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT613_FactNS_NIS_SCost_QTY_DAT117]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT304_China_BOM",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT144_China_Warehouse",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT304_China_BOM",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT336_Customer",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT336_GJChina_Inventory",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT336_Customer",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT336_GJChina_Product",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT336_Customer",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT336_GJChina_Product",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT336_GJChina_Retail_Sales",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT336_GJChina_Product",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT336_GJChina_Retail_Sales",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "DAT613_DAT336",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT106_DAT336_GJChina_Retail_Sales",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[bpm].[usp_DAT613_FactNS_NIS_SCost_QTY_DAT336]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT106_DAT336_GJChina_Inventory",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Start Audit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT106_DAT336_GJChina_Inventory",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT106/Master Pipelines"
 				},
 				"annotations": []
 			},

@@ -6,20 +6,2479 @@
 			"type": "string",
 			"metadata": "Data Factory name",
 			"defaultValue": "fis-dp-adf-01-dev"
-		},
-		"TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_Lite_parameters_store_list": {
-			"type": "string",
-			"defaultValue": "concessions"
-		},
-		"TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_Lite_parameters_copy_predictions_to_web_app": {
-			"type": "bool",
-			"defaultValue": true
 		}
 	},
 	"variables": {
 		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
 	},
 	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_Master_FP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Set load_year",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load_month",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load_day",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Run Notebooks Daily",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup if Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_Notebook_Master_FP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"query_end_date": {
+									"value": "@split(if(equals(pipeline().parameters.query_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.query_end_date),'T')[0]",
+									"type": "Expression"
+								},
+								"query_num_days": {
+									"value": "@pipeline().parameters.query_num_days_load",
+									"type": "Expression"
+								},
+								"query_start_date": {
+									"value": "@pipeline().parameters.query_start_date",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Run Notebooks Daily",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_DL_STG_Master",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_STG_RAW_Master_FP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Check Inputs",
+						"type": "IfCondition",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@and(or(equals(pipeline().parameters.query_start_date,'#'),equals(pipeline().parameters.query_num_days_load,-1)),not(and(equals(pipeline().parameters.query_start_date,'#'),equals(pipeline().parameters.query_num_days_load,-1))))",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Fail - Bad Inputs",
+									"type": "Fail",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"message": {
+											"value": "@concat('Input for query_num_days_load was ', string(pipeline().parameters.query_num_days_load), '; input for query_start_date was ', string(pipeline().parameters.query_start_date), '. At least and at most one of these must have value \"#\", they cannot be used together. Query num_days_load loads x number of days before the end_date. query_start_date loads all days between the start and end date.')",
+											"type": "Expression"
+										},
+										"errorCode": "101"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Cleanup if Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set load_year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load_month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load_day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@pipeline().parameters.clean_DL_before_load",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Cleanup of Data Lake Folder of Today",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT156_DAT263_GoogleAds_DataLakeCleanup_FP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											},
+											"execution_array": {
+												"value": "@pipeline().parameters.execution_array",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"Fiskars FI\",\"login customer id\":\"7308630765\",\"client accounts\":[{\"client account name\":\"Fiskars FI\",\"client account id\":\"7308630765\"}]},{\"account name\":\"Fiskars Living MCC\",\"login customer id\":\"3548529477\",\"client accounts\":[{\"client account name\":\"Denmark - iittala.com\",\"client account id\":\"1240984273\"},{\"client account name\":\"Finland - iittala.fi\",\"client account id\":\"8719346490\"},{\"client account name\":\"Germany - iittala.com\",\"client account id\":\"2092285936\"},{\"client account name\":\"Netherlands - iittala.com\",\"client account id\":\"3569375551\"},{\"client account name\":\"Sweden - iittala.com\",\"client account id\":\"5854805025\"},{\"client account name\":\"United Kingdom - iittala.com\",\"client account id\":\"2175966236\"},{\"client account name\":\"iittala & arabia - Design Center\",\"client account id\":\"9492806100\"}]},{\"account name\":\"Fiskars Functional MCC\",\"login customer id\":\"1039368412\",\"client accounts\":[{\"client account name\":\"Fiskars DE\",\"client account id\":\"5997069934\"},{\"client account name\":\"Fiskars DK\",\"client account id\":\"4238979624\"},{\"client account name\":\"Fiskars EE\",\"client account id\":\"7255200221\"},{\"client account name\":\"Fiskars LT\",\"client account id\":\"4116787180\"},{\"client account name\":\"Fiskars LV\",\"client account id\":\"3518979629\"},{\"client account name\":\"Fiskars NL\",\"client account id\":\"5885991231\"},{\"client account name\":\"Fiskars NO\",\"client account id\":\"5253535636\"},{\"client account name\":\"Fiskars SE\",\"client account id\":\"6006708540\"}]},{\"account name\":\"WWRD US\",\"login customer id\":\"6221008810\",\"client accounts\":[{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"4580694179\"},{\"client account name\":\"Royal Doulton USA\",\"client account id\":\"6934014087\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"7471614561\"},{\"client account name\":\"Waterford USA\",\"client account id\":\"5523846967\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"3532367202\"},{\"client account name\":\"Wedgwood USA\",\"client account id\":\"9323381261\"}]},{\"account name\":\"WWRD\",\"login customer id\":\"1056821467\",\"client accounts\":[{\"client account name\":\"Royal Doulton EMEA\",\"client account id\":\"3633848076\"},{\"client account name\":\"Royal Doulton UK\",\"client account id\":\"7738798621\"},{\"client account name\":\"Waterford EMEA\",\"client account id\":\"4359745049\"},{\"client account name\":\"Waterford UK\",\"client account id\":\"5932110627\"},{\"client account name\":\"Wedgwood EMEA\",\"client account id\":\"2997175074\"},{\"client account name\":\"Wedgwood UK\",\"client account id\":\"5473337127\"}]},{\"account name\":\"Royal Copenhagen MCC\",\"login customer id\":\"9437199140\",\"client accounts\":[{\"client account name\":\"Royal Copenhagen Always On (DK)\",\"client account id\":\"8239962123\"},{\"client account name\":\"Royal Copenhagen Australia\",\"client account id\":\"6585386995\"},{\"client account name\":\"Royal Copenhagen Campaigns\",\"client account id\":\"9945320238\"},{\"client account name\":\"Royal Copenhagen DK (Euro)\",\"client account id\":\"7011849472\"},{\"client account name\":\"Royal Copenhagen EU (Euro)\",\"client account id\":\"6819834437\"},{\"client account name\":\"Royal Copenhagen US & CA (Euro)\",\"client account id\":\"7195466682\"}]}]}"
+					},
+					"query_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"query_num_days_load": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"query_start_date": {
+						"type": "string",
+						"defaultValue": "#"
+					},
+					"clean_DL_before_load": {
+						"type": "bool",
+						"defaultValue": true
+					},
+					"execution_array": {
+						"type": "string",
+						"defaultValue": "BasicDimension,GeneralMetrics,AgeGenderBreakdown"
+					}
+				},
+				"variables": {
+					"load_year": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_day": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT156/Full Pipeline/Main Pipes"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_Master_SP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Set load_year",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load_month",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load_day",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Run Notebooks Daily",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup if Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_Notebook_Master_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"query_end_date": {
+									"value": "@split(if(equals(pipeline().parameters.query_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.query_end_date),'T')[0]",
+									"type": "Expression"
+								},
+								"query_num_days": {
+									"value": "@pipeline().parameters.query_num_days_load",
+									"type": "Expression"
+								},
+								"query_start_date": {
+									"value": "@pipeline().parameters.query_start_date",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Run Notebooks Daily",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_DL_STG_Master_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_STG_RAW_Master_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Check Inputs",
+						"type": "IfCondition",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@and(or(equals(pipeline().parameters.query_start_date,'#'),equals(pipeline().parameters.query_num_days_load,-1)),not(and(equals(pipeline().parameters.query_start_date,'#'),equals(pipeline().parameters.query_num_days_load,-1))))",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Fail - Bad Inputs",
+									"type": "Fail",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"message": {
+											"value": "@concat('Input for query_num_days_load was ', string(pipeline().parameters.query_num_days_load), '; input for query_start_date was ', string(pipeline().parameters.query_start_date), '. At least and at most one of these must have value \"#\", they cannot be used together. Query num_days_load loads x number of days before the end_date. query_start_date loads all days between the start and end date.')",
+											"type": "Expression"
+										},
+										"errorCode": "101"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Cleanup if Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set load_year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load_month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load_day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@pipeline().parameters.clean_DL_before_load",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Cleanup of Data Lake Folder of Today",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT156_DAT263_GoogleAds_DataLakeCleanup_FP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											},
+											"execution_array": {
+												"value": "@pipeline().parameters.execution_array",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"Fiskars FI\",\"login customer id\":\"7308630765\",\"client accounts\":[{\"client account name\":\"Fiskars FI\",\"client account id\":\"7308630765\"}]},{\"account name\":\"Fiskars Living MCC\",\"login customer id\":\"3548529477\",\"client accounts\":[{\"client account name\":\"Denmark - iittala.com\",\"client account id\":\"1240984273\"},{\"client account name\":\"Finland - iittala.fi\",\"client account id\":\"8719346490\"},{\"client account name\":\"Germany - iittala.com\",\"client account id\":\"2092285936\"},{\"client account name\":\"Netherlands - iittala.com\",\"client account id\":\"3569375551\"},{\"client account name\":\"Sweden - iittala.com\",\"client account id\":\"5854805025\"},{\"client account name\":\"United Kingdom - iittala.com\",\"client account id\":\"2175966236\"},{\"client account name\":\"iittala & arabia - Design Center\",\"client account id\":\"9492806100\"}]},{\"account name\":\"Fiskars Functional MCC\",\"login customer id\":\"1039368412\",\"client accounts\":[{\"client account name\":\"Fiskars DE\",\"client account id\":\"5997069934\"},{\"client account name\":\"Fiskars DK\",\"client account id\":\"4238979624\"},{\"client account name\":\"Fiskars EE\",\"client account id\":\"7255200221\"},{\"client account name\":\"Fiskars LT\",\"client account id\":\"4116787180\"},{\"client account name\":\"Fiskars LV\",\"client account id\":\"3518979629\"},{\"client account name\":\"Fiskars NL\",\"client account id\":\"5885991231\"},{\"client account name\":\"Fiskars NO\",\"client account id\":\"5253535636\"},{\"client account name\":\"Fiskars SE\",\"client account id\":\"6006708540\"}]}]}"
+					},
+					"query_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"query_num_days_load": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"query_start_date": {
+						"type": "string",
+						"defaultValue": "#"
+					},
+					"clean_DL_before_load": {
+						"type": "bool",
+						"defaultValue": true
+					},
+					"execution_array": {
+						"type": "string",
+						"defaultValue": "BasicGeneralMetrics"
+					}
+				},
+				"variables": {
+					"load_year": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_day": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT156/Simplified Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "API_to_Datalake",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "load_day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "load_month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "load_year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT157/New_INT157_PriceShape_API_to_DL",
+							"baseParameters": {
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "load_year",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "load_month",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "load_day",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL_to_RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Explode",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_DL_to_RAW",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Explode",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "API_to_Datalake",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_Priceshape_Explode",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"file_format": {
+									"value": "@pipeline().parameters.file_format",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "LoadMappingTables",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL_to_RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INt157_DAT267_Priceshape_LoadMappingTables",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit_v2]",
+							"storedProcedureParameters": {
+								"BusinessLevel": {
+									"value": {
+										"value": "@variables('audit_BusinessLevel')",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"SchemaLevel": {
+									"value": {
+										"value": "@variables('audit_schemaLevel')",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"TableLevel": {
+									"value": {
+										"value": "@variables('audit_TableLevel')",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"TriggerName": {
+									"value": {
+										"value": "@pipeline().TriggerName",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Trigger_BL_Fabric_Pipelines",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit_v2]",
+							"storedProcedureParameters": {
+								"BusinessDateColumn": {
+									"value": {
+										"value": "@variables('audit_BusinessDateColumn')",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "LoadRAWtoCurrencyMappedTable",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "LoadMappingTables",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_DailyLoadRAWToCurrencyTable",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "LoadBLViewtoTable",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "LoadRAWtoCurrencyMappedTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT157_DAT267_CopyBLView_to_Table",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "LoadBLViewtoTable",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Fabric_Pipeline_Id": "79e5a68b-6acd-407a-bcbc-2473860e99f9"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"file_format": {
+						"type": "string",
+						"defaultValue": "parquet"
+					},
+					"name": {
+						"type": "string",
+						"defaultValue": "v_DAT652_PriceMonitoring_ScrapingData_Slim2_PRD"
+					},
+					"project_name": {
+						"type": "string",
+						"defaultValue": "Proposed Views"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"audit_BusinessLevel": {
+						"type": "String",
+						"defaultValue": "Consumer"
+					},
+					"audit_schemaLevel": {
+						"type": "String",
+						"defaultValue": "consumer"
+					},
+					"audit_TableLevel": {
+						"type": "String",
+						"defaultValue": "consumer.DAT267_Priceshape_scrapingdata"
+					},
+					"audit_BusinessDateColumn": {
+						"type": "String",
+						"defaultValue": "last_rescrape"
+					}
+				},
+				"folder": {
+					"name": "INT157/Daily run"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_FP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup_FP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"number_of_metricsMKT_parts": {
+												"value": "@pipeline().parameters.number_of_metricsMKT_parts",
+												"type": "Expression"
+											},
+											"number_of_adsInsights_parts": {
+												"value": "@pipeline().parameters.number_of_adsInsights_parts",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											},
+											"execution_array": {
+												"value": "@pipeline().parameters.execution_array",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_FP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								},
+								"num_AdsInsights_parts": 10,
+								"num_metricsMKT_parts": 3,
+								"api_number_of_seconds_to_wait": 30
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_FP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_FP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								},
+								"num_AdsInsights_parts": 10,
+								"num_metricsMKT_parts": 3
+							}
+						}
+					},
+					{
+						"name": "If Dimensions then Dimensions DL to RAW",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@contains(pipeline().parameters.execution_array, 'Dimensions')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "MetaAds_StagingOrchestrator_Dimensions",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_StagingOrchestrator_Dimensions",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"api_end_date": {
+												"value": "@variables('end_dates')",
+												"type": "Expression"
+											},
+											"api_number_of_days": {
+												"value": "@pipeline().parameters.api_number_of_days",
+												"type": "Expression"
+											},
+											"api_number_of_days_to_fetch_at_once": {
+												"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit_v2]",
+							"storedProcedureParameters": {
+								"BusinessLevel": {
+									"value": {
+										"value": "@pipeline().parameters.audit_BusinessLevel",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"SchemaLevel": {
+									"value": {
+										"value": "@pipeline().parameters.audit_SchemaLevel",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"TableLevel": {
+									"value": "",
+									"type": "String"
+								},
+								"TriggerName": {
+									"value": {
+										"value": "@pipeline().TriggerName",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "If Dimensions then Dimensions DL to RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "STG to RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit_v2]",
+							"storedProcedureParameters": {
+								"BusinessDateColumn": {
+									"value": null,
+									"type": "String"
+								},
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]},{\"account name\":\"Fiskars Living\",\"client accounts\":[{\"client account name\":\"Arabia\",\"client account id\":\"act_763569037111364\"},{\"client account name\":\"Fiskars\",\"client account id\":\"act_108532265995459\"},{\"client account name\":\"Iittala & Arabia Design Centre\",\"client account id\":\"act_1179097272225203\"},{\"client account name\":\"Iittala & Arabia brand campaigns\",\"client account id\":\"act_108708769234309\"},{\"client account name\":\"Iittala - Carat tactic campaigns\",\"client account id\":\"act_106138336217711\"},{\"client account name\":\"Iittala Finland\",\"client account id\":\"act_811656836118464\"},{\"client account name\":\"Iittala Global\",\"client account id\":\"act_723214257813509\"},{\"client account name\":\"Iittala Japan\",\"client account id\":\"act_334908767231757\"},{\"client account name\":\"Iittala Norge\",\"client account id\":\"act_875665352451997\"},{\"client account name\":\"iittala\",\"client account id\":\"act_1281490185252506\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					},
+					"execution_array": {
+						"type": "string",
+						"defaultValue": "AdsInsights,Dimensions,MetricsMKT"
+					},
+					"number_of_metricsMKT_parts": {
+						"type": "int",
+						"defaultValue": 4
+					},
+					"number_of_adsInsights_parts": {
+						"type": "int",
+						"defaultValue": 10
+					},
+					"audit_SchemaLevel": {
+						"type": "string",
+						"defaultValue": "meta_ads"
+					},
+					"audit_BusinessLevel": {
+						"type": "string",
+						"defaultValue": "OnlineAds"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/Full Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_InitialLoadAdsInsights_GenDims')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake GenDims",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup_GenDims",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator GenDims",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_NotebooksOrchestrator_GenDims",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"wait_seconds_between_notebooks": {
+									"value": "@pipeline().parameters.wait_seconds_between_notebooks",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG to RAW Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator GenDims",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_StagingOrchestrator_GenDims",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								}
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					},
+					"wait_seconds_between_notebooks": {
+						"type": "int",
+						"defaultValue": 90
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/General Dimensions Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_SP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup_FP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"number_of_metricsMKT_parts": {
+												"value": "@pipeline().parameters.number_of_metricsMKT_parts",
+												"type": "Expression"
+											},
+											"number_of_adsInsights_parts": {
+												"value": "@pipeline().parameters.number_of_adsInsights_parts",
+												"type": "Expression"
+											},
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											},
+											"execution_array": {
+												"value": "@pipeline().parameters.execution_array",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								},
+								"num_AdsInsights_parts": {
+									"value": "@pipeline().parameters.number_of_adsInsights_parts",
+									"type": "Expression"
+								},
+								"num_metricsMKT_parts": {
+									"value": "@pipeline().parameters.number_of_metricsMKT_parts",
+									"type": "Expression"
+								},
+								"api_number_of_seconds_to_wait": 30
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Start Audit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"number_of_adsInsights_parts": {
+									"value": "@pipeline().parameters.number_of_adsInsights_parts",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_FP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								},
+								"num_AdsInsights_parts": 10,
+								"num_metricsMKT_parts": 3
+							}
+						}
+					},
+					{
+						"name": "Start Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit_v2]",
+							"storedProcedureParameters": {
+								"BusinessLevel": {
+									"value": {
+										"value": "@pipeline().parameters.audit_BusinessLevel",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"SchemaLevel": {
+									"value": {
+										"value": "@pipeline().parameters.audit_SchemaLevel",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"TableLevel": {
+									"value": "",
+									"type": "String"
+								},
+								"TriggerName": {
+									"value": {
+										"value": "@pipeline().TriggerName",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "End Audit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "STG to RAW",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit_v2]",
+							"storedProcedureParameters": {
+								"BusinessDateColumn": {
+									"value": null,
+									"type": "String"
+								},
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"Fiskars\",\"client accounts\":[{\"client account name\":\"Fiskars US Performance Marketing\",\"client account id\":\"act_254208723891493\"},{\"client account name\":\"Fiskars DE Performance Marketing\",\"client account id\":\"act_587614176176166\"},{\"client account name\":\"Fiskars PL Media\",\"client account id\":\"act_1644309746499882\"},{\"client account name\":\"Fiskars FR Marketing Activation\",\"client account id\":\"act_815603550413154\"},{\"client account name\":\"Fiskars FI Performance Marketing\",\"client account id\":\"act_836530584453725\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					},
+					"execution_array": {
+						"type": "string",
+						"defaultValue": "AdsInsights"
+					},
+					"number_of_metricsMKT_parts": {
+						"type": "int",
+						"defaultValue": 0
+					},
+					"number_of_adsInsights_parts": {
+						"type": "int",
+						"defaultValue": 1
+					},
+					"audit_SchemaLevel": {
+						"type": "string",
+						"defaultValue": "meta_ads"
+					},
+					"audit_BusinessLevel": {
+						"type": "string",
+						"defaultValue": "OnlineAds"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/Simple Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
 		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT171_DAT274_BingAds_Master_FP')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
@@ -4700,4459 +7159,6 @@
 					"name": "INT613/Master Pipelines"
 				},
 				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT620_DAT670_RetailWebAppCopy_Master')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Retail Labels Load Products",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "SLO Load Products",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[retail_labels].[load_all_products]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQLDB_REPORTING_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Run different copies based on environment",
-						"type": "IfCondition",
-						"dependsOn": [
-							{
-								"activity": "Set environment",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@not(equals(variables('environment'), 'dev'))",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "Product Data DEV",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy Open Orders DEV",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.gmd_DAT606_DimProduct",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "SourceSystemKEY",
-														"type": "Int32",
-														"physicalType": "INT32"
-													},
-													"sink": {
-														"name": "SourceSystemKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "LocalProductCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LocalProductCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LocalProductName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LocalProductName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "GlobalProductCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "GlobalProductCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "GlobalProductName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "GlobalProductName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "EANUPC",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "EANUPC",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MaterialTypeCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "MaterialTypeCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MaterialTypeName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "MaterialTypeName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "OrganizationCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "OrganizationCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "OrganizationName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "OrganizationName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessAreaCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BusinessAreaCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessAreaName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BusinessAreaName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessCategoryCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BusinessCategoryCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessCategoryName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BusinessCategoryName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessUnitCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BusinessUnitCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessUnitName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BusinessUnitName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SBUCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "SBUCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SBUName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "SBUName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SubBrandCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "SubBrandCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SubBrandName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "SubBrandName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Brand",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "Brand",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupInternalL2",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BrandGroupInternalL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupInternalL1",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BrandGroupInternalL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupExternalL2",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BrandGroupExternalL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupExternalL1",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BrandGroupExternalL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyCodeL3",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductHierarchyCodeL3",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyNameL3",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductHierarchyNameL3",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyCodeL2",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductHierarchyCodeL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyNameL2",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductHierarchyNameL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyCodeL1",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductHierarchyCodeL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyNameL1",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductHierarchyNameL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductLineL2",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductLineL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductLineL1",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductLineL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL3Code",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductSourceL3Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL3Name",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductSourceL3Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL2Code",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductSourceL2Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL2Name",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductSourceL2Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL1Code",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductSourceL1Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL1Name",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductSourceL1Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleStatus",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LifeCycleStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleCreated",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LifeCycleCreated",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleRamp-up",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LifeCycleRamp-up",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleLaunch",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LifeCycleLaunch",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleRamp-down",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LifeCycleRamp-down",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleDelisting",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LifeCycleDelisting",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleEndOfLife",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LifeCycleEndOfLife",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NPDProjectTypeCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "NPDProjectTypeCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NPDProjectTypeName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "NPDProjectTypeName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ActualColour",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ActualColour",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Quality",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "Quality",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "HasRoyalty",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "HasRoyalty",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PlanningClassCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "PlanningClassCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PlanningClassName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "PlanningClassName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ActivityCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ActivityCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ActivityName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ActivityName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Seasonality",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "Seasonality",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ColourGroupName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ColourGroupName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductManagerCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductManagerCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductManagerName",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "ProductManagerName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Insert_AuditKEY",
-														"type": "Int32",
-														"physicalType": "INT32"
-													},
-													"sink": {
-														"name": "Insert_AuditKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "Update_AuditKEY",
-														"type": "Int32",
-														"physicalType": "INT32"
-													},
-													"sink": {
-														"name": "Update_AuditKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductKEY",
-														"type": "Int32",
-														"physicalType": "INT32"
-													},
-													"sink": {
-														"name": "ProductKEY",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												}
-											],
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_SLO_dimProductDevAnalytics_DL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT606_DimProduct",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy Open Orders DEV",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy MARM DEV",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table [data].[BL_bpm_v_DAT653_SAP_Open_Orders_AA]",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_SLO_OpenOrdersDevAnalytics_DL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT654_OpenOrders",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy MARM DEV",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "SAP ECC Retail Prices DEV",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.sap_ecc_Dat129_sap_ecc_MARM",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "MANDT",
-														"type": "Int64",
-														"physicalType": "INT64"
-													},
-													"sink": {
-														"name": "MANDT",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "MATNR",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "MATNR",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MEINH",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "MEINH",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "UMREZ",
-														"type": "Int64",
-														"physicalType": "INT64"
-													},
-													"sink": {
-														"name": "UMREZ",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "UMREN",
-														"type": "Int64",
-														"physicalType": "INT64"
-													},
-													"sink": {
-														"name": "UMREN",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "EANNR",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "EANNR",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "EAN11",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "EAN11",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NUMTP",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "NUMTP",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LAENG",
-														"type": "Double",
-														"physicalType": "DOUBLE"
-													},
-													"sink": {
-														"name": "LAENG",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "BREIT",
-														"type": "Double",
-														"physicalType": "DOUBLE"
-													},
-													"sink": {
-														"name": "BREIT",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "HOEHE",
-														"type": "Double",
-														"physicalType": "DOUBLE"
-													},
-													"sink": {
-														"name": "HOEHE",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "MEABM",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "MEABM",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "VOLUM",
-														"type": "Double",
-														"physicalType": "DOUBLE"
-													},
-													"sink": {
-														"name": "VOLUM",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "VOLEH",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "VOLEH",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BRGEW",
-														"type": "Double",
-														"physicalType": "DOUBLE"
-													},
-													"sink": {
-														"name": "BRGEW",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "GEWEI",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "GEWEI",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MESUB",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "MESUB",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ATINN",
-														"type": "Int64",
-														"physicalType": "INT64"
-													},
-													"sink": {
-														"name": "ATINN",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "MESRT",
-														"type": "Int64",
-														"physicalType": "INT64"
-													},
-													"sink": {
-														"name": "MESRT",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "XFHDW",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "XFHDW",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "XBEWW",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "XBEWW",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "KZWSO",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "KZWSO",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MSEHI",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "MSEHI",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BFLME_MARM",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BFLME_MARM",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "GTIN_VARIANT",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "GTIN_VARIANT",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NEST_FTR",
-														"type": "Double",
-														"physicalType": "DOUBLE"
-													},
-													"sink": {
-														"name": "NEST_FTR",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "MAX_STACK",
-														"type": "Int64",
-														"physicalType": "INT64"
-													},
-													"sink": {
-														"name": "MAX_STACK",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "CAPAUSE",
-														"type": "Double",
-														"physicalType": "DOUBLE"
-													},
-													"sink": {
-														"name": "CAPAUSE",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 18
-													}
-												},
-												{
-													"source": {
-														"name": "TY2TQ",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "TY2TQ",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SourceSystemCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "SourceSystemCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BKHASH",
-														"type": "Byte[]",
-														"physicalType": "BINARY"
-													},
-													"sink": {
-														"name": "BKHASH",
-														"type": "Byte[]",
-														"physicalType": "binary"
-													}
-												},
-												{
-													"source": {
-														"name": "HDIFF",
-														"type": "Byte[]",
-														"physicalType": "BINARY"
-													},
-													"sink": {
-														"name": "HDIFF",
-														"type": "Byte[]",
-														"physicalType": "binary"
-													}
-												}
-											],
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT667_MaterialMasterDevAnalytics_DL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT667_MaterialMaster",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "SAP ECC Retail Prices DEV",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy KNVP DEV",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.BL_bpm_v_DAT640_sap_ecc_Retail_Prices",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT640_SapEccRetailPrices_DL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT670_ReportingSQL_SapEccRetailPrices",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy KNVP DEV",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy MVKE DEV",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.sap_ecc_v_DAT229_sap_ecc_KNVP",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"tableOption": "autoCreate",
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "MANDT",
-														"type": "Int32",
-														"physicalType": "INT32"
-													},
-													"sink": {
-														"name": "MANDT",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "KUNNR",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "KUNNR",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "VKORG",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "VKORG",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "VTWEG",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "VTWEG",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "SPART",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "SPART",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "PARVW",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "PARVW",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PARZA",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "PARZA",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "KUNN2",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "KUNN2",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LIFNR",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "LIFNR",
-														"type": "Double",
-														"physicalType": "float"
-													}
-												},
-												{
-													"source": {
-														"name": "PERNR",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "PERNR",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "PARNR",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "PARNR",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "KNREF",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "KNREF",
-														"type": "Double",
-														"physicalType": "float"
-													}
-												},
-												{
-													"source": {
-														"name": "DEFPA",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "DEFPA",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SourceSystemCode",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "SourceSystemCode",
-														"type": "Int64",
-														"physicalType": "bigint"
-													}
-												},
-												{
-													"source": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "UTF8"
-													},
-													"sink": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BKHASH",
-														"type": "Byte[]",
-														"physicalType": "BINARY"
-													},
-													"sink": {
-														"name": "BKHASH",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "HDIFF",
-														"type": "Byte[]",
-														"physicalType": "BINARY"
-													},
-													"sink": {
-														"name": "HDIFF",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "INT96"
-													},
-													"sink": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "datetime"
-													}
-												}
-											],
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT229_KNVP_Analytics",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT229_KNVP_Reporting",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy MVKE DEV",
-									"type": "Copy",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "ParquetSource",
-											"storeSettings": {
-												"type": "AzureBlobFSReadSettings",
-												"recursive": true,
-												"enablePartitionDiscovery": false
-											},
-											"formatSettings": {
-												"type": "ParquetReadSettings"
-											}
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.sap_ecc_v_DAT129_MVKE",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT129_MVKE_Analytics",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT129_MVKE_Reporting",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								}
-							],
-							"ifTrueActivities": [
-								{
-									"name": "Product Data PRD",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy Open Orders PRD",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.gmd_DAT606_DimProduct",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "SourceSystemKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "SourceSystemKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "LocalProductCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LocalProductCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LocalProductName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LocalProductName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "GlobalProductCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "GlobalProductCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "GlobalProductName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "GlobalProductName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "EANUPC",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "EANUPC",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MaterialTypeCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "MaterialTypeCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MaterialTypeName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "MaterialTypeName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "OrganizationCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "OrganizationCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "OrganizationName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "OrganizationName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessAreaCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BusinessAreaCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessAreaName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BusinessAreaName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessCategoryCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BusinessCategoryCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessCategoryName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BusinessCategoryName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessUnitCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BusinessUnitCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BusinessUnitName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BusinessUnitName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SBUCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SBUCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SBUName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SBUName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SubBrandCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SubBrandCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SubBrandName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SubBrandName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Brand",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "Brand",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupInternalL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BrandGroupInternalL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupInternalL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BrandGroupInternalL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupExternalL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BrandGroupExternalL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BrandGroupExternalL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BrandGroupExternalL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyCodeL3",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductHierarchyCodeL3",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyNameL3",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductHierarchyNameL3",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyCodeL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductHierarchyCodeL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyNameL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductHierarchyNameL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyCodeL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductHierarchyCodeL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductHierarchyNameL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductHierarchyNameL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductLineL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductLineL2",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductLineL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductLineL1",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL3Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductSourceL3Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL3Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductSourceL3Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL2Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductSourceL2Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL2Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductSourceL2Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL1Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductSourceL1Code",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductSourceL1Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductSourceL1Name",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LifeCycleStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleCreated",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LifeCycleCreated",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleRamp-up",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LifeCycleRamp-up",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleLaunch",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LifeCycleLaunch",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleRamp-down",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LifeCycleRamp-down",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleDelisting",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LifeCycleDelisting",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LifeCycleEndOfLife",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "LifeCycleEndOfLife",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NPDProjectTypeCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "NPDProjectTypeCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NPDProjectTypeName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "NPDProjectTypeName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ActualColour",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ActualColour",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Quality",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "Quality",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "HasRoyalty",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "HasRoyalty",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PlanningClassCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "PlanningClassCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PlanningClassName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "PlanningClassName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ActivityCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ActivityCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ActivityName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ActivityName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Seasonality",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "Seasonality",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ColourGroupName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ColourGroupName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductManagerCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductManagerCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductManagerName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ProductManagerName",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Insert_AuditKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "Insert_AuditKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "Update_AuditKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "Update_AuditKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "PCS_Per_Pallets",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "PCS_Per_Pallets",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "ProductKEY",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												}
-											],
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT606_DimProduct",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT606_DimProduct",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy Open Orders PRD",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy MARM PRD",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table [data].[BL_bpm_v_DAT653_SAP_Open_Orders_AA]",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "LineSource",
-														"type": "String",
-														"physicalType": "varchar"
-													},
-													"sink": {
-														"name": "LineSource",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Client",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "Client",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesDocument",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesDocument",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesDocumentItem",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesDocumentItem",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ScheduleLineNumber",
-														"type": "String",
-														"physicalType": "varchar"
-													},
-													"sink": {
-														"name": "ScheduleLineNumber",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ScheduleLineDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "ScheduleLineDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "DeliveryDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "DeliveryDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "GoodsIssueDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "GoodsIssueDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "BillingDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "BillingDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "EstimatedInvoiceDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "EstimatedInvoiceDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "UnConfirmedQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "UnConfirmedQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "ConfirmedQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "ConfirmedQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "InDeliveryQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "InDeliveryQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "GIdNotInvoicedQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "GIdNotInvoicedQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "TotalOpenQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "TotalOpenQuantity",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "IncoTerms",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "IncoTerms",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PricingDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "PricingDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "NetPrice",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 8,
-														"precision": 37
-													},
-													"sink": {
-														"name": "NetPrice",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 8,
-														"precision": 37
-													}
-												},
-												{
-													"source": {
-														"name": "ExtNetPrice",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 6,
-														"precision": 38
-													},
-													"sink": {
-														"name": "ExtNetPrice",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 6,
-														"precision": 38
-													}
-												},
-												{
-													"source": {
-														"name": "Material",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "Material",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ProductKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "ProductKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesDocumentItemCategory",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesDocumentItemCategory",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BaseUnitOfMeasure",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BaseUnitOfMeasure",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesUnit",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesUnit",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "UoMNumerator",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 0,
-														"precision": 6
-													},
-													"sink": {
-														"name": "UoMNumerator",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 0,
-														"precision": 6
-													}
-												},
-												{
-													"source": {
-														"name": "UoMDenominator",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 0,
-														"precision": 6
-													},
-													"sink": {
-														"name": "UoMDenominator",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 0,
-														"precision": 6
-													}
-												},
-												{
-													"source": {
-														"name": "DeliveryPriority",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "DeliveryPriority",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NetValueInDocCurrency",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 2,
-														"precision": 21
-													},
-													"sink": {
-														"name": "NetValueInDocCurrency",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 2,
-														"precision": 21
-													}
-												},
-												{
-													"source": {
-														"name": "DocumentCurrency",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "DocumentCurrency",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ConfirmedQuantityInBaseUnit",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 19
-													},
-													"sink": {
-														"name": "ConfirmedQuantityInBaseUnit",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 19
-													}
-												},
-												{
-													"source": {
-														"name": "Plant",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "Plant",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesDeal",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesDeal",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "L_CreatedOnDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "L_CreatedOnDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "L_CreatedOnTime",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "L_CreatedOnTime",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NotinPLCdaterange",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "NotinPLCdaterange",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NotinAssortment",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "NotinAssortment",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ReferenceDocument",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ReferenceDocument",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ReferenceItem",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ReferenceItem",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SoldToCustomer",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SoldToCustomer",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Sold_To_CustomerKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "Sold_To_CustomerKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesOrganization",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesOrganization",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesDocumentType",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesDocumentType",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "CustomerPO",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "CustomerPO",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "RequestedDeliveryDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "RequestedDeliveryDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "H_CreatedOnDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													},
-													"sink": {
-														"name": "H_CreatedOnDate",
-														"type": "DateTime",
-														"physicalType": "date"
-													}
-												},
-												{
-													"source": {
-														"name": "H_DeliveryBlock",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "H_DeliveryBlock",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "H_BillingBlock",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "H_BillingBlock",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PricingPeriod",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "PricingPeriod",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "H_OverallDeliveryStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "H_OverallDeliveryStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "H_BillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "H_BillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "H_OrderRelatedBillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "H_OrderRelatedBillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "L_OverallDeliveryStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "L_OverallDeliveryStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "L_BillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "L_BillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "L_OrderRelatedBillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "L_OrderRelatedBillingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ShipToCustomer",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ShipToCustomer",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "Ship_To_CustomerKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "Ship_To_CustomerKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "ItemDataStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ItemDataStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ItemDataforDeliveryStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ItemDataforDeliveryStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ItemBillingDataStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "ItemBillingDataStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "PricingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "PricingStatus",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "AUFSD",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "AUFSD",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "HFMEntityKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "HFMEntityKEY",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "SecurityKEY",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SecurityKEY",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SalesHierKEY",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SalesHierKEY",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "datetime"
-													},
-													"sink": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "datetime"
-													}
-												},
-												{
-													"source": {
-														"name": "NSvsNiV",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 5,
-														"precision": 15
-													},
-													"sink": {
-														"name": "NSvsNiV",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 5,
-														"precision": 15
-													}
-												}
-											],
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT654_OpenOrders",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT654_OpenOrders",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy MARM PRD",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy MVKE PRD",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.sap_ecc_Dat129_sap_ecc_MARM",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"mappings": [
-												{
-													"source": {
-														"name": "MANDT",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "MANDT",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "MATNR",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "MATNR",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MEINH",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "MEINH",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "UMREZ",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "UMREZ",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "UMREN",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "UMREN",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "EANNR",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "EANNR",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "EAN11",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "EAN11",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NUMTP",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "NUMTP",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "LAENG",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													},
-													"sink": {
-														"name": "LAENG",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "BREIT",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													},
-													"sink": {
-														"name": "BREIT",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "HOEHE",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													},
-													"sink": {
-														"name": "HOEHE",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "MEABM",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "MEABM",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "VOLUM",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													},
-													"sink": {
-														"name": "VOLUM",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "VOLEH",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "VOLEH",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BRGEW",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													},
-													"sink": {
-														"name": "BRGEW",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "GEWEI",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "GEWEI",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MESUB",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "MESUB",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "ATINN",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "ATINN",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "MESRT",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "MESRT",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "XFHDW",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "XFHDW",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "XBEWW",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "XBEWW",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "KZWSO",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "KZWSO",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "MSEHI",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "MSEHI",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BFLME_MARM",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "BFLME_MARM",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "GTIN_VARIANT",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "GTIN_VARIANT",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "NEST_FTR",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													},
-													"sink": {
-														"name": "NEST_FTR",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 10
-													}
-												},
-												{
-													"source": {
-														"name": "MAX_STACK",
-														"type": "Int32",
-														"physicalType": "int"
-													},
-													"sink": {
-														"name": "MAX_STACK",
-														"type": "Int32",
-														"physicalType": "int"
-													}
-												},
-												{
-													"source": {
-														"name": "CAPAUSE",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 18
-													},
-													"sink": {
-														"name": "CAPAUSE",
-														"type": "Decimal",
-														"physicalType": "decimal",
-														"scale": 3,
-														"precision": 18
-													}
-												},
-												{
-													"source": {
-														"name": "TY2TQ",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "TY2TQ",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "SourceSystemCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													},
-													"sink": {
-														"name": "SourceSystemCode",
-														"type": "String",
-														"physicalType": "nvarchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "varchar"
-													},
-													"sink": {
-														"name": "BK",
-														"type": "String",
-														"physicalType": "varchar"
-													}
-												},
-												{
-													"source": {
-														"name": "BKHASH",
-														"type": "Byte[]",
-														"physicalType": "binary"
-													},
-													"sink": {
-														"name": "BKHASH",
-														"type": "Byte[]",
-														"physicalType": "binary"
-													}
-												},
-												{
-													"source": {
-														"name": "HDIFF",
-														"type": "Byte[]",
-														"physicalType": "binary"
-													},
-													"sink": {
-														"name": "HDIFF",
-														"type": "Byte[]",
-														"physicalType": "binary"
-													}
-												},
-												{
-													"source": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "datetime"
-													},
-													"sink": {
-														"name": "LDTS",
-														"type": "DateTime",
-														"physicalType": "datetime2"
-													}
-												}
-											],
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT129_MARM_SQL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT667_MaterialMaster",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "SAP ECC Retail Prices PRD",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Product Data PRD",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.BL_bpm_v_DAT640_sap_ecc_Retail_Prices",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT640_SapEccRetailPrices",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT670_ReportingSQL_SapEccRetailPrices",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy KNVP PRD",
-									"description": "truncate table data.sap_ecc_v_DAT229_sap_ecc_KNVP",
-									"type": "Copy",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT229_KNVP_SQL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT229_KNVP_Reporting",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								},
-								{
-									"name": "Copy MVKE PRD",
-									"type": "Copy",
-									"dependsOn": [
-										{
-											"activity": "Copy KNVP PRD",
-											"dependencyConditions": [
-												"Completed"
-											]
-										}
-									],
-									"policy": {
-										"timeout": "0.12:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "SqlDWSource",
-											"queryTimeout": "02:00:00",
-											"partitionOption": "None"
-										},
-										"sink": {
-											"type": "AzureSqlSink",
-											"preCopyScript": "truncate table data.sap_ecc_v_DAT129_MVKE",
-											"writeBehavior": "insert",
-											"sqlWriterUseTableLock": false,
-											"disableMetricsCollection": false
-										},
-										"enableStaging": false,
-										"translator": {
-											"type": "TabularTranslator",
-											"typeConversion": true,
-											"typeConversionSettings": {
-												"allowDataTruncation": true,
-												"treatBooleanAsNumber": false
-											}
-										}
-									},
-									"inputs": [
-										{
-											"referenceName": "SRC_DAT129_MVKE_SQL",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "DST_DAT129_MVKE_Reporting",
-											"type": "DatasetReference",
-											"parameters": {}
-										}
-									]
-								}
-							]
-						}
-					},
-					{
-						"name": "Set environment",
-						"type": "SetVariable",
-						"dependsOn": [],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "environment",
-							"value": {
-								"value": "@if(endswith(pipeline().DataFactory,'prd'),'prd',if(endswith(pipeline().DataFactory,'tst'),'tst','dev'))",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "SLO Load Products",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Run different copies based on environment",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "replenishment.load_product_data"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQLDB_REPORTING_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Prepare KNVP for ZLOAD generation",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Retail Labels Load Products",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.12:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[replenishment].[prepare_KNVP_soldto_shipto_mapping]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQLDB_REPORTING_01",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Copy SLO ROPs",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Prepare KNVP for ZLOAD generation",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT149_DAT7006_SLO_CopyROP_wrapper",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {
-								"country_codes": {
-									"value": "@createArray('SE', 'FI')",
-									"type": "Expression"
-								}
-							}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"environment": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT620"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/BI_DATA_MASTER_PIPELNE_TRIGGER')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT124_DAT178_MASTER_DATA_LOAD",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Hour",
-						"interval": 6,
-						"startTime": "2021-04-06T12:00:00Z",
-						"timeZone": "UTC"
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_1330_INT618_DAT657_SAP_Aging_Snapshot')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT618_DAT657_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2023-04-01T17:00:00Z",
-						"timeZone": "UTC",
-						"schedule": {
-							"minutes": [
-								30
-							],
-							"hours": [
-								13
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_DAT293_Sievo_Month_5th')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_DAT293_Sievo_Master",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Month",
-						"interval": 1,
-						"startTime": "2023-11-29T07:11:00",
-						"timeZone": "GTB Standard Time",
-						"schedule": {
-							"hours": [
-								21
-							],
-							"monthDays": [
-								5,
-								4,
-								9,
-								10
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_DAT316_FDMEE_Mapping_0815Daily')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "INT200_DAT316_FDMEE_Master_Pipeline",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Day",
-						"interval": 1,
-						"startTime": "2024-02-28T15:18:00",
-						"timeZone": "FLE Standard Time",
-						"schedule": {
-							"minutes": [
-								15
-							],
-							"hours": [
-								8
-							]
-						}
-					}
-				}
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/TRG_EET_2359_INT149_DAT7006_Weekly_Mondays')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT149_DAT7006_SLO_Lite",
-							"type": "PipelineReference"
-						},
-						"parameters": {
-							"store_list": "[parameters('TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_Lite_parameters_store_list')]",
-							"copy_predictions_to_web_app": "[parameters('TRG_EET_2359_INT149_DAT7006_Weekly_Mondays_properties_PIPE_INT149_DAT7006_SLO_Lite_parameters_copy_predictions_to_web_app')]"
-						}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Week",
-						"interval": 1,
-						"startTime": "2024-06-17T11:57:00",
-						"timeZone": "FLE Standard Time",
-						"schedule": {
-							"minutes": [
-								59
-							],
-							"hours": [
-								23
-							],
-							"weekDays": [
-								"Monday"
-							]
-						}
-					}
-				}
 			},
 			"dependsOn": []
 		}
