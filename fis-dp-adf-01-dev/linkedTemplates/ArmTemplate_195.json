@@ -13,6 +13,851 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebooks",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ad_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"api_date_preset": {
+									"value": "@pipeline().parameters.api_date_preset",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebooks",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW Metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					},
+					{
+						"name": "STG to RAW Dimensions",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "STG to RAW Metrics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_dimensions",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"api_date_preset": {
+						"type": "string",
+						"defaultValue": "last_3d"
+					},
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]},{\"account name\":\"Fiskars Living\",\"client accounts\":[{\"client account name\":\"Arabia\",\"client account id\":\"act_763569037111364\"},{\"client account name\":\"Fiskars\",\"client account id\":\"act_108532265995459\"},{\"client account name\":\"Iittala & Arabia Design Centre\",\"client account id\":\"act_1179097272225203\"},{\"client account name\":\"Iittala & Arabia brand campaigns\",\"client account id\":\"act_108708769234309\"},{\"client account name\":\"Iittala - Carat tactic campaigns\",\"client account id\":\"act_106138336217711\"},{\"client account name\":\"Iittala Finland\",\"client account id\":\"act_811656836118464\"},{\"client account name\":\"Iittala Global\",\"client account id\":\"act_723214257813509\"},{\"client account name\":\"Iittala Japan\",\"client account id\":\"act_334908767231757\"},{\"client account name\":\"Iittala Norge\",\"client account id\":\"act_875665352451997\"},{\"client account name\":\"iittala\",\"client account id\":\"act_1281490185252506\"}]}]}"
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT158/Fluid Budgeting"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_InitialLoadAdsInsights')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_InitialLoadAdsInsights",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Completed"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG metrics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metrics",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"number_of_insights_run_partitions": 10
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/Fluid Budgeting/initial_load_fluid_budgeting"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_Master_MKT')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Cleanup If Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set Load Year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set Load Day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.clean_data_lake_before_load, 'true')",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Clean today data lake",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT158_DAT266_MetaAds_DataLakeCleanup_MKT",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"number_of_MKT_parts": 2,
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Notebook Orchestrator",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup If Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_Notebooks_Orchestrator_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"api_end_date": {
+									"value": "@pipeline().parameters.api_end_date",
+									"type": "Expression"
+								},
+								"api_number_of_days": {
+									"value": "@pipeline().parameters.api_number_of_days",
+									"type": "Expression"
+								},
+								"api_number_of_days_to_fetch_at_once": {
+									"value": "@pipeline().parameters.api_number_of_days_to_fetch_at_once",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"wait_seconds_between_notebooks": {
+									"value": "@pipeline().parameters.wait_seconds_between_notebooks",
+									"type": "Expression"
+								},
+								"number_of_MKT_parts": {
+									"value": "@pipeline().parameters.number_of_MKT_parts",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set Load Year",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Month",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set Load Day",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "DL to STG metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Notebook Orchestrator",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_DL_STG_metrics_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW metrics",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG metrics",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT158_DAT266_MetaAds_STG_RAW_metrics_MKT",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"number_of_MKT_partitions": 2
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"WW\",\"client accounts\":[{\"client account name\":\"WWRD Ltd\",\"client account id\":\"act_770753909674486\"},{\"client account name\":\"WWRD Australia\",\"client account id\":\"act_225466970907111\"},{\"client account name\":\"WWRD North America\",\"client account id\":\"act_1298898680462855\"},{\"client account name\":\"Waterford US\",\"client account id\":\"act_553046089892134\"},{\"client account name\":\"Wedgwood US\",\"client account id\":\"act_3504628623157119\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"act_380160407536784\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"act_370774838557803\"},{\"client account name\":\"Royal Doulton US\",\"client account id\":\"act_552456706661436\"},{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"act_777931190299677\"}]},{\"account name\":\"RC\",\"client accounts\":[{\"client account name\":\"Official Royal Copenhagen META\",\"client account id\":\"act_1186381708881292\"},{\"client account name\":\"Royal Copenhagen\",\"client account id\":\"act_388724144609951\"}]}]}"
+					},
+					"api_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"api_number_of_days": {
+						"type": "int",
+						"defaultValue": 7
+					},
+					"api_number_of_days_to_fetch_at_once": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"clean_data_lake_before_load": {
+						"type": "string",
+						"defaultValue": "true"
+					},
+					"number_of_MKT_parts": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"wait_seconds_between_notebooks": {
+						"type": "int",
+						"defaultValue": 30
+					}
+				},
+				"variables": {
+					"load_day": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_year": {
+						"type": "String"
+					},
+					"end_dates": {
+						"type": "Array",
+						"defaultValue": []
+					}
+				},
+				"folder": {
+					"name": "INT158/MKT Dashboards"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT158_DAT266_MetaAds_StagingOrchestrator_Dimensions')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -5532,670 +6377,6 @@
 				},
 				"folder": {
 					"name": "INT604/To be deleted"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_ETL_Facts_008')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "\nupdates table\npos.DAT622_POS_ETL_POS_Fact_Sync_007\n",
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "Datetime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunID",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Set BEGIN Control Date 008",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[pos].[usp_DAT622_setControl_BEGIN_007]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Set DONE Control Date 007",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT118_DAT156_POSDW_Fact_Table_008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[pos].[usp_DAT622_setControl_DONE_007]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Set DONE Control Date 007",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:20:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobname": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunID",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "PIPE_INT118_DAT156_POSDW_Fact_INSUPD_008",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Set BEGIN Control Date 008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_INSUPD_008",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "PIPE_INT118_DAT156_POSDW_Fact_Table_008",
-						"description": "makes delete/update/insert changes to the fact table",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Wait for fact data",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_Table_008",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Wait for fact data",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "PIPE_INT118_DAT156_POSDW_Fact_INSUPD_008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "PIPE_INT118_DAT156_POSDW_DeletedFactKeys_008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "PIPE_INT118_DAT156_POSDW_DeletedFactKeys_008",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Set BEGIN Control Date 008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_DeletedFactKeys_008",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/DAT622"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_ETL_Facts_008b')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "\nupdates table\npos.DAT622_POS_ETL_POS_Fact_Sync_007\n",
-				"activities": [
-					{
-						"name": "POSDW_Fact_INSUPD_008",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "POSDW_DeletedFactKeys_008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_INSUPD_008",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "POSDW_Fact_Table_008b",
-						"description": "makes delete/update/insert changes to the fact table",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "POSDW_Fact_INSUPD_008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_Table_008b",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "POSDW_DeletedFactKeys_008",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Set BEGIN Control Date 008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_DeletedFactKeys_008",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Set BEGIN Control Date 008",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[pos].[usp_DAT622_setControl_BEGIN_007]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Set DONE Control Date 007",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "POSDW_Fact_Table_008b",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[pos].[usp_DAT622_setControl_DONE_007]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/DAT622"
-				},
-				"annotations": [
-					"POS_Reporting_008b"
-				]
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_ETL_Facts_008b_sv20250901')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "\nupdates table\npos.DAT622_POS_ETL_POS_Fact_Sync_007\n",
-				"activities": [
-					{
-						"name": "usp_StartAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_StartAudit]",
-							"storedProcedureParameters": {
-								"ETLJobName": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ETLStartDateTime": {
-									"value": {
-										"value": "@pipeline().TriggerTime",
-										"type": "Expression"
-									},
-									"type": "Datetime"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunID",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"Parent_AuditKEY": {
-									"value": "0",
-									"type": "Int64"
-								},
-								"TargetTableName": {
-									"value": null,
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Set BEGIN Control Date 008",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "usp_StartAudit",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[pos].[usp_DAT622_setControl_BEGIN_007]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "Set DONE Control Date 007",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "POSDW_Fact_Table_008b",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:10:00",
-							"retry": 2,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[pos].[usp_DAT622_setControl_DONE_007]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "usp_EndAudit",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Set DONE Control Date 007",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:20:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[dbo].[usp_EndAudit]",
-							"storedProcedureParameters": {
-								"ETLJobname": {
-									"value": {
-										"value": "@pipeline().Pipeline",
-										"type": "Expression"
-									},
-									"type": "String"
-								},
-								"ExecutionID": {
-									"value": {
-										"value": "@pipeline().RunID",
-										"type": "Expression"
-									},
-									"type": "String"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "POSDW_Fact_INSUPD_008",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Set BEGIN Control Date 008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_INSUPD_008",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "POSDW_Fact_Table_008b",
-						"description": "makes delete/update/insert changes to the fact table",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Wait for fact data",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_Fact_Table_008b",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "Wait for fact data",
-						"type": "Wait",
-						"dependsOn": [
-							{
-								"activity": "POSDW_Fact_INSUPD_008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							},
-							{
-								"activity": "POSDW_DeletedFactKeys_008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"waitTimeInSeconds": 1
-						}
-					},
-					{
-						"name": "POSDW_DeletedFactKeys_008",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Set BEGIN Control Date 008",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT118_DAT156_POSDW_DeletedFactKeys_008",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/saved INT604 b"
 				},
 				"annotations": []
 			},
