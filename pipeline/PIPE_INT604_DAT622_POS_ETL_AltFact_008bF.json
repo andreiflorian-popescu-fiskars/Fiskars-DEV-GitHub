@@ -1,0 +1,129 @@
+{
+	"name": "PIPE_INT604_DAT622_POS_ETL_AltFact_008bF",
+	"properties": {
+		"activities": [
+			{
+				"name": "Lookup Legacy Big Fact",
+				"description": "Reads 'Legacy Big Fact' row of [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b] ",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "select\ntop 1 [Str01] from [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b] where\n[Reference] = 'Legacy Big Fact'\n",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+						"type": "DatasetReference",
+						"parameters": {
+							"pTheSchema": "pos",
+							"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "Set Do Big Fact",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Lookup Legacy Big Fact",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "Do_Big_Fact",
+					"value": {
+						"value": "@activity('Lookup Legacy Big Fact').output.firstRow.Str01",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "If Doing Big Fact",
+				"description": "conditionally do AltFact",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Set Do Big Fact",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@equals(variables('Do_Big_Fact'),'Yes') ",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Wait1",
+							"description": "Not doing Big Fact",
+							"type": "Wait",
+							"dependsOn": [],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 1
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "Populate Pre Alt Fact 008b",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.02:00:00",
+								"retry": 2,
+								"retryIntervalInSeconds": 300,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[pos].[usp_DAT622_Populate_Alt_Fact_008b]"
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			}
+		],
+		"concurrency": 1,
+		"variables": {
+			"Do_Big_Fact": {
+				"type": "String",
+				"defaultValue": "No"
+			}
+		},
+		"folder": {
+			"name": "INT604/DAT622"
+		},
+		"annotations": [
+			"POS_Reporting_008b"
+		]
+	}
+}
