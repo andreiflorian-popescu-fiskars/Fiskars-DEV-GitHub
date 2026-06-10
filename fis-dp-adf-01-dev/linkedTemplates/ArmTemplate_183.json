@@ -13,6 +13,553 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT199_DAT330_GJ_Inventory_Movements')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Get Inventory Movements",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT INVENTTRANS.ITEMID as ITEMID\n, INVENTTRANS.QTY as QTY\n, INVENTTRANS.INVENTDIMID as INVENTDIMID \n, INVENTTRANS.DATAAREAID as DATAAREAID\n, INVENTDIM.INVENTLOCATIONID as INVENTLOCATIONID\n, INVENTITEMGROUPITEM.ITEMGROUPID as ITEMGROUPID\n, INVENTDIM.INVENTSITEID as  INVENTSITEID\n, INVENTDIM.WMSLOCATIONID as WMSLOCATIONID\n, ECORESPRODUCT.LIFECYCLEID as LIFECYCLEID\n, ECORESPRODUCT.SELECTIONAX3 as SELECTIONAX3\n, ECORESPRODUCT.CATEGORYAX3 as CATEGORYAX3\n, ECORESPRODUCT.CONCEPT as CONCEPT\n, ECORESPRODUCT.DESIGNER as DESIGNER\n, ECORESPRODUCT.LAUNCHDATE as LAUNCHDATE\n, ECORESPRODUCT.DESIGNSTYLE as DESIGNSTYLE\n,ECORESPRODUCT.SHORTPRODUCTNAME as SHORTPRODUCTNAME\n,ECORESPRODUCT.PRODUCTTYPE as PRODUCTTYPE\n, INVENTTABLE.MOTHERITEMNUMBER as MOTHERITEMNUMBER\n, INVENTTABLE.NETWEIGHT as NETWEIGHT\n, INVENTTABLE.PRODGROUPID as PRODGROUPID\n, INVENTTRANS.DATEPHYSICAL as DATEPHYSICAL\nFROM AX2012PROD.dbo.ECORESPRODUCT ECORESPRODUCT, AX2012PROD.dbo.INVENTDIM INVENTDIM, AX2012PROD.dbo.INVENTITEMGROUPITEM INVENTITEMGROUPITEM, AX2012PROD.dbo.INVENTTABLE INVENTTABLE, AX2012PROD.dbo.INVENTTRANS INVENTTRANS\nWHERE INVENTTABLE.PARTITION = ECORESPRODUCT.PARTITION \nAND INVENTTRANS.DATAAREAID = INVENTDIM.DATAAREAID \nAND INVENTTRANS.DATAAREAID = INVENTTABLE.DATAAREAID \nAND INVENTTRANS.DATAAREAID = INVENTITEMGROUPITEM.ITEMGROUPDATAAREAID \nAND INVENTTRANS.INVENTDIMID = INVENTDIM.INVENTDIMID \nAND INVENTTRANS.ITEMID = ECORESPRODUCT.DISPLAYPRODUCTNUMBER \nAND INVENTTRANS.ITEMID = INVENTTABLE.ITEMID \nAND INVENTTRANS.ITEMID = INVENTITEMGROUPITEM.ITEMID \nAND INVENTTRANS.PARTITION = ECORESPRODUCT.PARTITION \nAND INVENTTRANS.PARTITION = INVENTTABLE.PARTITION \nAND INVENTTRANS.PARTITION = INVENTITEMGROUPITEM.PARTITION\nAND CAST(INVENTTRANS.DATEPHYSICAL as DATE) > DATEADD(D,-10, GETDATE())",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT330_GJ_Inventory_Movements]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT330_GJ_Inventory_Movements",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_Inventory_Movements",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage 2 Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Get Inventory Movements",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_DAT330_GJ_Inventory_Movements_Stg_to_Raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Inventory_MonthlyAgg",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Add to ME Balance Table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stage 2 Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gj].[usp_DAT330_gj_Inventory_ME_Balances]",
+							"storedProcedureParameters": {
+								"MonthEndDate": {
+									"value": {
+										"value": "@utcNow('yyyyMMdd')",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Inventory_MonthlyAgg",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Add to ME Balance Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gj].[usp_load_DAT671_InventoryMonthlyAgg]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT199_DAT330_Item_Vendor')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Vendor Item",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT INVENTTABLE.DATAAREAID,INVENTTABLE.ITEMID, INVENTTABLE.PRIMARYVENDORID, DIRPARTYTABLE.NAME\n FROM AX2012PROD.dbo.DIRPARTYTABLE DIRPARTYTABLE, AX2012PROD.dbo.INVENTTABLE INVENTTABLE, AX2012PROD.dbo.VENDTABLE VENDTABLE\n WHERE VENDTABLE.DATAAREAID = INVENTTABLE.DATAAREAID AND VENDTABLE.PARTITION = INVENTTABLE.PARTITION AND INVENTTABLE.PRIMARYVENDORID = VENDTABLE.ACCOUNTNUM AND DIRPARTYTABLE.PARTITION = INVENTTABLE.PARTITION AND DIRPARTYTABLE.PARTITION = VENDTABLE.PARTITION AND VENDTABLE.PARTY = DIRPARTYTABLE.RECID ",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table stg_gj.DAT330_GJ_Item_Vendor",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT330_Vendor_Item",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_Vendor_Item",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stg_To_Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Vendor Item",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_DAT330_GJ_Item_Vendor_Stg_to_Raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT199_DAT337_GJ_ItemInventDimMaster')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX to Fabric",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT \r\nREQITEMTABLE.ITEMID\r\n,REQITEMTABLE.COVINVENTDIMID\r\n, INVENTDIM.INVENTLOCATIONID\r\n, REQITEMTABLE.COVPERIOD\r\n, REQITEMTABLE.MININVENTONHAND\r\n, REQITEMTABLE.MAXINVENTONHAND\r\n, REQITEMTABLE.LEADTIMEPURCHASE\r\n, REQITEMTABLE.LEADTIMEPRODUCTION\r\n, REQITEMTABLE.VENDID\r\n, REQITEMTABLE.REQPOTYPE\r\n, REQITEMTABLE.COVTIMEFENCE\r\n, REQITEMTABLE.MINSAFETYPERIOD\r\n, REQITEMTABLE.LEADTIMETRANSFER\r\n, REQITEMTABLE.DATAAREAID\r\n, REQITEMTABLE.MODIFIEDDATETIME\r\n, REQITEMTABLE.MODIFIEDBY\r\nFROM AX2012PROD.dbo.INVENTDIM INVENTDIM\r\n,AX2012PROD.dbo.REQITEMTABLE REQITEMTABLE\r\nWHERE INVENTDIM.DATAAREAID = REQITEMTABLE.DATAAREAID AND INVENTDIM.PARTITION = REQITEMTABLE.PARTITION AND REQITEMTABLE.COVINVENTDIMID = INVENTDIM.INVENTDIMID AND ((INVENTDIM.INVENTLOCATIONID Not In ('10','988','216','931','22','60','941','950','120','965','913','GDKR05A','948','GDKR01A','207','GAUR49A','GDKR02A','116','936','901',\r\n'GAUR69A','GUSW32A','GDKR03A','GSER02A','923','AMAZON_UK','GUSW52B','GSER06A','GAUR01A','GAUR59A','943','GAUR61A','GAUR67A','gjar53a','A33','GTWR13A','GAUR29A','GAUR68A','GAUR08A','GAUR74A','GAUR02A','GAUR62A','GAUR22A','GAUR37A','GAUR50A','GAUR47A','GAUR36A','g31','GTWR07A','GAUR60A','GAUR63A','GAUR13A','GAUR54A','GAUR09A','Amazon_DE','GAUR28A','G80','GAUR21A','GAUR30A','GAUR32A','GAUR19A','GTWR04A','GJAB99G','GAUR46A','GAUR18A','G29','GAUR39A','GAUR51A','GAUR27A','GAUR73A','GTWR94A','GAUR41A','GAUR45A','GAUR43A','GTWR18A','GUKR23A','GAUR23A','GTWR12A','GAUR24A','GUSG02','GAUR38A','GTWR11A','GTWR06A','K40','B15','GAUR57A','GAUR53A','GAUR33A','GAUD99D','B26','GAUR42A','GTWR26A','GTWR33A','GAUR25A','gjar15a','GUSW52L','GTWR16A','GTWR36A','gjab28f','GAUR44A','GAUR40A','GTWR15A','GAUR75A','995','gjab27f','gjar47a','GAUR35A','gjar18a','GAUR49H','GUSW03','gjab22f','GJAR36A','gjar27a','GTWD99D','GTWR22A','GAUR77A','GAUR76A','GAUR64A','GTWR17A','GTWR91A','gjar28a','gjar13a','SA41','a32','gjar25a','gjar19a','gjar16a','b22','GJAR51A','gjar07a','gjar10a','GAUR88A','GTWR34A','309','GUKR24A','a12','G10','GTWB99X','B12','GTWB01M','GJAR58A','219',\r\n'GTWR40A','SA51','SA50','GAUR56H','SA40','217','G06','12','gjab01f','GJAB99H','gjab13f','gjab24f','GUSG01','SA28','gjab25f',\r\n'315','SA02','GTWW01B','G01','SA59','SA52','SA57','961','255','GAUB97S','GTWB01F','GUSW01A','G82','SA01','SA34','SA56','SA61',\r\n'GAUB95B','GAUB97M','190','SA11','GAUR49E','GJAB01H','903','GUSW52K','SA20','SA24','953','GJAB01E','SA22','GJAB01X','GUSW30A',\r\n'SA60','GDKR01E','914','GAUB95H','551','gjab21f','GJAD99D','SA58','218','gjab26f','GUKR22E','GUKB01F','GAUB97F','SA53','119',\r\n'GDKR03E','GAUR59E','118','GAUR51E','GAUR61E','GSER06E','GAUR49X','GUSW02A','195','g05','GAUR60E','gjab29e','800','GTWB01E',\r\n'GAUR13E','GDKR05E','B29','GAUR67E','gjab12f','927','GAUB97X','GAUR09E','GUSW02H','GAUR26A','GDKR02E','GJAR53E','GAUR62E',\r\n'G23','GTWR04E','GTWR07E','GTWR11E','M1','GJAR28E','213','CDGHNDK_UK','GAUR02E','GAUR08E','GAUR68E','GJAR15E','GTWR15E',\r\n'13','C012','GJAR13E','GTWR12E','GTWR16E','GAUR64E','GJAR25E','GJAR10E','GJAR16E','GJAR19E','GTWR33E','GJAR07E','GJAR27E','201',\r\n'GAUR73E','GJAB99X','GJAR47E','GJAR51E','GJAR58E','GTWR06E','GTWR22E','GTWR26E','GTWR34E','GTWR36E','GTWR94E','A32','GDKR03X',\r\n'GJAR18E','GUKB01D','GUKR23E','G02','GAUR74E','GDKB01D','GTWR17E','GTWR18E','GTWR91E','sa43','SA47','209','GSER02X','M10',\r\n'SA46','SA48','B13','GAUR01E','GTWB02F','SA42','CDDAZUK_DE','CDOCKFF_DE','CDOCKFF_UK','DiscWH','G03','GDKR01X','GDKR12A',\r\n'GUSW62K','M18','SA38','117','16','310','810','925','991','994','C021','G95','GAUR02X','GAUR08X','GAUR09X','GAUR13X',\r\n'GAUR51X','GAUR59X','GAUR60X','GAUR61X','GAUR62X','GAUR64X','GAUR67X','GAUR68X','GAUR73X','GAUR74X','GDKR02X','GDKR05X',\r\n'GSER06X','GUSA01','GUSR01A','GUSR12A','GUSW02K','SA10','SA12','SA19','SA29','SA33','sa35','SA36','SA45','CDDAZDE_DK','CDDAZDE_NO','CDDAZDE_SE','CDDAZDE_UK','CDDAZUK_DK','CDDAZUK_NO','CDDAZUK_SE','CDGAZDE_DE','CDGAZDE_DK','CDGAZDE_NO','CDGAZDE_SE','CDGAZDE_UK','CDGAZUK_DE','CDGAZUK_DK','CDGAZUK_NO','CDGAZUK_SE','CDOCKWB_UK')))\r\n--ORDER BY REQITEMTABLE.ITEMID",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "LakehouseTableSink",
+								"tableActionOption": "OverwriteSchema",
+								"partitionOption": "None"
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT314_Item_Wh_Dim",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT199_DAT314_Item_Wh",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/BPM/Dimensions"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT199_DAT352_GJ_PurchaseOrders')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SrctoStage",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "Select\n    a.PURCHID\t\t\t\t\t\t\t\tAS PurchaseOrder\n\t,concat(a.PURCHID,b.Itemid)\t\t\t\tAS PO_item_key\n    ,a.PURCHSTATUS                          AS PurchaseStatus\n    ,a.PURCHASETYPE                         AS PurchaseType\n    ,a.INTERCOMPANYORDER                    AS InterCompanyOrder \n    ,b.VENDACCOUNT\t\t\t\t\t\t\tAS VendorAccount\n    ,b.Itemid\t\t\t\t\t\t\t\tAS ItemNumber\n\t,CONVERT(char(8), b.DELIVERYDATE, 112)\tAS DeliveryDate\n--\t,convert(date, a.DELIVERYDATE, 120)\t\tAS DeliveryDate \t --sira: saved prevous logic\n    ,a.DATAAREAID\t\t\t\t\t\t\tAS CompanyCode\n    ,b.CURRENCYCODE\t\t\t\t\t\t\tAS CurrencyCode\n    ,i.INVENTLOCATIONID\t\t\t\t\t\tAS Warehouse\n    ,' '\t\t\t\t\t\t\t\t\tAS Orderer\n    ,' '\t\t\t\t\t\t\t\t\tAS ExWorks\n    ,a.DATAAREAID\t\t\t\t\t\t\tAS Market\n    ,b.QTYORDERED\t\t\t\t\t\t\tAS m_purchasesorder_quantity\n    ,b.REMAINPURCHPHYSICAL\t\t\t\t\tAS m_purchaseorder_deliverramainder\n    ,b.PURCHPRICE\t\t\t\t\t\t\tAS m_purchasesorder_PriceEach\n    ,a.PURCHNAME                            AS PO_Header_VendorName\n    --,CONVERT(char(8), a.CONFIRMEDDLVEARLIEST, 112) AS ConfirmedDlvEarliest\n    ,CONVERT(char(8), b.CONFIRMEDDLV, 112) AS ConfirmedDlvEarliest\n    ,b.LINENUMBER                          AS PO_Line_Number\n    ,b.CUSTOMERREF                           AS CustomerReference\n    ,i.INVENTSTATUSID                       AS StockStatus\n    ,b.CREATEDDATETIME                      AS PO_Line_Created_DateTime\nFROM dbo.PURCHTABLE a\nLeft join dbo.PURCHLINE b \non b.PURCHID = a.PURCHID AND b.DATAAREAID = a.DATAAREAID\nleft join dbo.INVENTDIM i on i.INVENTDIMID = b.INVENTDIMID\nwhere a.DATAAREAID in ('GJDK', 'GJSE', 'GJUK', 'GJUS', 'GJAU', 'GJTW', 'GJJA','GJHQ')\nand b.PURCHQTY is not null\n--and (a.PURCHSTATUS = 1 or a.PURCHSTATUS = 2)\n--and (a.PURCHASETYPE = 3 or a.PURCHASETYPE = 4)\n--and a.INTERCOMPANYORDER = 1",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT352_GJ_Purchase_Orders]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT199_DAT352_GJ_POs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT199_DAT352_GJ_POs",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stg2Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SrctoStage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT352_GJ_Purchase_Orders_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Trigger_BL_Fabric_Pipelines",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Stg2Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "Trigger_BL_Fabric_Pipelines",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"Fabric_Pipeline_Id": "7551136e-977b-4806-a1e3-e2d2c49eca41"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/PurchaseOrders"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT199_DAT368_GJ_Pricing')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -8061,6 +8608,543 @@
 			"dependsOn": []
 		},
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT247_GetControlFiles_008bF')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Loads in excel files/sheets into table:  [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]\n",
+				"activities": [
+					{
+						"name": "read ETL Values table",
+						"description": "reads top row of \n[pos].[DAT622_POS_LoadFile_ETLValues_008b]",
+						"type": "Lookup",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"sqlReaderQuery": "SELECT top 1\n* from\n[pos].[DAT622_POS_LoadFile_ETLValues_008b]",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"dataset": {
+								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": " pos",
+									"pTheTableName": " DAT622_POS_LoadFile_ETLValues_008b"
+								}
+							}
+						}
+					},
+					{
+						"name": "Set variable vENV",
+						"description": "Grab stored \"Environment\" Value\n\nDEV, TST, PRD",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read ETL Values table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "vENV",
+							"value": {
+								"value": "@activity('read ETL Values table').output.firstRow.Environment",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Copy-in file POS REPORTING 008b Dynamic Control",
+						"description": "copies Excel control file (Binary) to Data Lake.\nPOS_REPORTING_008b_Dynamic_Control.xlsx\n\nused vENV to determine which folder",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Set variable vENV",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "BinarySource",
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": false,
+									"fileFilter": "POS_REPORTING_008b_Dynamic_Control.xlsx",
+									"deleteFilesAfterCompletion": false
+								},
+								"formatSettings": {
+									"type": "BinaryReadSettings"
+								}
+							},
+							"sink": {
+								"type": "BinarySink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_FileServer_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolderPath": {
+										"value": "@concat('Azure/',variables('vENV'))",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SRC_DST_DAT247_Dynamic_DataLake_BIN",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolder": "DAT247/Control"
+								}
+							}
+						]
+					},
+					{
+						"name": "Load to table Control File",
+						"description": "read control file from Azure Data Lake into table:\n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Copy-in file POS REPORTING 008b Dynamic Control",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.1:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "ExcelSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"wildcardFileName": "POS_REPORTING_008b_Dynamic_Control.xlsx",
+									"enablePartitionDiscovery": false
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table\n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_008b]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"mappings": [
+									{
+										"source": {
+											"name": "ID",
+											"type": "String"
+										},
+										"sink": {
+											"name": "ID",
+											"type": "Int32"
+										}
+									},
+									{
+										"source": {
+											"name": "Reference",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Reference",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Name",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Name",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str01",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str01",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str02",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str02",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str03",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str03",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str04",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str04",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str05",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str05",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str06",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str06",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str07",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str07",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str08",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str08",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str09",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str09",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str10",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str10",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str11",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str11",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str12",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str12",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str13",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str13",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str14",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str14",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str15",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str15",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str16",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str16",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str17",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str17",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str18",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str18",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str19",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str19",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str20",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str20",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str21",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str21",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str22",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str22",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str23",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str23",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str24",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str24",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Str25",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Str25",
+											"type": "String"
+										}
+									},
+									{
+										"source": {
+											"name": "Notes",
+											"type": "String"
+										},
+										"sink": {
+											"name": "Notes",
+											"type": "String"
+										}
+									}
+								]
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT247_Dynamic_DataLake_EXCEL_Control",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheFolderPath": "DAT247/Control",
+									"pTheSheetName": "Control"
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "SRC_DST_DAT622_Dynamic_Synapse",
+								"type": "DatasetReference",
+								"parameters": {
+									"pTheSchema": "stg_pos",
+									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_008b"
+								}
+							}
+						]
+					},
+					{
+						"name": "Init Batch table if necessary",
+						"description": "if it doesn't exist, create and initialize table [pos].[DAT622_POS_Batches_008F]    ( batchID = 100, status = 'In-Use' )",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Load to table Control File",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[pos].[usp_DAT622_Init_Batch_Data_008F]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"concurrency": 1,
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"vENV": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT604/DAT247"
+				},
+				"annotations": [
+					"POS_Reporting_008b"
+				]
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT247_GetControlFiles_009')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -8562,1032 +9646,6 @@
 				},
 				"folder": {
 					"name": "INT604/v009/DAT247"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_ETLWork_Report_Control_008b')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Copy Report Control data from table",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table [stg_pos].[DAT622_POS_Report_Control]\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "isActive",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "isActive",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Action",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Action",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text1",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text1",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text2",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text2",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text3",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text3",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Text4",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Text4",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT622_Report_Control",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT622_Report_Control",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/DAT622"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POSDW_Copy_Trigger_Flag')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "load POS_Trigger_Flag into table  [stg_pos].[DAT622_POS_Trigger_Flag]",
-				"activities": [
-					{
-						"name": "copy POS_Trigger_Flag",
-						"description": "get POS_Trigger_Flag...\nGrab latest row of [forAzure].[POS_Trigger_Flag] on ETL server. Put it in:  [stg_pos].[DAT622_POS_Trigger_Flag].\n\nThis will be used to determine whether we need to continue or not.",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"sqlReaderQuery": "SELECT TOP (1) \n[Message]\n,[TimeStamp]\nFROM [forAzure].[POS_Trigger_Flag]\norder by [TimeStamp] desc",
-								"queryTimeout": "01:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table \nstg_pos.DAT622_POS_Trigger_Flag\n\n\n\n\n",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "Message",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Message",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "TimeStamp",
-											"type": "DateTime"
-										},
-										"sink": {
-											"name": "TimeStamp",
-											"type": "DateTime"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT622_POSDW_Trigger_Flag_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT622_POSDW_Trigger_Flag_SQL",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/DAT622"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_ETL_Alt_Fact2_PUBLIC_009')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Populates Tables other projects reference",
-				"activities": [
-					{
-						"name": "read dynamic control table - PublicTables",
-						"description": "reads 'PublicTables' row of \n[stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\n",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT \n*\nFROM [stg_pos].[DAT622_POS_REPORTING_Dynamic_Control_009]\nwhere\n[Reference] = 'PublicTables'\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "stg_pos",
-									"pTheTableName": "DAT622_POS_REPORTING_Dynamic_Control_009"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vDoUpdatePublic",
-						"description": "Grab PublicTables - str03 value and set variable\n",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read dynamic control table - PublicTables",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vDoUpdatePublic",
-							"value": {
-								"value": "@activity('read dynamic control table - PublicTables').output.firstRow.Str01",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Set variable vUpdatePublicSPName",
-						"description": "Grab PublicTables - str03 value and set variable\n\n[pos].[usp_DAT622_Populate_Alt_Fact_2 PUBLIC_009]\n",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "Set variable vDoUpdatePublic",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vUpdatePublicSPName",
-							"value": {
-								"value": "@activity('read dynamic control table - PublicTables').output.firstRow.Str03",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Should Public tables be updated",
-						"type": "IfCondition",
-						"dependsOn": [
-							{
-								"activity": "Set variable vUpdatePublicSPName",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@equals(variables('vDoUpdatePublic'),'Yes')",
-								"type": "Expression"
-							},
-							"ifFalseActivities": [
-								{
-									"name": "Wait1",
-									"type": "Wait",
-									"dependsOn": [],
-									"userProperties": [],
-									"typeProperties": {
-										"waitTimeInSeconds": 1
-									}
-								}
-							],
-							"ifTrueActivities": [
-								{
-									"name": "Populate PUBLIC Tables",
-									"description": "\n( [pos].[usp_DAT622_Populate_Alt_Fact_2_009] )",
-									"type": "SqlServerStoredProcedure",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.02:00:00",
-										"retry": 0,
-										"retryIntervalInSeconds": 30,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"storedProcedureName": {
-											"value": "@variables('vUpdatePublicSPName')",
-											"type": "Expression"
-										}
-									},
-									"linkedServiceName": {
-										"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-										"type": "LinkedServiceReference"
-									}
-								}
-							]
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vDoUpdatePublic": {
-						"type": "String",
-						"defaultValue": "No"
-					},
-					"vUpdatePublicSPName": {
-						"type": "String"
-					}
-				},
-				"folder": {
-					"name": "INT604/v009/utility pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_DAT622_POS_RefreshTableauExtracts_009')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Kicks off Tableau extract refreshes",
-				"activities": [
-					{
-						"name": "read ETL Values table",
-						"description": "reads top row of \n[pos].[DAT622_POS_LoadFile_ETLValues_009]\n",
-						"type": "Lookup",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlDWSource",
-								"sqlReaderQuery": "SELECT top 1\n* from\n[pos].[DAT622_POS_LoadFile_ETLValues_009]\n\n",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"dataset": {
-								"referenceName": "SRC_DST_DAT637_Dynamic_Synapse",
-								"type": "DatasetReference",
-								"parameters": {
-									"pTheSchema": "pos",
-									"pTheTableName": "DAT622_POS_LoadFile_ETLValues_009"
-								}
-							},
-							"firstRowOnly": true
-						}
-					},
-					{
-						"name": "Set variable vENV",
-						"description": "Grab stored \"Environment\" Value\n\nDEV, TST, PRD",
-						"type": "SetVariable",
-						"dependsOn": [
-							{
-								"activity": "read ETL Values table",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "vENV",
-							"value": {
-								"value": "@activity('read ETL Values table').output.firstRow.Environment",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "Switch on vENV",
-						"description": "DEV, TST, PRD",
-						"type": "Switch",
-						"dependsOn": [
-							{
-								"activity": "Set variable vENV",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"on": {
-								"value": "@variables('vENV')",
-								"type": "Expression"
-							},
-							"cases": [
-								{
-									"value": "PRD",
-									"activities": [
-										{
-											"name": "009 no stores PROD",
-											"description": "Trigger Tableau Online Extract Refresh.\nPROD",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "009 no stores RLS PROD",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 0,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 no stores",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 no stores RLS PROD",
-											"description": "Trigger Tableau Online Extract Refresh.\nPROD",
-											"type": "DatabricksNotebook",
-											"dependsOn": [],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 0,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 no stores (RLS)",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 stores RLS PROD",
-											"description": "Trigger Tableau Online Extract Refresh.\nPROD",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "009 no stores PROD",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 0,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 stores (RLS)",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 stores PROD",
-											"description": "Trigger Tableau Online Extract Refresh.\nPROD",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "009 stores RLS PROD",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 0,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 stores",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 stores archive RLS PROD",
-											"description": "Trigger Tableau Online Extract Refresh.\nPROD",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "009 stores PROD",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 0,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 stores archive (RLS)",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										}
-									]
-								},
-								{
-									"value": "TST",
-									"activities": [
-										{
-											"name": "Wait TST",
-											"type": "Wait",
-											"dependsOn": [],
-											"userProperties": [],
-											"typeProperties": {
-												"waitTimeInSeconds": 1
-											}
-										}
-									]
-								},
-								{
-									"value": "DEV",
-									"activities": [
-										{
-											"name": "009 no stores DEV",
-											"description": "Trigger Tableau Online Extract Refresh.\nDEV",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "Wait A DEV 120",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 1,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 no stores",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 no stores RLS DEV",
-											"description": "Trigger Tableau Online Extract Refresh.\nDEV",
-											"type": "DatabricksNotebook",
-											"dependsOn": [],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 1,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 no stores (RLS)",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 stores RLS DEV",
-											"description": "Trigger Tableau Online Extract Refresh.\nDEV",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "Wait B DEV 180",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 1,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 stores (RLS)",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 stores DEV",
-											"description": "Trigger Tableau Online Extract Refresh.\nDEV",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "Wait C DEV 1800",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 1,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 stores",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "009 stores archive RLS DEV",
-											"description": "Trigger Tableau Online Extract Refresh.\nDEV",
-											"type": "DatabricksNotebook",
-											"dependsOn": [
-												{
-													"activity": "Wait D DEV 1800",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"policy": {
-												"timeout": "0.12:00:00",
-												"retry": 1,
-												"retryIntervalInSeconds": 30,
-												"secureOutput": false,
-												"secureInput": false
-											},
-											"userProperties": [],
-											"typeProperties": {
-												"notebookPath": "/Notebooks/INT137/Tableau-Online-Refresh-Extract",
-												"baseParameters": {
-													"name": "009 stores archive (RLS)",
-													"project_name": "POS Data Sources"
-												}
-											},
-											"linkedServiceName": {
-												"referenceName": "LS_DATABRICKS_01",
-												"type": "LinkedServiceReference"
-											}
-										},
-										{
-											"name": "Wait A DEV 120",
-											"description": "2 min",
-											"type": "Wait",
-											"dependsOn": [
-												{
-													"activity": "009 no stores RLS DEV",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"userProperties": [],
-											"typeProperties": {
-												"waitTimeInSeconds": 120
-											}
-										},
-										{
-											"name": "Wait B DEV 180",
-											"description": "3 min",
-											"type": "Wait",
-											"dependsOn": [
-												{
-													"activity": "009 no stores DEV",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"userProperties": [],
-											"typeProperties": {
-												"waitTimeInSeconds": 180
-											}
-										},
-										{
-											"name": "Wait C DEV 1800",
-											"description": "30 min",
-											"type": "Wait",
-											"dependsOn": [
-												{
-													"activity": "009 stores RLS DEV",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"userProperties": [],
-											"typeProperties": {
-												"waitTimeInSeconds": 1800
-											}
-										},
-										{
-											"name": "Wait D DEV 1800",
-											"description": "30 min",
-											"type": "Wait",
-											"dependsOn": [
-												{
-													"activity": "009 stores DEV",
-													"dependencyConditions": [
-														"Succeeded"
-													]
-												}
-											],
-											"userProperties": [],
-											"typeProperties": {
-												"waitTimeInSeconds": 1800
-											}
-										}
-									]
-								}
-							],
-							"defaultActivities": [
-								{
-									"name": "Wait1",
-									"type": "Wait",
-									"dependsOn": [
-										{
-											"activity": "Fail default",
-											"dependencyConditions": [
-												"Succeeded"
-											]
-										}
-									],
-									"userProperties": [],
-									"typeProperties": {
-										"waitTimeInSeconds": 1
-									}
-								},
-								{
-									"name": "Fail default",
-									"type": "Fail",
-									"dependsOn": [],
-									"userProperties": [],
-									"typeProperties": {
-										"message": "fail default",
-										"errorCode": "500"
-									}
-								}
-							]
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"variables": {
-					"vENV": {
-						"type": "String",
-						"defaultValue": "DEV"
-					}
-				},
-				"folder": {
-					"name": "INT604/v009/utility pipelines"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT604_POS_Reporting_MainPt4_009')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "populate work tables from staging.\ncalculate date flags.\nRINFIN, Sales manager",
-				"activities": [
-					{
-						"name": "Cal_WrkTbls_009",
-						"description": "work tables and dim tables",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT604_DAT622_POS_ETL_Cal_WrkTbls_009",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "DateFlags_009",
-						"description": "sets date bits",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "Cal_WrkTbls_009",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT604_DAT622_POS_ETL_RelDateFlags_009",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "RINFIN_SlsMgr_009",
-						"description": "Generate RIN FIN bridge table.\nGenerate Sales Mgr, Sales Dir bridge table.",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "DateFlags_009",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "PIPE_INT604_DAT622_POS_ETL_RINFIN_SM_009",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"concurrency": 1,
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT604/v009/Master Pipelines"
 				},
 				"annotations": []
 			},
