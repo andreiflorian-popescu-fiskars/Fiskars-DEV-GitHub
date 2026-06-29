@@ -1,0 +1,128 @@
+{
+	"name": "PIPE_INT604_DAT285_Create_Files_on_S_Drive",
+	"properties": {
+		"description": "From Synapse tables creates files on S drive",
+		"activities": [
+			{
+				"name": "Get Daily Combinations",
+				"description": "Runs stored procedure to get distinct combintions from Synapse table",
+				"type": "Script",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"linkedServiceName": {
+					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+					"type": "LinkedServiceReference"
+				},
+				"typeProperties": {
+					"scripts": [
+						{
+							"type": "Query",
+							"text": "Select Distinct Retailer, Date, BusArea\nFrom stg_pos.DAT285_US_852_Daily\nOrder by Retailer, Date, BusArea"
+						}
+					],
+					"scriptBlockExecutionTimeout": "02:00:00"
+				}
+			},
+			{
+				"name": "For Each Combination",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "Get Daily Combinations",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get Daily Combinations').output.resultSets[0].rows",
+						"type": "Expression"
+					},
+					"isSequential": true,
+					"activities": [
+						{
+							"name": "Copy data to S Drive",
+							"description": "Copies text file to S drive",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.00:10:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlDWSource",
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "FileServerWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "SRC_DAT285_US_852_Daily",
+									"type": "DatasetReference"
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DST_DAT285_S_Drive_AzureFilesTST",
+									"type": "DatasetReference",
+									"parameters": {
+										"pRetailer": {
+											"value": "@item().pRetailer",
+											"type": "Expression"
+										},
+										"pDate": {
+											"value": "@item.Date",
+											"type": "Expression"
+										},
+										"pBusArea": {
+											"value": "@item.BusArea",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						}
+					]
+				}
+			}
+		],
+		"folder": {
+			"name": "INT604/DAT622"
+		},
+		"annotations": []
+	}
+}
