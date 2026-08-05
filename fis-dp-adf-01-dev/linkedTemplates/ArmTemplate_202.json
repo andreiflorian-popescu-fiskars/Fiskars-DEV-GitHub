@@ -13,6 +13,353 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_Master_SP')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Set load_year",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_year",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[0]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load_month",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_month",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[1]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set load_day",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Check Inputs",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "load_day",
+							"value": {
+								"value": "@split(split(utcnow(), 'T')[0],'-')[2]",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Run Notebooks Daily",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Cleanup if Wanted",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_Notebook_Master_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"load_year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"load_month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"load_day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"ads_accounts": {
+									"value": "@pipeline().parameters.ads_accounts",
+									"type": "Expression"
+								},
+								"query_end_date": {
+									"value": "@split(if(equals(pipeline().parameters.query_end_date, '####-##-##'), adddays(utcNow('yyyy-MM-dd'), -1), pipeline().parameters.query_end_date),'T')[0]",
+									"type": "Expression"
+								},
+								"query_num_days": {
+									"value": "@pipeline().parameters.query_num_days_load",
+									"type": "Expression"
+								},
+								"query_start_date": {
+									"value": "@pipeline().parameters.query_start_date",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "DL to STG",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "Run Notebooks Daily",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_DL_STG_Master_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"year": {
+									"value": "@variables('load_year')",
+									"type": "Expression"
+								},
+								"month": {
+									"value": "@variables('load_month')",
+									"type": "Expression"
+								},
+								"day": {
+									"value": "@variables('load_day')",
+									"type": "Expression"
+								},
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "STG to RAW",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "DL to STG",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT156_DAT263_GoogleAds_STG_RAW_Master_SP",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"execution_array": {
+									"value": "@pipeline().parameters.execution_array",
+									"type": "Expression"
+								}
+							}
+						}
+					},
+					{
+						"name": "Check Inputs",
+						"type": "IfCondition",
+						"dependsOn": [],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@and(or(equals(pipeline().parameters.query_start_date,'#'),equals(pipeline().parameters.query_num_days_load,-1)),not(and(equals(pipeline().parameters.query_start_date,'#'),equals(pipeline().parameters.query_num_days_load,-1))))",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Fail - Bad Inputs",
+									"type": "Fail",
+									"dependsOn": [],
+									"userProperties": [],
+									"typeProperties": {
+										"message": {
+											"value": "@concat('Input for query_num_days_load was ', string(pipeline().parameters.query_num_days_load), '; input for query_start_date was ', string(pipeline().parameters.query_start_date), '. At least and at most one of these must have value \"#\", they cannot be used together. Query num_days_load loads x number of days before the end_date. query_start_date loads all days between the start and end date.')",
+											"type": "Expression"
+										},
+										"errorCode": "101"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Cleanup if Wanted",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Set load_year",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load_month",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set load_day",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@pipeline().parameters.clean_DL_before_load",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Cleanup of Data Lake Folder of Today",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT156_DAT263_GoogleAds_DataLakeCleanup_FP",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"load_year": {
+												"value": "@variables('load_year')",
+												"type": "Expression"
+											},
+											"load_month": {
+												"value": "@variables('load_month')",
+												"type": "Expression"
+											},
+											"load_day": {
+												"value": "@variables('load_day')",
+												"type": "Expression"
+											},
+											"execution_array": {
+												"value": "@pipeline().parameters.execution_array",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"ads_accounts": {
+						"type": "string",
+						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"Fiskars FI\",\"login customer id\":\"7308630765\",\"client accounts\":[{\"client account name\":\"Fiskars FI\",\"client account id\":\"7308630765\"}]},{\"account name\":\"Fiskars Living MCC\",\"login customer id\":\"3548529477\",\"client accounts\":[{\"client account name\":\"Denmark - iittala.com\",\"client account id\":\"1240984273\"},{\"client account name\":\"Finland - iittala.fi\",\"client account id\":\"8719346490\"},{\"client account name\":\"Germany - iittala.com\",\"client account id\":\"2092285936\"},{\"client account name\":\"Netherlands - iittala.com\",\"client account id\":\"3569375551\"},{\"client account name\":\"Sweden - iittala.com\",\"client account id\":\"5854805025\"},{\"client account name\":\"United Kingdom - iittala.com\",\"client account id\":\"2175966236\"},{\"client account name\":\"iittala & arabia - Design Center\",\"client account id\":\"9492806100\"}]},{\"account name\":\"Fiskars Functional MCC\",\"login customer id\":\"1039368412\",\"client accounts\":[{\"client account name\":\"Fiskars DE\",\"client account id\":\"5997069934\"},{\"client account name\":\"Fiskars DK\",\"client account id\":\"4238979624\"},{\"client account name\":\"Fiskars EE\",\"client account id\":\"7255200221\"},{\"client account name\":\"Fiskars LT\",\"client account id\":\"4116787180\"},{\"client account name\":\"Fiskars LV\",\"client account id\":\"3518979629\"},{\"client account name\":\"Fiskars NL\",\"client account id\":\"5885991231\"},{\"client account name\":\"Fiskars NO\",\"client account id\":\"5253535636\"},{\"client account name\":\"Fiskars SE\",\"client account id\":\"6006708540\"}]}]}"
+					},
+					"query_end_date": {
+						"type": "string",
+						"defaultValue": "####-##-##"
+					},
+					"query_num_days_load": {
+						"type": "int",
+						"defaultValue": 3
+					},
+					"query_start_date": {
+						"type": "string",
+						"defaultValue": "#"
+					},
+					"clean_DL_before_load": {
+						"type": "bool",
+						"defaultValue": true
+					},
+					"execution_array": {
+						"type": "string",
+						"defaultValue": "BasicGeneralMetrics"
+					}
+				},
+				"variables": {
+					"load_year": {
+						"type": "String"
+					},
+					"load_month": {
+						"type": "String"
+					},
+					"load_day": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT156/Simplified Pipeline"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT157_DAT267_Priceshape_Master')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -4202,7 +4549,7 @@
 						"type": "ExecutePipeline",
 						"dependsOn": [
 							{
-								"activity": "POS_ETL_RINFIN_SlsMgr_008F",
+								"activity": "PreFabricFact 008F",
 								"dependencyConditions": [
 									"Succeeded"
 								]
@@ -4462,6 +4809,30 @@
 								}
 							],
 							"scriptBlockExecutionTimeout": "02:00:00"
+						}
+					},
+					{
+						"name": "PreFabricFact 008F",
+						"type": "ExecutePipeline",
+						"dependsOn": [
+							{
+								"activity": "POS_ETL_RINFIN_SlsMgr_008F",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PIPE_INT604_DAT622_POS_PreFabricFact_008F",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {}
 						}
 					}
 				],
@@ -6923,34 +7294,6 @@
 					"name": "INT613/Master Pipelines"
 				},
 				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/BI_DATA_MASTER_PIPELNE_TRIGGER')]",
-			"type": "Microsoft.DataFactory/factories/triggers",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"annotations": [],
-				"runtimeState": "Stopped",
-				"pipelines": [
-					{
-						"pipelineReference": {
-							"referenceName": "PIPE_INT124_DAT178_MASTER_DATA_LOAD",
-							"type": "PipelineReference"
-						},
-						"parameters": {}
-					}
-				],
-				"type": "ScheduleTrigger",
-				"typeProperties": {
-					"recurrence": {
-						"frequency": "Hour",
-						"interval": 6,
-						"startTime": "2021-04-06T12:00:00Z",
-						"timeZone": "UTC"
-					}
-				}
 			},
 			"dependsOn": []
 		}
