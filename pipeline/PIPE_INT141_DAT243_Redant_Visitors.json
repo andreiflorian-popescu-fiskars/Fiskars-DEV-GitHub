@@ -3,67 +3,9 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Start Audit",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_StartAudit]",
-					"storedProcedureParameters": {
-						"ETLJobName": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ETLStartDateTime": {
-							"value": {
-								"value": "@pipeline().TriggerTime",
-								"type": "Expression"
-							},
-							"type": "DateTime"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunId",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"Parent_AuditKEY": {
-							"value": "0",
-							"type": "Int64"
-						},
-						"TargetTableName": {
-							"value": "redant.DAT243_Redant_Visitors",
-							"type": "String"
-						}
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-					"type": "LinkedServiceReference"
-				}
-			},
-			{
 				"name": "STG DAT243_Redant_Visitors",
 				"type": "Copy",
-				"dependsOn": [
-					{
-						"activity": "Start Audit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 3,
@@ -141,8 +83,8 @@
 				}
 			},
 			{
-				"name": "usp_EndAudit",
-				"type": "SqlServerStoredProcedure",
+				"name": "Copy to Fabric",
+				"type": "Copy",
 				"dependsOn": [
 					{
 						"activity": "STG to RAW",
@@ -152,36 +94,52 @@
 					}
 				],
 				"policy": {
-					"timeout": "0.00:10:00",
-					"retry": 4,
+					"timeout": "0.12:00:00",
+					"retry": 0,
 					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_EndAudit]",
-					"storedProcedureParameters": {
-						"ETLJobname": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunID",
-								"type": "Expression"
-							},
-							"type": "String"
+					"source": {
+						"type": "SqlDWSource",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "LakehouseTableSink",
+						"tableActionOption": "OverwriteSchema",
+						"partitionOption": "None"
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
 						}
 					}
 				},
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-					"type": "LinkedServiceReference"
-				}
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT243_Redant_GeneralStagingView",
+						"type": "DatasetReference",
+						"parameters": {
+							"view_name": "v_DAT243_Redant_Visitors_stg_to_raw"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT243_Redant_GeneralFabricDst",
+						"type": "DatasetReference",
+						"parameters": {
+							"table_name": "Visitors"
+						}
+					}
+				]
 			}
 		],
 		"folder": {

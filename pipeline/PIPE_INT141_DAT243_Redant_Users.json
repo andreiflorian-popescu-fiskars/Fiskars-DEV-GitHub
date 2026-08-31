@@ -3,67 +3,9 @@
 	"properties": {
 		"activities": [
 			{
-				"name": "Start Audit",
-				"type": "SqlServerStoredProcedure",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "7.00:00:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_StartAudit]",
-					"storedProcedureParameters": {
-						"ETLJobName": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ETLStartDateTime": {
-							"value": {
-								"value": "@pipeline().TriggerTime",
-								"type": "Expression"
-							},
-							"type": "DateTime"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunId",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"Parent_AuditKEY": {
-							"value": "0",
-							"type": "Int64"
-						},
-						"TargetTableName": {
-							"value": "redant.DAT243_Redant_Users",
-							"type": "String"
-						}
-					}
-				},
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
-					"type": "LinkedServiceReference"
-				}
-			},
-			{
 				"name": "STG DAT243_Redant_Users",
 				"type": "Copy",
-				"dependsOn": [
-					{
-						"activity": "Start Audit",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
+				"dependsOn": [],
 				"policy": {
 					"timeout": "7.00:00:00",
 					"retry": 3,
@@ -79,20 +21,118 @@
 							"type": "AzureBlobFSReadSettings",
 							"recursive": true,
 							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "ParquetReadSettings"
 						}
 					},
 					"sink": {
 						"type": "SqlDWSink",
-						"preCopyScript": "TRUNCATE TABLE [stg_redant].[DAT243_Redant_Users]",
 						"allowPolyBase": true,
 						"polyBaseSettings": {
 							"rejectValue": 0,
 							"rejectType": "value",
 							"useTypeDefault": true
 						},
+						"tableOption": "autoCreate",
 						"disableMetricsCollection": false
 					},
-					"enableStaging": false
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"mappings": [
+							{
+								"source": {
+									"name": "id",
+									"type": "String"
+								},
+								"sink": {
+									"name": "id",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "externalUserId",
+									"type": "String"
+								},
+								"sink": {
+									"name": "externalUserId",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "updatedAt",
+									"type": "DateTime"
+								},
+								"sink": {
+									"name": "updatedAt",
+									"type": "DateTime"
+								}
+							},
+							{
+								"source": {
+									"name": "roleId",
+									"type": "String"
+								},
+								"sink": {
+									"name": "roleId",
+									"type": "String"
+								}
+							},
+							{
+								"source": {
+									"name": "accountLocked",
+									"type": "Boolean"
+								},
+								"sink": {
+									"name": "accountLocked",
+									"type": "Boolean"
+								}
+							},
+							{
+								"source": {
+									"name": "accountDeactivated",
+									"type": "Boolean"
+								},
+								"sink": {
+									"name": "accountDeactivated",
+									"type": "Boolean"
+								}
+							},
+							{
+								"source": {
+									"name": "lastLoginDate",
+									"type": "DateTime"
+								},
+								"sink": {
+									"name": "lastLoginDate",
+									"type": "DateTime"
+								}
+							},
+							{
+								"source": {
+									"name": "loginAttempts",
+									"type": "Int32"
+								},
+								"sink": {
+									"name": "loginAttempts",
+									"type": "Int32"
+								}
+							},
+							{
+								"source": {
+									"name": "loginMethod",
+									"type": "String"
+								},
+								"sink": {
+									"name": "loginMethod",
+									"type": "String"
+								}
+							}
+						]
+					}
 				},
 				"inputs": [
 					{
@@ -135,8 +175,8 @@
 				}
 			},
 			{
-				"name": "usp_EndAudit",
-				"type": "SqlServerStoredProcedure",
+				"name": "Copy to Fabric",
+				"type": "Copy",
 				"dependsOn": [
 					{
 						"activity": "STG to RAW",
@@ -146,36 +186,52 @@
 					}
 				],
 				"policy": {
-					"timeout": "0.00:10:00",
-					"retry": 4,
+					"timeout": "0.12:00:00",
+					"retry": 0,
 					"retryIntervalInSeconds": 30,
 					"secureOutput": false,
 					"secureInput": false
 				},
 				"userProperties": [],
 				"typeProperties": {
-					"storedProcedureName": "[dbo].[usp_EndAudit]",
-					"storedProcedureParameters": {
-						"ETLJobname": {
-							"value": {
-								"value": "@pipeline().Pipeline",
-								"type": "Expression"
-							},
-							"type": "String"
-						},
-						"ExecutionID": {
-							"value": {
-								"value": "@pipeline().RunID",
-								"type": "Expression"
-							},
-							"type": "String"
+					"source": {
+						"type": "SqlDWSource",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"sink": {
+						"type": "LakehouseTableSink",
+						"tableActionOption": "OverwriteSchema",
+						"partitionOption": "None"
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
 						}
 					}
 				},
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-					"type": "LinkedServiceReference"
-				}
+				"inputs": [
+					{
+						"referenceName": "SRC_DAT243_Redant_GeneralStagingView",
+						"type": "DatasetReference",
+						"parameters": {
+							"view_name": "v_DAT243_Redant_Users_stg_to_raw"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DST_DAT243_Redant_GeneralFabricDst",
+						"type": "DatasetReference",
+						"parameters": {
+							"table_name": "Users"
+						}
+					}
+				]
 			}
 		],
 		"folder": {
