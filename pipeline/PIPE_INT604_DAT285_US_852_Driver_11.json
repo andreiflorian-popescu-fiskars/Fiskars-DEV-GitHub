@@ -1,0 +1,127 @@
+{
+	"name": "PIPE_INT604_DAT285_US_852_Driver_11",
+	"properties": {
+		"description": "For 10-column files like Lowes",
+		"activities": [
+			{
+				"name": "Get File Names",
+				"description": "Get file names of everything in inbound/DAT285",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "SRC_INT604_DAT285_Inbound_Files",
+						"type": "DatasetReference"
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "Filter_10",
+				"description": "Filters out all but Lowes files (10-column) DAT285 subfolders cannot start with retailer names!",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "Get File Names",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('Get File Names').output.childItems",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@or(startswith(item().name,'Lowes'), startswith(item().name, 'Michaels'))\n",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "If number of files -gt 0",
+				"description": "If number of files is greater than 0",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Filter_10",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@bool(greater(activity('Filter_10').output.FilteredItemsCount, 0))",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Break with Success",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "success",
+								"value": "Yes"
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "Execute Pipeline 10 columns",
+							"description": "Ingest data from 10-column files",
+							"type": "ExecutePipeline",
+							"dependsOn": [],
+							"policy": {
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"pipeline": {
+									"referenceName": "PIPE_INT604_DAT285_US_852_10_Columns",
+									"type": "PipelineReference"
+								},
+								"waitOnCompletion": true
+							}
+						}
+					]
+				}
+			}
+		],
+		"variables": {
+			"success": {
+				"type": "String"
+			}
+		},
+		"folder": {
+			"name": "INT604/DAT285"
+		},
+		"annotations": []
+	}
+}
