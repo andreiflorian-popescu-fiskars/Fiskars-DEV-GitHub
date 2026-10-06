@@ -4,39 +4,12 @@
 		"description": "For 10-column files like Lowes",
 		"activities": [
 			{
-				"name": "Script - Truncate Tables",
-				"description": "Truncates four tables before pipeline run",
-				"type": "Script",
-				"dependsOn": [],
-				"policy": {
-					"timeout": "0.00:10:00",
-					"retry": 0,
-					"retryIntervalInSeconds": 30,
-					"secureOutput": false,
-					"secureInput": false
-				},
-				"userProperties": [],
-				"linkedServiceName": {
-					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-					"type": "LinkedServiceReference"
-				},
-				"typeProperties": {
-					"scripts": [
-						{
-							"type": "Query",
-							"text": "Truncate Table stg_pos.DAT285_US_852_Staging;\r\nTruncate Table stg_pos.DAT285_US_852_Daily;\r\nTruncate Table stg_pos.DAT285_US_852_10_Landing;\r\nTruncate Table stg_pos.DAT285_US_852_11_Landing;"
-						}
-					],
-					"scriptBlockExecutionTimeout": "02:00:00"
-				}
-			},
-			{
 				"name": "Get File Names",
 				"description": "Get file names of everything in inbound/DAT285",
 				"type": "GetMetadata",
 				"dependsOn": [
 					{
-						"activity": "Script - Truncate Tables",
+						"activity": "Get File Names For Move to Archive",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -69,38 +42,6 @@
 				}
 			},
 			{
-				"name": "If number of files -gt 0",
-				"description": "If number of files is greater than 0",
-				"type": "IfCondition",
-				"state": "Inactive",
-				"onInactiveMarkAs": "Succeeded",
-				"dependsOn": [],
-				"userProperties": [],
-				"typeProperties": {
-					"expression": {
-						"value": "@bool(greater(activity('Filter_11').output.FilteredItemsCount, 0))",
-						"type": "Expression"
-					},
-					"ifFalseActivities": [
-						{
-							"name": "Exit with Success",
-							"description": "There are no files to ingest, so exit with success",
-							"type": "SetVariable",
-							"dependsOn": [],
-							"policy": {
-								"secureOutput": false,
-								"secureInput": false
-							},
-							"userProperties": [],
-							"typeProperties": {
-								"variableName": "success",
-								"value": "'Yes'"
-							}
-						}
-					]
-				}
-			},
-			{
 				"name": "For Each File",
 				"description": "Execute these activities for each file that passes the filter",
 				"type": "ForEach",
@@ -108,7 +49,7 @@
 				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
-						"activity": "If number of files -gt 0",
+						"activity": "Lookup File Names",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -117,7 +58,7 @@
 				"userProperties": [],
 				"typeProperties": {
 					"items": {
-						"value": "@activity('Filter_11').output.value",
+						"value": "@activity('Lookup File Names').output.value\n",
 						"type": "Expression"
 					},
 					"activities": [
@@ -366,6 +307,43 @@
 									"type": "DatasetReference"
 								}
 							]
+						},
+						{
+							"name": "Delete Error File",
+							"description": "Delete name from FileList",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Copy to Error",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.00:10:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[stg_pos].[DAT285_US_852_Delete_FileList]",
+								"storedProcedureParameters": {
+									"Name2Delete": {
+										"value": {
+											"value": "@item()",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+								"type": "LinkedServiceReference"
+							}
 						}
 					]
 				}
@@ -443,36 +421,12 @@
 				}
 			},
 			{
-				"name": "Filter 11-Column Files for Move to Archive",
-				"description": "Error files are moved to Error Folder. What's left will move to Archive Folder",
-				"type": "Filter",
-				"dependsOn": [
-					{
-						"activity": "Get File Names For Move to Archive",
-						"dependencyConditions": [
-							"Succeeded"
-						]
-					}
-				],
-				"userProperties": [],
-				"typeProperties": {
-					"items": {
-						"value": "@activity('Get File Names For Move to Archive').output.childItems",
-						"type": "Expression"
-					},
-					"condition": {
-						"value": "@not(or(startswith(item().name,'Lowes'), startswith(item().name, 'Michaels')))",
-						"type": "Expression"
-					}
-				}
-			},
-			{
 				"name": "For Each File Move to Archive",
 				"description": "For remaining successful files, move to Archive",
 				"type": "ForEach",
 				"dependsOn": [
 					{
-						"activity": "Filter 11-Column Files for Move to Archive",
+						"activity": "Delete FileList",
 						"dependencyConditions": [
 							"Succeeded"
 						]
@@ -628,6 +582,32 @@
 				"linkedServiceName": {
 					"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
 					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "Lookup File Names",
+				"description": "Get list of filenames from FileList table.",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlDWSource",
+						"sqlReaderQuery": "Select Name From stg_pos.DAT285_US_852_FileList;\n",
+						"queryTimeout": "00:10:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "SRC_DAT285_US_852_FileList",
+						"type": "DatasetReference"
+					}
 				}
 			}
 		],
