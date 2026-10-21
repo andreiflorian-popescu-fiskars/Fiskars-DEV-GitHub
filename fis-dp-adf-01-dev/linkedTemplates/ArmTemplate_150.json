@@ -13,6 +13,773 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT330_GJ_Inventory_Snapshot_AX2012')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "GJ AX2012 Inv Snapshot",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"additionalColumns": [
+									{
+										"name": "Extract_Date",
+										"value": {
+											"value": "@addHours(utcNow(),3)",
+											"type": "Expression"
+										}
+									}
+								],
+								"sqlReaderQuery": "SELECT \n    invsum.ITEMID,\n    invsum.PHYSICALINVENT,\n    invsum.POSTEDQTY,\n    invsum.POSTEDVALUE,\n    invdim.CREATEDDATETIME,\n    invdim.INVENTLOCATIONID,\n    invdim.INVENTDIMID,\n    invdim.WMSLOCATIONID,\n    invsum.DATAAREAID\n\nFROM INVENTSUM AS invsum\nINNER JOIN INVENTDIM AS invdim \n    ON invsum.INVENTDIMID = invdim.INVENTDIMID\nWHERE ([PHYSICALINVENT] + [POSTEDQTY]) !=0\n",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT330_GJ_AX2012_Inventory_Snapshots]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT330_GJ_AX2012_Inventory_Snapshot",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT330_GJ_AX2012_Inv_Snapshot",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stg to Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "GJ AX2012 Inv Snapshot",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_DAT330_GJ_AX2012_Inventory_Snapshots_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Inventory"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT199_DAT362_GJ_Forecast')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "SrctoStage",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlServerSource",
+								"sqlReaderQuery": "SELECT FORECASTMODEL.SUBMODELID, FORECASTSALES.COMMENT_, FORECASTSALES.STARTDATE, FORECASTSALES.ITEMID, FORECASTSALES.ITEMGROUPID, \nFORECASTSALES.SALESQTY, FORECASTSALES.SALESUNITID, FORECASTSALES.AMOUNT, FORECASTSALES.SALESPRICE, FORECASTSALES.CURRENCY, \nFORECASTSALES.ALLOCATEMETHOD, FORECASTSALES.FREQ, FORECASTSALES.FREQCODE, FORECASTSALES.KEYID, FORECASTSALES.ENDDATE, FORECASTSALES.ACTIVE, FORECASTSALES.COSTPRICE,\n INVENTDIM.INVENTSITEID, INVENTDIM.INVENTLOCATIONID, INVENTDIM.WMSLOCATIONID, INVENTDIM.INVENTSTATUSID,\n FORECASTSALES.DATAAREAID\nFROM AX2012PROD.dbo.FORECASTMODEL FORECASTMODEL, AX2012PROD.dbo.FORECASTSALES FORECASTSALES, AX2012PROD.dbo.INVENTDIM INVENTDIM\nWHERE INVENTDIM.DATAAREAID = FORECASTSALES.DATAAREAID AND \nINVENTDIM.INVENTDIMID = FORECASTSALES.INVENTDIMID AND \nINVENTDIM.PARTITION = FORECASTSALES.PARTITION AND \nFORECASTMODEL.DATAAREAID = FORECASTSALES.DATAAREAID AND \nFORECASTMODEL.DATAAREAID = INVENTDIM.DATAAREAID AND \nFORECASTMODEL.PARTITION = FORECASTSALES.PARTITION AND \nFORECASTMODEL.PARTITION = INVENTDIM.PARTITION AND \nFORECASTMODEL.SUBMODELID = FORECASTSALES.MODELID AND \n((FORECASTMODEL.BLOCKED=0) AND (FORECASTMODEL.TYPE=1) AND (FORECASTSALES.REPORT=0))\n ",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT362_GJ_Forecast]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_INT199_DAT362_GJ_Forecast",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_INT199_DAT362_GJ_Forecast",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Stage_to_Raw",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "SrctoStage",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_DAT362_GJ_Forecast_Stg_to_Raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stage_to_Raw",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT199/Forecast"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_AX3_FDMEE_Account_Entries')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Stg2Raw BMSSA_LEDGERTRANS",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Set Variable to last day of Prev Amount",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_BMSSA_LEDGERTRANS_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "Set Variable to last day of Prev Amount",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "usp_StartAudit",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "FiscalPeriodEnd",
+							"value": {
+								"value": "@subtractFromTime(StartofMonth(utcNow()),1,'Day','yyyy-MM-dd')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Copy to FMDEE",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "Create FDMEE Table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "SqlDWSource",
+								"queryTimeout": "02:00:00",
+								"partitionOption": "None"
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "FileServerWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcopytempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT315_AX3_FDMEE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT315_AX3_FDMEE",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "Create FDMEE Table",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Stg2Raw BMSSA_LEDGERTRANS",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[gj].[usp_DAT315_AX3_to_FDMEE]",
+							"storedProcedureParameters": {
+								"FiscalPeriodEndDate": {
+									"value": {
+										"value": "@variables('FiscalPeriodEnd')",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_FACTS_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_StartAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_StartAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ETLStartDateTime": {
+									"value": {
+										"value": "@pipeline().TriggerTime",
+										"type": "Expression"
+									},
+									"type": "DateTime"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"Parent_AuditKEY": {
+									"value": "0",
+									"type": "Int64"
+								},
+								"TargetTableName": {
+									"value": null,
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "usp_EndAudit",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "Copy to FMDEE",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 4,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[dbo].[usp_EndAudit]",
+							"storedProcedureParameters": {
+								"ETLJobName": {
+									"value": {
+										"value": "@pipeline().Pipeline",
+										"type": "Expression"
+									},
+									"type": "String"
+								},
+								"ExecutionID": {
+									"value": {
+										"value": "@pipeline().RunId",
+										"type": "Expression"
+									},
+									"type": "String"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"FiscalPeriodEnd": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT315_GJ_Masterdata_LegacyDepartmentMapping')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "masterdata_LegacyDepartmentMapping",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "SqlDWSink",
+								"preCopyScript": "truncate table [stg_gj].[DAT315_Masterdata_LegacyDepartmentMapping]",
+								"allowPolyBase": true,
+								"polyBaseSettings": {
+									"rejectValue": 0,
+									"rejectType": "value",
+									"useTypeDefault": true
+								},
+								"disableMetricsCollection": false
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT315_Masterdata_LegacyDepartmentMapping",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT315_Masterdata_LegacyDepartmentMapping",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					},
+					{
+						"name": "backup STG and copy to RAW",
+						"type": "SqlServerStoredProcedure",
+						"dependsOn": [
+							{
+								"activity": "masterdata_LegacyDepartmentMapping",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"storedProcedureName": "[[stg_gj].[usp_load_DAT315_Masterdata_LegacyDepartmentMapping_stg_to_raw]"
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200/BPM/Dimensions"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/INT200_DAT316_GJ_AX3_FDMEE_JanuarytoDL')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "AX3 backup Jan to DL",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"additionalColumns": [
+									{
+										"name": "SrcFilename",
+										"value": "$$FILENAME"
+									}
+								],
+								"storeSettings": {
+									"type": "FileServerReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": true,
+							"stagingSettings": {
+								"linkedServiceName": {
+									"referenceName": "LS_ADLS_STAGE_01",
+									"type": "LinkedServiceReference"
+								},
+								"path": "adfstagedcopytempdata"
+							},
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "SRC_DAT316_FDMEE_AX3_Mapping",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DST_DAT316_FDMEE_AX3_toDL",
+								"type": "DatasetReference",
+								"parameters": {}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"folder": {
+					"name": "INT200"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/INT200_DAT316_GJ_AX3_FDMEE_Mapping')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -3243,3268 +4010,6 @@
 						"userProperties": [],
 						"typeProperties": {
 							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_Global_Acc_GL_Hier_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT104_MDS_ACC_GBL_FUNCTION_HIER')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Source to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table stg_mds.DAT104_MDS_Global_Function_Hier",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"tableOption": "autoCreate",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Hierarchy",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Hierarchy",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ROOT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROOT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC GBL_FUNCTION_HIER_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ACC GBL_FUNCTION_HIER_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC GBL_FUNCTION_HIER_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC GBL_FUNCTION_HIER_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC GBL_FUNCTION_HIER_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC GBL_FUNCTION_HIER_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Name",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT104_MDS_ACC_GBL_FUNCTION_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT104_MDS_ACC_GBL_FUNCTION_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Stage to Raw",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Source to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_Global_Function_Hier_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT104_MDS_ACC_GBL_PCENTRE_HIER')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Source to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table stg_mds.DAT104_MDS_Global_PCentre_Hier",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Hierarchy",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Hierarchy",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ROOT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROOT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC GBL_PCENTRE_HIER_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ACC GBL_PCENTRE_HIER_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC GBL_PCENTRE_HIER_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC GBL_PCENTRE_HIER_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC GBL_PCENTRE_HIER_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC GBL_PCENTRE_HIER_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Name",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT104_MDS_ACC_GBL_PCENTRE_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT104_MDS_ACC_GBL_PCENTRE_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Stage to Raw",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Source to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_Global_PCentre_Hier_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT104_MDS_ACC_SC_GL_MU_HIER')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Source to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table\nstg_mds.DAT104_MDS_SC_GL_MU_Hier",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"tableOption": "autoCreate",
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Hierarchy",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Hierarchy",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ROOT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROOT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_MU_HIER_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ACC SC_GL_MU_HIER_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_MU_HIER_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC SC_GL_MU_HIER_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_MU_HIER_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC SC_GL_MU_HIER_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L9_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L9_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L9_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L9_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L9_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L9_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L9_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L9_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L9_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L9_Name",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT104_MDS_ACC_SC_GL_MU_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT104_MDS_ACC_SC_GL_MU_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Stage to Raw",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Source to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_SC_GL_MU_Hier_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT104_MDS_ACC_SC_GL_SC_HIER')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Source to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table\nstg_mds.DAT104_MDS_SC_GL_SC_Hier",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Hierarchy",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Hierarchy",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ROOT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROOT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_SC_HIER_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ACC SC_GL_SC_HIER_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_SC_HIER_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC SC_GL_SC_HIER_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_SC_HIER_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC SC_GL_SC_HIER_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Name",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT104_MDS_ACC_SC_GL_SC_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT104_MDS_ACC_SC_GL_SC_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Stage to Raw",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Source to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_SC_GL_SC_Hier_stg_to_raw]"
-						},
-						"linkedServiceName": {
-							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
-							"type": "LinkedServiceReference"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT102/Source to Stage and Raw"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_DAT104_MDS_ACC_SC_GL_SO_HIER')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "Source to Stage",
-						"type": "Copy",
-						"dependsOn": [],
-						"policy": {
-							"timeout": "0.01:00:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "SqlServerSource",
-								"queryTimeout": "02:00:00",
-								"partitionOption": "None"
-							},
-							"sink": {
-								"type": "SqlDWSink",
-								"preCopyScript": "truncate table\nstg_mds.DAT104_MDS_SC_GL_SO_Hier",
-								"allowPolyBase": true,
-								"polyBaseSettings": {
-									"rejectValue": 0,
-									"rejectType": "value",
-									"useTypeDefault": true
-								},
-								"disableMetricsCollection": false
-							},
-							"enableStaging": true,
-							"stagingSettings": {
-								"linkedServiceName": {
-									"referenceName": "LS_ADLS_STAGE_01",
-									"type": "LinkedServiceReference"
-								},
-								"path": "adfstagedpolybasetempdata"
-							},
-							"translator": {
-								"type": "TabularTranslator",
-								"mappings": [
-									{
-										"source": {
-											"name": "VersionName",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionName",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "VersionNumber",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "Version_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "Version_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "VersionFlag",
-											"type": "String"
-										},
-										"sink": {
-											"name": "VersionFlag",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "Hierarchy",
-											"type": "String"
-										},
-										"sink": {
-											"name": "Hierarchy",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ROOT",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ROOT",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_SO_HIER_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "ACC SC_GL_SO_HIER_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_SO_HIER_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC SC_GL_SO_HIER_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "ACC SC_GL_SO_HIER_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "ACC SC_GL_SO_HIER_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L0_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L0_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L0_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L1_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L1_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L1_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L2_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L2_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L2_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L3_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L3_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L3_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L4_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L4_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L4_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L5_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L5_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L5_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L6_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L6_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L6_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L7_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L7_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L7_Name",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Type_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_Entity_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_ID",
-											"type": "Int32"
-										},
-										"sink": {
-											"name": "L8_ID",
-											"type": "Int32"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Code",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Code",
-											"type": "String"
-										}
-									},
-									{
-										"source": {
-											"name": "L8_Name",
-											"type": "String"
-										},
-										"sink": {
-											"name": "L8_Name",
-											"type": "String"
-										}
-									}
-								]
-							}
-						},
-						"inputs": [
-							{
-								"referenceName": "SRC_DAT104_MDS_ACC_SC_GL_SO_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						],
-						"outputs": [
-							{
-								"referenceName": "DST_DAT104_MDS_ACC_SC_GL_SO_HIER",
-								"type": "DatasetReference",
-								"parameters": {}
-							}
-						]
-					},
-					{
-						"name": "Stage to Raw",
-						"type": "SqlServerStoredProcedure",
-						"dependsOn": [
-							{
-								"activity": "Source to Stage",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "7.00:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"storedProcedureName": "[[stg_mds].[usp_load_DAT104_MDS_SC_GL_SO_Hier_stg_to_raw]"
 						},
 						"linkedServiceName": {
 							"referenceName": "LS_SQL_DATAWAREHOUSE_01_STG_OPERATOR",
