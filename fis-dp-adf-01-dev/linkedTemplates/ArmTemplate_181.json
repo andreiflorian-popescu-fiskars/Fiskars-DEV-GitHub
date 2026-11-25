@@ -13,6 +13,208 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/PIPE_INT149_DAT7006_SLO_Lite')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Create stock recommendations",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Notebooks/INT149/DAT7006/DAT7006_SLO_run_order_calculations_lite",
+							"baseParameters": {
+								"store_list": "concessions"
+							},
+							"libraries": [
+								{
+									"pypi": {
+										"package": "openpyxl"
+									}
+								},
+								{
+									"pypi": {
+										"package": "pandas_paddles"
+									}
+								}
+							]
+						},
+						"linkedServiceName": {
+							"referenceName": "LS_DATABRICKS_01",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "If data copy enabled",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Create stock recommendations",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@equals(pipeline().parameters.copy_predictions_to_web_app, true)",
+								"type": "Expression"
+							},
+							"ifTrueActivities": [
+								{
+									"name": "Copy Predictions to web app",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "PIPE_INT149_DAT7006_SLO_CopyPredictions_OLD",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"custom_date": "#",
+											"stores_or_concessions": "concessions"
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "Failure notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-04.northeurope.logic.azure.com:443/workflows/25f333706b74446881df1615ab8e98c7/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=uzgdc3S__bx07eWC_ixmWTPbX2iBIgeGADYbsE9NaDI",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Success notification",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "If data copy enabled",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-04.northeurope.logic.azure.com:443/workflows/25f333706b74446881df1615ab8e98c7/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=uzgdc3S__bx07eWC_ixmWTPbX2iBIgeGADYbsE9NaDI",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} ran successfully",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					},
+					{
+						"name": "Failure notification_copy1",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Create stock recommendations",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {},
+							"url": "https://prod-51.northeurope.logic.azure.com:443/workflows/30d23a97c52e422e88a201db26e129dd/triggers/manual/paths/invoke?api-version=2016-10-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=_Grrx7CIOewfiDxvbI6v7G92hL8j9cyvsqy72Ejw4KI",
+							"body": {
+								"message": "Pipeline with run ID @{pipeline().RunId} failed",
+								"dataFactoryName": "@{pipeline().DataFactory}",
+								"pipelineName": "@{pipeline().Pipeline}"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"store_list": {
+						"type": "string",
+						"defaultValue": "concessions"
+					},
+					"copy_predictions_to_web_app": {
+						"type": "bool",
+						"defaultValue": false
+					}
+				},
+				"variables": {
+					"date": {
+						"type": "String",
+						"defaultValue": "2024-02-23"
+					},
+					"dsdadsadadsadaadsa": {
+						"type": "String"
+					}
+				},
+				"folder": {
+					"name": "INT149/DAT7006"
+				},
+				"annotations": []
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/PIPE_INT150_DAT257_Dentsu_Campaign_Metrics')]",
 			"type": "Microsoft.DataFactory/factories/pipelines",
 			"apiVersion": "2018-06-01",
@@ -20356,117 +20558,6 @@
 				},
 				"folder": {
 					"name": "INT156/Full Pipeline/Main Pipes"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/PIPE_INT156_DAT263_GoogleAds_Notebook_Master_SP')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "If GeneralMetrics",
-						"type": "IfCondition",
-						"dependsOn": [],
-						"userProperties": [],
-						"typeProperties": {
-							"expression": {
-								"value": "@contains(pipeline().parameters.execution_array,'BasicGeneralMetrics')",
-								"type": "Expression"
-							},
-							"ifTrueActivities": [
-								{
-									"name": "PIPE_INT156_DAT263_GoogleAds_Notebook_GeneralMetrics",
-									"type": "ExecutePipeline",
-									"dependsOn": [],
-									"policy": {
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"pipeline": {
-											"referenceName": "PIPE_INT156_DAT263_GoogleAds_Notebook_GeneralMetrics_SP",
-											"type": "PipelineReference"
-										},
-										"waitOnCompletion": true,
-										"parameters": {
-											"load_year": {
-												"value": "@pipeline().parameters.load_year",
-												"type": "Expression"
-											},
-											"load_month": {
-												"value": "@pipeline().parameters.load_month",
-												"type": "Expression"
-											},
-											"load_day": {
-												"value": "@pipeline().parameters.load_day",
-												"type": "Expression"
-											},
-											"ads_accounts": {
-												"value": "@pipeline().parameters.ads_accounts",
-												"type": "Expression"
-											},
-											"query_end_date": {
-												"value": "@pipeline().parameters.query_end_date",
-												"type": "Expression"
-											},
-											"query_num_days": {
-												"value": "@pipeline().parameters.query_num_days",
-												"type": "Expression"
-											},
-											"query_start_date": {
-												"value": "@pipeline().parameters.query_start_date",
-												"type": "Expression"
-											}
-										}
-									}
-								}
-							]
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"load_year": {
-						"type": "string",
-						"defaultValue": "2022"
-					},
-					"load_month": {
-						"type": "string",
-						"defaultValue": "10"
-					},
-					"load_day": {
-						"type": "string",
-						"defaultValue": "21"
-					},
-					"ads_accounts": {
-						"type": "string",
-						"defaultValue": "?why_adf?{\"accounts\":[{\"account name\":\"Fiskars Living MCC\",\"login customer id\":\"3548529477\",\"client accounts\":[{\"client account name\":\"Denmark - iittala.com\",\"client account id\":\"1240984273\"},{\"client account name\":\"Finland - iittala.fi\",\"client account id\":\"8719346490\"},{\"client account name\":\"Germany - iittala.com\",\"client account id\":\"2092285936\"},{\"client account name\":\"Netherlands - iittala.com\",\"client account id\":\"3569375551\"},{\"client account name\":\"Sweden - iittala.com\",\"client account id\":\"5854805025\"},{\"client account name\":\"United Kingdom - iittala.com\",\"client account id\":\"2175966236\"},{\"client account name\":\"iittala & arabia - Design Center\",\"client account id\":\"9492806100\"}]},{\"account name\":\"Fiskars Functional MCC\",\"login customer id\":\"1039368412\",\"client accounts\":[{\"client account name\":\"Fiskars DE\",\"client account id\":\"5997069934\"},{\"client account name\":\"Fiskars DK\",\"client account id\":\"4238979624\"},{\"client account name\":\"Fiskars EE\",\"client account id\":\"7255200221\"},{\"client account name\":\"Fiskars FI\",\"client account id\":\"7308630765\"},{\"client account name\":\"Fiskars LT\",\"client account id\":\"4116787180\"},{\"client account name\":\"Fiskars LV\",\"client account id\":\"3518979629\"},{\"client account name\":\"Fiskars NL\",\"client account id\":\"5885991231\"},{\"client account name\":\"Fiskars NO\",\"client account id\":\"5253535636\"},{\"client account name\":\"Fiskars SE\",\"client account id\":\"6006708540\"}]},{\"account name\":\"WWRD US\",\"login customer id\":\"6221008810\",\"client accounts\":[{\"client account name\":\"Royal Doulton CA\",\"client account id\":\"4580694179\"},{\"client account name\":\"Royal Doulton USA\",\"client account id\":\"6934014087\"},{\"client account name\":\"Waterford CA\",\"client account id\":\"7471614561\"},{\"client account name\":\"Waterford USA\",\"client account id\":\"5523846967\"},{\"client account name\":\"Wedgwood CA\",\"client account id\":\"3532367202\"},{\"client account name\":\"Wedgwood USA\",\"client account id\":\"9323381261\"}]},{\"account name\":\"WWRD\",\"login customer id\":\"1056821467\",\"client accounts\":[{\"client account name\":\"Royal Doulton EMEA\",\"client account id\":\"3633848076\"},{\"client account name\":\"Royal Doulton UK\",\"client account id\":\"7738798621\"},{\"client account name\":\"Waterford EMEA\",\"client account id\":\"4359745049\"},{\"client account name\":\"Waterford UK\",\"client account id\":\"5932110627\"},{\"client account name\":\"Wedgwood EMEA\",\"client account id\":\"2997175074\"},{\"client account name\":\"Wedgwood UK\",\"client account id\":\"5473337127\"}]},{\"account name\":\"Royal Copenhagen MCC\",\"login customer id\":\"9437199140\",\"client accounts\":[{\"client account name\":\"Royal Copenhagen Always On (DK)\",\"client account id\":\"8239962123\"},{\"client account name\":\"Royal Copenhagen Australia\",\"client account id\":\"6585386995\"},{\"client account name\":\"Royal Copenhagen Campaigns\",\"client account id\":\"9945320238\"},{\"client account name\":\"Royal Copenhagen DK (Euro)\",\"client account id\":\"7011849472\"},{\"client account name\":\"Royal Copenhagen EU (Euro)\",\"client account id\":\"6819834437\"},{\"client account name\":\"Royal Copenhagen US & CA (Euro)\",\"client account id\":\"7195466682\"}]}]}"
-					},
-					"query_end_date": {
-						"type": "string",
-						"defaultValue": "2022-10-21"
-					},
-					"query_num_days": {
-						"type": "int",
-						"defaultValue": 2
-					},
-					"query_start_date": {
-						"type": "string",
-						"defaultValue": "#"
-					},
-					"execution_array": {
-						"type": "string",
-						"defaultValue": "BasicGeneralMetrics"
-					}
-				},
-				"folder": {
-					"name": "INT156/Simplified Pipeline"
 				},
 				"annotations": []
 			},

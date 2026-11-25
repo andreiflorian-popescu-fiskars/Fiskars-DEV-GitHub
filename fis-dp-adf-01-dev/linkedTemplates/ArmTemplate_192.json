@@ -13,6 +13,229 @@
 	},
 	"resources": [
 		{
+			"name": "[concat(parameters('factoryName'), '/Excel Emissions')]",
+			"type": "Microsoft.DataFactory/factories/dataflows",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"type": "MappingDataFlow",
+				"typeProperties": {
+					"sources": [
+						{
+							"dataset": {
+								"referenceName": "SRC_DAT299_Emission_Factors_per_site",
+								"type": "DatasetReference"
+							},
+							"name": "EmmisionsPerSite"
+						},
+						{
+							"dataset": {
+								"referenceName": "SRC_DAT299_Emission_Factors_per_fuel_type",
+								"type": "DatasetReference"
+							},
+							"name": "EmmisionsPerFuelType"
+						}
+					],
+					"sinks": [
+						{
+							"dataset": {
+								"referenceName": "DST_DAT299_STG_Emission_Factors",
+								"type": "DatasetReference"
+							},
+							"name": "sink1"
+						},
+						{
+							"dataset": {
+								"referenceName": "DST_DAT299_STG_Emission_Factors",
+								"type": "DatasetReference"
+							},
+							"name": "sink2"
+						}
+					],
+					"transformations": [
+						{
+							"name": "SplitQuestionIdsToArray"
+						},
+						{
+							"name": "RenameColumnsWithoutSpaces"
+						},
+						{
+							"name": "ExplodeQuestionsIdsAsNewRows"
+						},
+						{
+							"name": "DataSource"
+						},
+						{
+							"name": "QuestionIdsToIntegers"
+						},
+						{
+							"name": "derivedColumn1"
+						},
+						{
+							"name": "select1"
+						},
+						{
+							"name": "derivedColumn2"
+						},
+						{
+							"name": "derivedColumn3"
+						},
+						{
+							"name": "flatten1"
+						},
+						{
+							"name": "cast1"
+						},
+						{
+							"name": "derivedColumn4"
+						}
+					],
+					"scriptLines": [
+						"source(output(",
+						"          Year as short,",
+						"          YearMonth as date 'yyyy-MM',",
+						"          Unit as string,",
+						"          location_id as integer,",
+						"          {Metric Group} as string,",
+						"          {Metric sub-category} as string,",
+						"          {Actual metric} as string,",
+						"          Value as double,",
+						"          QUESTION_ID as string",
+						"     ),",
+						"     allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false) ~> EmmisionsPerSite",
+						"source(output(",
+						"          Year as string,",
+						"          YearMonth as date 'yyyy-MM',",
+						"          {Metric Group} as string,",
+						"          {Metric sub-category} as string,",
+						"          {Actual metric} as string,",
+						"          Value as double,",
+						"          {Question ID} as string",
+						"     ),",
+						"     allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     ignoreNoFilesFound: false) ~> EmmisionsPerFuelType",
+						"DataSource derive(QuestionID = split(QuestionID, ',')) ~> SplitQuestionIdsToArray",
+						"EmmisionsPerSite select(mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          Unit,",
+						"          LocationId = location_id,",
+						"          MetricGroup = {Metric Group},",
+						"          {MetricSub-category} = {Metric sub-category},",
+						"          ActualMetric = {Actual metric},",
+						"          Value,",
+						"          QuestionID = QUESTION_ID",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> RenameColumnsWithoutSpaces",
+						"SplitQuestionIdsToArray foldDown(unroll(QuestionID),",
+						"     mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          Unit,",
+						"          {Location id} = LocationId,",
+						"          {Metric Group} = MetricGroup,",
+						"          {Metric sub-category} = {MetricSub-category},",
+						"          {Actual metric} = ActualMetric,",
+						"          Value,",
+						"          QuestionID,",
+						"          DataSource",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> ExplodeQuestionsIdsAsNewRows",
+						"RenameColumnsWithoutSpaces derive(DataSource = 'Emission_Excel_per_site') ~> DataSource",
+						"ExplodeQuestionsIdsAsNewRows cast(output(",
+						"          QuestionID as integer",
+						"     ),",
+						"     errors: true) ~> QuestionIdsToIntegers",
+						"QuestionIdsToIntegers derive(AnswerId = md5(YearMonth, {Location id}, {Actual metric}, QuestionID)) ~> derivedColumn1",
+						"EmmisionsPerFuelType select(mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          MetricGroup = {Metric Group},",
+						"          {MetricSub-category} = {Metric sub-category},",
+						"          ActualMetric = {Actual metric},",
+						"          Value,",
+						"          QuestionID = {Question ID}",
+						"     ),",
+						"     skipDuplicateMapInputs: true,",
+						"     skipDuplicateMapOutputs: true) ~> select1",
+						"select1 derive(DataSource = 'Emission_Excel_per_type') ~> derivedColumn2",
+						"derivedColumn2 derive(QuestionID = split(QuestionID, ',')) ~> derivedColumn3",
+						"derivedColumn3 foldDown(unroll(QuestionID),",
+						"     mapColumn(",
+						"          Year,",
+						"          YearMonth,",
+						"          MetricGroup,",
+						"          {MetricSub-category},",
+						"          ActualMetric,",
+						"          Value,",
+						"          QuestionID,",
+						"          DataSource",
+						"     ),",
+						"     skipDuplicateMapInputs: false,",
+						"     skipDuplicateMapOutputs: false) ~> flatten1",
+						"flatten1 cast(output(",
+						"          QuestionID as integer",
+						"     ),",
+						"     errors: true) ~> cast1",
+						"cast1 derive(AnswerId = md5(YearMonth, ActualMetric, QuestionID)) ~> derivedColumn4",
+						"derivedColumn1 sink(allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     input(",
+						"          match_question_id as integer,",
+						"          question as string,",
+						"          report_filter_date as timestamp,",
+						"          answer_as_float as double,",
+						"          location_id as integer",
+						"     ),",
+						"     deletable:false,",
+						"     insertable:true,",
+						"     updateable:false,",
+						"     upsertable:false,",
+						"     format: 'table',",
+						"     staged: true,",
+						"     preSQLs:['truncate table stg_QEHS.DAT299_Emission_factors'],",
+						"     saveOrder: 1,",
+						"     errorHandlingOption: 'stopOnFirstError',",
+						"     mapColumn(",
+						"          match_question_id = QuestionID,",
+						"          question = {Actual metric},",
+						"          report_filter_date = YearMonth,",
+						"          answer_as_float = Value,",
+						"          location_id = {Location id}",
+						"     )) ~> sink1",
+						"derivedColumn4 sink(allowSchemaDrift: false,",
+						"     validateSchema: false,",
+						"     input(",
+						"          match_question_id as integer,",
+						"          question as string,",
+						"          report_filter_date as timestamp,",
+						"          answer_as_float as double,",
+						"          location_id as integer",
+						"     ),",
+						"     deletable:false,",
+						"     insertable:true,",
+						"     updateable:false,",
+						"     upsertable:false,",
+						"     format: 'table',",
+						"     staged: true,",
+						"     saveOrder: 2,",
+						"     errorHandlingOption: 'stopOnFirstError',",
+						"     mapColumn(",
+						"          match_question_id = QuestionID,",
+						"          question = ActualMetric,",
+						"          report_filter_date = YearMonth,",
+						"          answer_as_float = Value",
+						"     )) ~> sink2"
+					]
+				}
+			},
+			"dependsOn": []
+		},
+		{
 			"name": "[concat(parameters('factoryName'), '/Excel History')]",
 			"type": "Microsoft.DataFactory/factories/dataflows",
 			"apiVersion": "2018-06-01",
@@ -2122,7 +2345,9 @@
 				},
 				"annotations": []
 			},
-			"dependsOn": []
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/dataflows/Excel Emissions')]"
+			]
 		},
 		{
 			"name": "[concat(parameters('factoryName'), '/INT188_DAT300_Supplier_spend')]",
@@ -3800,163 +4025,6 @@
 				},
 				"folder": {
 					"name": "INT200"
-				},
-				"annotations": []
-			},
-			"dependsOn": []
-		},
-		{
-			"name": "[concat(parameters('factoryName'), '/INT615_DAT649_OnlineAdsData_LoadSteeringTables')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"activities": [
-					{
-						"name": "INT615_DAT649_OnlineAdsData_RoasAndMultipliers",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT615_DAT649_OnlineAdsData_RoasAndMultipliers",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "INT615_DAT649_OnlineAdsData_CampaignMapping",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "INT615_DAT649_OnlineAdsData_CampaignCategoryMapping",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT615_DAT649_OnlineAdsData_CampaignsLookup",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "INT615_DAT649_OnlineAdsData_CampaignCategoryMapping",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT615_DAT649_OnlineAdsData_CampaignCategoryMapping",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "INT615_DAT649_OnlineAdsData_AccountsLookup",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "INT615_DAT649_OnlineAdsData_RoasAndMultipliers",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT615_DAT649_OnlineAdsData_AccountLookup",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "INT615_DAT649_OnlineAdsData_CountryPatterns",
-						"type": "ExecutePipeline",
-						"dependsOn": [
-							{
-								"activity": "INT615_DAT649_OnlineAdsData_BrandPatterns",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT615_DAT649_OnlineAdsData_CountryPatterns",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "INT615_DAT649_OnlineAdsData_BrandPatterns",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT615_DAT649_OnlineAdsData_BrandPatterns",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					},
-					{
-						"name": "INT615_DAT649_OnlineAdsData_CampaignCategoryPatterns",
-						"type": "ExecutePipeline",
-						"dependsOn": [],
-						"policy": {
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"pipeline": {
-								"referenceName": "INT615_DAT649_OnlineAdsData_CampaignCategoryPatterns",
-								"type": "PipelineReference"
-							},
-							"waitOnCompletion": true,
-							"parameters": {}
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"folder": {
-					"name": "INT615"
 				},
 				"annotations": []
 			},
